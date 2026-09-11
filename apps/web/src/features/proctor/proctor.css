@@ -1,0 +1,178 @@
+/**
+ * Стили разделов «Проктор» и «Экзаменационная комиссия».
+ * Только токены дизайн-системы (packages/ui/src/tokens.css) — никаких хардкод-цветов.
+ * Файл локален для features/proctor и подключается самими страницами раздела.
+ */
+
+/* ── Подсветка строк и карточек с высоким риском ───────────────────────── */
+.row--danger > td,
+.row--danger > th { background: var(--danger-soft); }
+.row--danger > td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.pr-tile.row--danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.row--warning > td { background: var(--warning-soft); }
+.row--muted > td { opacity: 0.65; }
+
+/* ── Панель наблюдения: плитки участников ──────────────────────────────── */
+.pr-tiles { display: grid; gap: var(--s-4); grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+
+.pr-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  transition: box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+
+.pr-tile:hover { box-shadow: var(--shadow-md); transform: translateY(-2px); border-color: var(--primary-line); }
+.pr-tile__name { font-weight: 650; line-height: 1.25; }
+.pr-tile__meta { color: var(--muted); font-size: var(--fs-xs); }
+
+/* ── Индикатор «живого» соединения ─────────────────────────────────────── */
+.pr-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  padding: 3px var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+
+.pr-conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); flex: none; }
+.pr-conn--online { color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, transparent); background: var(--success-soft); }
+.pr-conn--online::before { background: var(--success); }
+.pr-conn--connecting { color: var(--warning); border-color: color-mix(in srgb, var(--warning) 40%, transparent); background: var(--warning-soft); }
+.pr-conn--connecting::before { background: var(--warning); animation: pulse-dot 1.4s infinite; }
+.pr-conn--offline { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: var(--danger-soft); }
+.pr-conn--offline::before { background: var(--danger); animation: pulse-dot 1.2s infinite; }
+
+/* ── Фильтры-чипы (кнопки) ─────────────────────────────────────────────── */
+.chip-btn {
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1.4;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+
+.chip-btn:hover { border-color: var(--primary-line); color: var(--text); }
+.chip-btn[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary-line); color: var(--primary-hover); }
+.chip-btn[aria-pressed="true"]:hover { color: var(--primary-hover); }
+.chip__count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+
+.pr-filters { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.pr-filters__group { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.pr-filters__legend { color: var(--muted-2); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* ── Полосы вклада сигналов в risk score (ТЗ §15) ──────────────────────── */
+.pr-bars { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; }
+.pr-bars__row { display: grid; grid-template-columns: minmax(9ch, 16ch) 1fr auto; gap: var(--s-3); align-items: center; }
+.pr-bars__name { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+
+.pr-bars__track {
+  position: relative;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.pr-bars__fill { position: absolute; inset: 0 auto 0 0; background: var(--primary); border-radius: var(--r-pill); }
+.pr-bars__row--interaction .pr-bars__fill { background: var(--gold); }
+.pr-bars__row--technical .pr-bars__fill { background: var(--technical); }
+.pr-bars__row--unconfirmed .pr-bars__fill { background: var(--muted-2); opacity: 0.7; }
+.pr-bars__value { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; color: var(--muted); min-width: 8ch; text-align: right; }
+
+/* ── Инцидент ──────────────────────────────────────────────────────────── */
+.pr-incident { position: relative; }
+.pr-incident__strip { position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: var(--r-md) 0 0 var(--r-md); background: var(--border-strong); }
+.pr-incident__strip--high { background: var(--danger); }
+.pr-incident__strip--medium { background: var(--warning); }
+.pr-incident__strip--low { background: var(--info); }
+.pr-incident__strip--technical { background: var(--technical); }
+.pr-incident__disclaimer { color: var(--muted-2); font-size: var(--fs-xs); margin: var(--s-3) 0 0; }
+
+.pr-queue { display: flex; flex-direction: column; gap: var(--s-3); }
+.pr-queue__item { display: flex; gap: var(--s-3); align-items: flex-start; }
+.pr-queue__item--active { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: var(--r-md); }
+.pr-queue__check { padding-top: var(--s-4); }
+
+/* ── Панель массового review ───────────────────────────────────────────── */
+.pr-bulk {
+  position: sticky;
+  top: var(--s-2);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--primary-line);
+  border-radius: var(--r-md);
+  background: var(--primary-soft);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Подсказки горячих клавиш ──────────────────────────────────────────── */
+.pr-hotkeys { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; font-size: var(--fs-xs); color: var(--muted); }
+.pr-hotkeys .kbd { margin-right: 4px; }
+
+/* ── Evidence ──────────────────────────────────────────────────────────── */
+.pr-evidence { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-3); }
+
+.pr-evidence__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.pr-evidence__player { width: 100%; max-height: 60vh; border-radius: var(--r-sm); background: var(--surface-inset); display: block; }
+.pr-evidence__meta { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px var(--s-3); font-size: var(--fs-xs); }
+.pr-evidence__meta dt { color: var(--muted); }
+.pr-evidence__meta dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+
+/* ── Шапка карточки студента ───────────────────────────────────────────── */
+.pr-person { display: flex; gap: var(--s-3); align-items: center; }
+.pr-person .avatar { width: 44px; height: 44px; font-size: var(--fs-md); }
+.pr-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.pr-templates { display: flex; flex-direction: column; gap: var(--s-2); }
+
+.pr-template {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pr-template:hover { border-color: var(--primary-line); background: var(--primary-soft); }
+.pr-template[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.pr-template__name { font-weight: 600; font-size: var(--fs-sm); }
+.pr-template__text { color: var(--muted); font-size: var(--fs-xs); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-tile:hover { transform: none; }
+  .pr-conn::before { animation: none; }
+}

@@ -1,0 +1,44 @@
+rules:
+  - id: proctoring-web-dangerously-set-inner-html
+    message: dangerouslySetInnerHTML запрещён без санитизации (XSS, ASVS 5.3.3)
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths: { include: ["apps/web/src/**", "packages/ui/**"] }
+    pattern: dangerouslySetInnerHTML={...}
+
+  - id: proctoring-web-token-in-storage
+    message: Токены не хранить в localStorage/sessionStorage (XSS-кража); использовать память/HttpOnly cookie
+    severity: WARNING
+    languages: [typescript, javascript]
+    paths: { include: ["apps/web/src/**"] }
+    patterns:
+      - pattern-either:
+          - pattern: localStorage.setItem($KEY, ...)
+          - pattern: sessionStorage.setItem($KEY, ...)
+      - metavariable-regex: { metavariable: $KEY, regex: "(?i)(token|jwt|refresh|secret)" }
+
+  - id: proctoring-web-token-in-ws-query
+    message: Токен нельзя передавать в query WebSocket — auth первым сообщением (packages/contracts/ws-events.md)
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths: { include: ["apps/web/src/**"] }
+    pattern-regex: "new WebSocket\\([^)]*token="
+
+  - id: proctoring-web-raw-inference-over-ws
+    message: WebSocket не должен передавать сырые inference-данные каждого кадра (ТЗ §24)
+    severity: WARNING
+    languages: [typescript, javascript]
+    paths: { include: ["apps/web/src/**", "packages/client-ai/**"] }
+    patterns:
+      - pattern: $WS.send(...)
+      - pattern-inside: |
+          requestAnimationFrame(...)
+      
+  - id: proctoring-web-eval
+    message: eval/new Function запрещены (CSP script-src без unsafe-eval)
+    severity: ERROR
+    languages: [typescript, javascript]
+    paths: { include: ["apps/web/src/**", "packages/**"] }
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)

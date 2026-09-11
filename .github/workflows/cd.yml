@@ -1,0 +1,113 @@
+# CD (ТЗ §26): dev → staging → production. Образы деплоятся ПО DIGEST (immutable), production требует approval
+# (GitHub Environment «production» с required reviewers). Helm upgrade --install --atomic — автоматический rollback.
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия (тег образов, напр. 1.2.0 или sha-abc1234)"
+        required: true
+        type: string
+      target:
+        description: "Целевое окружение"
+        type: choice
+        options: [dev, staging, production]
+        default: dev
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+
+env:
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  HELM_VERSION: v3.16.4
+
+jobs:
+  resolve:
+    name: Resolve version & digests
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      digest_api: ${{ steps.d.outputs.api }}
+      digest_worker: ${{ steps.d.outputs.worker }}
+      digest_web: ${{ steps.d.outputs.web }}
+      target: ${{ steps.v.outputs.target }}
+    steps:
+      - name: Версия
+        id: v
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"; echo "target=${{ inputs.target }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"; echo "target=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=sha-$(echo '${{ github.event.workflow_run.head_sha }}' | cut -c1-7)" >> "$GITHUB_OUTPUT"; echo "target=staging" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Digest образов (deploy by digest, ТЗ §26)
+        id: d
+        run: |
+          for img in api worker web; do
+            digest=$(docker buildx imagetools inspect "$IMAGE_PREFIX/$img:${{ steps.v.outputs.version }}" --format '{{json .Manifest.Digest}}' | tr -d '"')
+            [ -n "$digest" ] || { echo "::error::нет образа $img:${{ steps.v.outputs.version }}"; exit 1; }
+            echo "$img=$digest" >> "$GITHUB_OUTPUT"; echo "$img: $digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  deploy-dev:
+    name: Deploy dev
+    needs: resolve
+    if: needs.resolve.outputs.target == 'dev' || github.event_name == 'workflow_run'
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: dev
+      version: ${{ needs.resolve.outputs.version }}
+      digest_api: ${{ needs.resolve.outputs.digest_api }}
+      digest_worker: ${{ needs.resolve.outputs.digest_worker }}
+      digest_web: ${{ needs.resolve.outputs.digest_web }}
+      values_file: ""
+    secrets: inherit
+
+  deploy-staging:
+    name: Deploy staging
+    needs: [resolve, deploy-dev]
+    if: always() && needs.resolve.result == 'success' && (needs.deploy-dev.result == 'success' || needs.deploy-dev.result == 'skipped') && (needs.resolve.outputs.target == 'staging' || needs.resolve.outputs.target == 'production' || github.event_name == 'workflow_run')
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: staging
+      version: ${{ needs.resolve.outputs.version }}
+      digest_api: ${{ needs.resolve.outputs.digest_api }}
+      digest_worker: ${{ needs.resolve.outputs.digest_worker }}
+      digest_web: ${{ needs.resolve.outputs.digest_web }}
+      values_file: infra/helm/proctoring/values-medium.yaml
+    secrets: inherit
+
+  deploy-production:
+    name: Deploy production (approval required)
+    needs: [resolve, deploy-staging]
+    if: always() && needs.resolve.result == 'success' && needs.deploy-staging.result == 'success' && needs.resolve.outputs.target == 'production'
+    uses: ./.github/workflows/deploy-env.yml
+    with:
+      environment: production        # Environment «production»: required reviewers + deployment branch policy (tags v*)
+      version: ${{ needs.resolve.outputs.version }}
+      digest_api: ${{ needs.resolve.outputs.digest_api }}
+      digest_worker: ${{ needs.resolve.outputs.digest_worker }}
+      digest_web: ${{ needs.resolve.outputs.digest_web }}
+      values_file: infra/helm/proctoring/values-large.yaml
+    secrets: inherit

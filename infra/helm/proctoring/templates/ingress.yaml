@@ -1,0 +1,46 @@
+{{- if .Values.ingress.enabled }}
+{{- $fn := include "proctoring.fullname" . }}
+{{- $wsSvc := ternary (printf "%s-api-ws" $fn) (printf "%s-api" $fn) .Values.apiWs.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fn }}
+  labels: {{- include "proctoring.labels" . | nindent 4 }}
+  annotations:
+    {{- with .Values.ingress.annotations }}{{ toYaml . | nindent 4 }}{{- end }}
+    {{- if .Values.ingress.denyMetrics }}
+    nginx.ingress.kubernetes.io/server-snippet: |
+      location = /metrics { return 404; }
+      location ~ ^/api/v1/metrics$ { return 404; }
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.ingress.host | quote }}]
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          # WebSocket (ТЗ §18) — отдельный upstream в Large; ingress-nginx апгрейдит соединение автоматически
+          - path: {{ .Values.config.apiPrefix }}/ws/
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $wsSvc }}
+                port: { name: http }
+          - path: /api/
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fn }}-api
+                port: { name: http }
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fn }}-web
+                port: { name: http }
+{{- end }}

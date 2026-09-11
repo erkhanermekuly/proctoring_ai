@@ -1,0 +1,220 @@
+# ---------------------------------------------------------------------------
+# Профиль Pilot (ТЗ §24: до 500 concurrent, 1–2 API). Все образы — по digest или версионному тегу;
+# `latest` запрещён (ТЗ §26) — шаблон отказывает в рендере (см. templates/_helpers.tpl).
+# ---------------------------------------------------------------------------
+global:
+  registry: ghcr.io/example/proctoring
+  # Единый тег/дайджест всех образов релиза; CD передаёт --set global.digest.api=sha256:...
+  tag: "0.1.0"
+  digest:
+    api: ""
+    worker: ""
+    web: ""
+  imagePullSecrets: []
+  env: production
+  domain: exam.example.edu
+
+# Внешние зависимости (Pilot: managed/отдельные StatefulSet вне чарта или Terraform-модули infra/terraform)
+config:
+  appEnv: production
+  logLevel: INFO
+  apiPrefix: /api/v1
+  mysqlHost: proctoring-mysql
+  mysqlPort: 3306
+  mysqlDatabase: proctoring
+  redisUrl: redis://proctoring-redis:6379/0
+  celeryBrokerUrl: redis://proctoring-redis:6379/1
+  celeryResultBackend: redis://proctoring-redis:6379/2
+  minioEndpoint: http://proctoring-minio:9000
+  minioPublicEndpoint: https://s3.exam.example.edu
+  minioSseEnabled: "true"
+  corsOrigins: https://exam.example.edu
+  frontendUrl: https://exam.example.edu
+  cookieSecure: "true"
+  mfaRequiredForAdmin: "true"
+  trustedProxies: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+  rateLimitAuth: "10/60"
+  rateLimitUpload: "60/60"
+  rateLimitEvents: "600/60"
+  rateLimitAdmin: "300/60"
+  otelEnabled: "false"
+  otelEndpoint: http://otel-collector.observability:4317
+  metricsEnabled: "true"
+  smtpHost: smtp.example.edu
+  smtpPort: "587"
+  smtpFrom: proctoring@example.edu
+  smtpTls: "true"
+  extra: {}          # произвольные дополнительные переменные окружения
+
+# Секреты: existingSecret (создан вручную / ExternalSecrets / Vault CSI). Чарт сам секреты с паролями не создаёт.
+secrets:
+  existingSecret: proctoring-secrets     # ключи: DATABASE_URL, MIGRATION_DATABASE_URL, JWT_SECRET, MINIO_ACCESS_KEY, MINIO_SECRET_KEY, MYSQL_ROOT_PASSWORD, SMTP_USER, SMTP_PASSWORD, GRAFANA_ADMIN_PASSWORD
+  externalSecrets:
+    enabled: false
+    secretStoreRef:
+      name: vault-backend
+      kind: ClusterSecretStore
+    refreshInterval: 1h
+    remoteKeyPrefix: proctoring/production
+
+api:
+  enabled: true
+  replicaCount: 2
+  image: { repository: api }
+  containerPort: 8000
+  runMigrations: true        # выполняется init-контейнером одной реплики (Job pre-upgrade hook)
+  runBootstrap: false
+  resources:
+    requests: { cpu: 250m, memory: 384Mi }
+    limits:   { cpu: "1",  memory: 1Gi }
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 65
+    targetMemoryUtilizationPercentage: 80
+  pdb: { enabled: true, minAvailable: 1 }
+  terminationGracePeriodSeconds: 90
+  preStopSleepSeconds: 15     # даёт ingress/kube-proxy убрать pod из endpoints до SIGTERM (без разрыва экзаменов)
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+  extraEnv: []
+
+# Отдельный realtime-tier (Large): те же образы, но только WebSocket трафик; ingress направляет /api/v1/ws/ сюда
+apiWs:
+  enabled: false
+  replicaCount: 2
+  image: { repository: api }
+  containerPort: 8000
+  resources:
+    requests: { cpu: 250m, memory: 384Mi }
+    limits:   { cpu: "1",  memory: 1Gi }
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 60
+  pdb: { enabled: true, minAvailable: 1 }
+  terminationGracePeriodSeconds: 300   # WS-клиенты переподключаются сами; даём время дренажу
+  preStopSleepSeconds: 20
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+worker:
+  enabled: true
+  replicaCount: 1
+  image: { repository: worker }
+  concurrency: 2
+  queues: "celery,media,sync,notifications,risk"
+  beat: true                 # celery -B в первой реплике (единственный beat); при replicaCount>1 — отдельный deployment beat
+  resources:
+    requests: { cpu: 200m, memory: 384Mi }
+    limits:   { cpu: "1",  memory: 1Gi }
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+  pdb: { enabled: false, minAvailable: 0 }
+  terminationGracePeriodSeconds: 300  # acks_late: задача дорабатывает до SIGKILL
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+web:
+  enabled: true
+  replicaCount: 2
+  image: { repository: web }
+  containerPort: 80
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits:   { cpu: 200m, memory: 128Mi }
+  pdb: { enabled: true, minAvailable: 1 }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+models:
+  # Client AI модели (/models/) — из отдельного read-only PVC либо из image web (public/models)
+  enabled: false
+  existingClaim: proctoring-models
+  mountPath: /usr/share/nginx/html/models
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  host: exam.example.edu
+  tls:
+    enabled: true
+    secretName: proctoring-tls          # cert-manager: annotations.cert-manager.io/cluster-issuer
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "200m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "5"
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/affinity: "cookie"          # WS-липкость при нескольких репликах (fan-out — Redis Pub/Sub)
+    nginx.ingress.kubernetes.io/session-cookie-name: "proctoring_upstream"
+    nginx.ingress.kubernetes.io/session-cookie-max-age: "7200"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains";
+  # Блокируем /metrics снаружи
+  denyMetrics: true
+
+serviceMonitor:
+  enabled: true
+  interval: 15s
+  labels: { release: kube-prometheus-stack }
+
+backup:
+  enabled: true
+  schedule: "*/15 * * * *"          # binlog каждые 15 мин (RPO ≤ 15 мин)
+  fullSchedule: "30 1 * * *"        # полный дамп ежедневно
+  restoreTestSchedule: "0 3 * * 0"  # restore test еженедельно (ТЗ §31)
+  image: mysql:8.4
+  mcImage: minio/mc:RELEASE.2025-04-16T18-13-26Z
+  pvc:
+    existingClaim: proctoring-backups
+    size: 200Gi
+    storageClass: ""
+  retentionDays: 14
+  offsiteTarget: ""                 # напр. s3-backup/proctoring (MC_HOST_s3-backup из секрета)
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits:   { cpu: "1",  memory: 1Gi }
+
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+  monitoringNamespaceSelector:
+    kubernetes.io/metadata.name: monitoring
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile: { type: RuntimeDefault }
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities: { drop: ["ALL"] }
+
+priorityClassName: ""

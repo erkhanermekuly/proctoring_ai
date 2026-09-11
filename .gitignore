@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Node
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+.vite/
+playwright-report/
+test-results/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data
+data/
+infra/docker/volumes/
+*.sqlite3
+*.db
+
+# IDE
+.idea/
+.vscode/
+.DS_Store
+
+# Самоподписанные сертификаты стенда разработки (scripts/gen-dev-cert.sh)
+infra/docker/nginx/certs/

@@ -1,0 +1,92 @@
+rules:
+  - id: proctoring-org-id-from-request-body
+    message: organization_id/user_id/role не должны браться из тела запроса — только из CurrentUser (backend-conventions §1, ТЗ §4)
+    severity: ERROR
+    languages: [python]
+    paths: { include: ["apps/api/app/api/**", "apps/api/app/services/**"] }
+    patterns:
+      - pattern-either:
+          - pattern: $PAYLOAD.organization_id
+          - pattern: $PAYLOAD.role
+          - pattern: $PAYLOAD["organization_id"]
+      - metavariable-regex: { metavariable: $PAYLOAD, regex: "^(payload|body|data|req|request_body|schema|form)$" }
+    metadata: { category: security, asvs: "V4.1.1" }
+
+  - id: proctoring-route-without-rbac
+    message: Роутер без require(Perm.*) / CurrentUser — проверьте RBAC (deny by default)
+    severity: WARNING
+    languages: [python]
+    paths: { include: ["apps/api/app/api/v1/**"], exclude: ["apps/api/app/api/v1/health.py", "apps/api/app/api/v1/auth.py", "apps/api/app/api/v1/localization.py"] }
+    patterns:
+      - pattern: |
+          @router.$METHOD(...)
+          async def $FN(...):
+            ...
+      - pattern-not: |
+          @router.$METHOD(..., dependencies=[..., Depends(require(...)), ...], ...)
+          async def $FN(...):
+            ...
+      - pattern-not: |
+          @router.$METHOD(...)
+          async def $FN(..., $USER: CurrentUser = Depends(...), ...):
+            ...
+      - pattern-not: |
+          @router.$METHOD(...)
+          async def $FN(..., $USER: CurrentUser = ..., ...):
+            ...
+    metadata: { category: security, asvs: "V4.1.1" }
+
+  - id: proctoring-datetime-now-not-utc
+    message: Используйте app.core.time.utcnow() — все timestamps в UTC (ТЗ §17)
+    severity: ERROR
+    languages: [python]
+    paths: { include: ["apps/api/**", "apps/worker/**", "services/**"], exclude: ["**/tests/**", "apps/api/app/core/time.py"] }
+    pattern-either:
+      - pattern: datetime.now()
+      - pattern: datetime.datetime.now()
+      - pattern: datetime.utcnow()
+      - pattern: datetime.datetime.utcnow()
+
+  - id: proctoring-token-in-log
+    message: Токены/пароли не должны попадать в логи (ТЗ §25)
+    severity: ERROR
+    languages: [python]
+    patterns:
+      - pattern-either:
+          - pattern: log.$LEVEL(..., $KEY=$VAL, ...)
+          - pattern: logger.$LEVEL(..., $KEY=$VAL, ...)
+      - metavariable-regex: { metavariable: $KEY, regex: "(?i)(token|password|secret|authorization|refresh)" }
+
+  - id: proctoring-raw-sql-format
+    message: Сырой SQL с форматированием строки — используйте параметры/ORM (ASVS 5.3.4)
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: text(f"...")
+      - pattern: text("..." % ...)
+      - pattern: text("...".format(...))
+      - pattern: $DB.execute(f"...")
+
+  - id: proctoring-presign-ttl-too-long
+    message: TTL presigned URL для скачивания должен быть коротким (ТЗ §21) — ≤ 300 с
+    severity: WARNING
+    languages: [python]
+    patterns:
+      - pattern: generate_presigned_url(..., ExpiresIn=$TTL, ...)
+      - metavariable-comparison: { metavariable: $TTL, comparison: $TTL > 900 }
+
+  - id: proctoring-audit-required-on-review
+    message: Review/terminate/evidence-доступ должны писать audit (write_audit) — ТЗ §22
+    severity: WARNING
+    languages: [python]
+    paths: { include: ["apps/api/app/services/**"] }
+    patterns:
+      - pattern: |
+          async def $FN(...):
+            ...
+      - metavariable-regex: { metavariable: $FN, regex: "^(review_incident|terminate_session|presign_download|delete_evidence|update_policy|assign_role)$" }
+      - pattern-not: |
+          async def $FN(...):
+            ...
+            await write_audit(...)
+            ...

@@ -1,0 +1,255 @@
+/**
+ * Дизайн-токены платформы онлайн-прокторинга (@proctoring/ui).
+ *
+ * Визуальный язык: казахстанская айдентика — көк (небесная синева флага), алтын (золото солнца и орнамента),
+ * дала (степные тёплые нейтрали). Орнаментальные акценты — ою-өрнек (қошқар мүйіз, шаңырақ, ботагөз, су).
+ * Контраст текста и интерактивных элементов соответствует WCAG 2.1 AA (ТЗ §27): ≥ 4.5:1 для текста,
+ * ≥ 3:1 для границ ииндикаторов состояния. Тема переключается через [data-theme] либо prefers-color-scheme.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* --- Поверхности и текст (светлая тема) --- */
+  --bg: #f4f7f9;
+  --bg-deep: #e9eff4;
+  --surface: #ffffff;
+  --surface-2: #eef3f7;
+  --surface-3: #e2ebf2;
+  --surface-inset: #f7fafc;
+  --text: #0c1a24;
+  --text-strong: #05121b;
+  --muted: #4a5c6b;
+  --muted-2: #6b7d8c;
+  --border: #d3dee7;
+  --border-strong: #b6c6d3;
+
+  /* --- Бренд: көк (небо) --- */
+  --primary: #0e6f8c;
+  --primary-hover: #0a5972;
+  --primary-active: #084658;
+  --primary-contrast: #ffffff;
+  --primary-soft: #e0f1f7;
+  --primary-soft-2: #c7e5ef;
+  --primary-line: #7fc4d9;
+
+  /* --- Акцент: алтын (золото орнамента) --- */
+  --gold: #c58b1a;
+  --gold-text: #8a6100;
+  --gold-soft: #fdf3dc;
+  --gold-line: #e3bb63;
+  --ornament: #c9a34a;
+  --ornament-strong: #a97f27;
+  --ornament-opacity: 0.14;
+  --ornament-opacity-strong: 0.3;
+
+  /* --- Семантика --- */
+  --success: #157a4a;
+  --success-soft: #e2f5ec;
+  --warning: #8a5a00;
+  --warning-soft: #fdf1dc;
+  --danger: #b02a2a;
+  --danger-soft: #fdeaea;
+  --info: #0e6f8c;
+  --info-soft: #e0f1f7;
+  --technical: #5b4b9a;
+  --technical-soft: #efeafb;
+  --focus: #b45309;
+  --focus-ring: 0 0 0 3px rgba(180, 83, 9, 0.35);
+
+  /* --- Риск (уровни) --- */
+  --risk-low: #157a4a;
+  --risk-medium: #b06f00;
+  --risk-high: #b02a2a;
+
+  /* --- Геометрия --- */
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 13px;
+  --r-lg: 18px;
+  --r-xl: 26px;
+  --r-pill: 999px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+
+  /* --- Тени: мягкие, многослойные --- */
+  --shadow-xs: 0 1px 2px rgba(12, 26, 36, 0.06);
+  --shadow-sm: 0 1px 2px rgba(12, 26, 36, 0.06), 0 2px 6px rgba(12, 26, 36, 0.05);
+  --shadow-md: 0 2px 4px rgba(12, 26, 36, 0.06), 0 10px 24px rgba(12, 26, 36, 0.08);
+  --shadow-lg: 0 8px 20px rgba(12, 26, 36, 0.1), 0 24px 48px rgba(12, 26, 36, 0.12);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+
+  /* --- Типографика ---
+     Внешние шрифты не подключаются: on-premise-развёртывание не должно ходить в интернет (ТЗ §22).
+     Inter используется, если установлен в системе или добавлен self-hosted; иначе — системный стек
+     с полной поддержкой кириллицы и казахских глифов (ә, ғ, қ, ң, ө, ұ, ү, һ, і). */
+  --font: "Inter", "Segoe UI", system-ui, -apple-system, "Noto Sans", "Noto Sans Kazakh", Arial, sans-serif;
+  --font-display: "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.875rem;
+  --fs-base: 0.95rem;
+  --fs-md: 1.05rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.6rem;
+  --fs-2xl: 2.1rem;
+  --lh: 1.5;
+  --tracking-tight: -0.011em;
+  --tracking-wide: 0.06em;
+
+  /* --- Движение --- */
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 380ms;
+
+  /* --- Слои --- */
+  --z-header: 20;
+  --z-nav: 30;
+  --z-modal: 60;
+  --z-toast: 70;
+  --z-palette: 80;
+}
+
+/* --- Тёмная тема: ночная степь --- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="contrast"]) {
+    color-scheme: dark;
+    --bg: #070f17;
+    --bg-deep: #050b12;
+    --surface: #0e1b27;
+    --surface-2: #16283a;
+    --surface-3: #1e3348;
+    --surface-inset: #0b1622;
+    --text: #e7f0f7;
+    --text-strong: #ffffff;
+    --muted: #9db0c0;
+    --muted-2: #7d93a6;
+    --border: #26405a;
+    --border-strong: #365a7a;
+    --primary: #56c5e3;
+    --primary-hover: #7ad4ec;
+    --primary-active: #9ce0f4;
+    --primary-contrast: #04141d;
+    --primary-soft: #10303f;
+    --primary-soft-2: #16465c;
+    --primary-line: #2b6d88;
+    --gold: #e9c069;
+    --gold-text: #f0cd85;
+    --gold-soft: #2a2110;
+    --gold-line: #7a6020;
+    --ornament: #e9c069;
+    --ornament-strong: #f3d79a;
+    --ornament-opacity: 0.16;
+    --ornament-opacity-strong: 0.34;
+    --success: #56cd8f;
+    --success-soft: #0e2a1e;
+    --warning: #f0b74a;
+    --warning-soft: #2c2110;
+    --danger: #ff8781;
+    --danger-soft: #2e1414;
+    --info: #56c5e3;
+    --info-soft: #10303f;
+    --technical: #b8a6f0;
+    --technical-soft: #1e1b33;
+    --focus: #ffc14d;
+    --focus-ring: 0 0 0 3px rgba(255, 193, 77, 0.4);
+    --risk-low: #56cd8f;
+    --risk-medium: #f0b74a;
+    --risk-high: #ff8781;
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 28px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 10px 26px rgba(0, 0, 0, 0.55), 0 28px 56px rgba(0, 0, 0, 0.5);
+    --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #070f17;
+  --bg-deep: #050b12;
+  --surface: #0e1b27;
+  --surface-2: #16283a;
+  --surface-3: #1e3348;
+  --surface-inset: #0b1622;
+  --text: #e7f0f7;
+  --text-strong: #ffffff;
+  --muted: #9db0c0;
+  --muted-2: #7d93a6;
+  --border: #26405a;
+  --border-strong: #365a7a;
+  --primary: #56c5e3;
+  --primary-hover: #7ad4ec;
+  --primary-active: #9ce0f4;
+  --primary-contrast: #04141d;
+  --primary-soft: #10303f;
+  --primary-soft-2: #16465c;
+  --primary-line: #2b6d88;
+  --gold: #e9c069;
+  --gold-text: #f0cd85;
+  --gold-soft: #2a2110;
+  --gold-line: #7a6020;
+  --ornament: #e9c069;
+  --ornament-strong: #f3d79a;
+  --ornament-opacity: 0.16;
+  --ornament-opacity-strong: 0.34;
+  --success: #56cd8f;
+  --success-soft: #0e2a1e;
+  --warning: #f0b74a;
+  --warning-soft: #2c2110;
+  --danger: #ff8781;
+  --danger-soft: #2e1414;
+  --info: #56c5e3;
+  --info-soft: #10303f;
+  --technical: #b8a6f0;
+  --technical-soft: #1e1b33;
+  --focus: #ffc14d;
+  --focus-ring: 0 0 0 3px rgba(255, 193, 77, 0.4);
+  --risk-low: #56cd8f;
+  --risk-medium: #f0b74a;
+  --risk-high: #ff8781;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.5), 0 12px 28px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 10px 26px rgba(0, 0, 0, 0.55), 0 28px 56px rgba(0, 0, 0, 0.5);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* --- Режим повышенного контраста (accessibility, ТЗ §27) --- */
+:root[data-theme="contrast"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-deep: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #f0f0f0;
+  --surface-inset: #ffffff;
+  --text: #000000;
+  --text-strong: #000000;
+  --muted: #1f1f1f;
+  --muted-2: #333333;
+  --border: #000000;
+  --border-strong: #000000;
+  --primary: #00405a;
+  --primary-hover: #002c3e;
+  --primary-contrast: #ffffff;
+  --primary-soft: #e6f2f7;
+  --gold-text: #5a3f00;
+  --ornament-opacity: 0.05;
+  --success: #005c30;
+  --warning: #6b4300;
+  --danger: #8c0000;
+  --focus: #b45309;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: 0 0 0 1px #000000;
+  --shadow-lg: 0 0 0 2px #000000;
+}
