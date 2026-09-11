@@ -40,7 +40,7 @@ export interface MediaRecorderLike {
   stop(): void;
 }
 
-export type RecorderFactory = (stream: MediaStream, mimeType: string | undefined) => MediaRecorderLike;
+export type RecorderFactory = (stream: MediaStream, mimeType: string | undefined, videoBitsPerSecond?: number) => MediaRecorderLike;
 
 export const VIDEO_MIME_CANDIDATES: readonly string[] = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
@@ -53,6 +53,8 @@ export const VIDEO_MIME_CANDIDATES: readonly string[] = [
   'video/webm;codecs=vp8',
   'video/webm',
 ];
+/** Кодеки evidence OpenProctorAI (ADR-022): WebM H.264 → VP8 → WebM по умолчанию. */
+export const OPENPROCTOR_VIDEO_MIME_CANDIDATES: readonly string[] = ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
 export const AUDIO_MIME_CANDIDATES: readonly string[] = ['audio/webm;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/webm', 'audio/ogg;codecs=opus'];
 
 export function codecLabel(mimeType: string): string {
@@ -100,6 +102,10 @@ export interface EvidenceRecorderOptions {
   mergeGapMs?: number;
   recorderFactory?: RecorderFactory;
   isTypeSupported?: TypeSupportFn | null;
+  /** Кандидаты кодека для видео (по умолчанию VIDEO_MIME_CANDIDATES). */
+  videoMimeCandidates?: readonly string[];
+  /** Битрейт видео MediaRecorder (OpenProctorAI: 900 000). */
+  videoBitsPerSecond?: number;
 }
 
 interface Track {
@@ -112,10 +118,11 @@ interface Track {
   lastChunkAt: number | null;
 }
 
-function defaultRecorderFactory(stream: MediaStream, mimeType: string | undefined): MediaRecorderLike {
-  const MR = (globalThis as { MediaRecorder?: new (s: MediaStream, o?: { mimeType?: string }) => MediaRecorderLike }).MediaRecorder;
+function defaultRecorderFactory(stream: MediaStream, mimeType: string | undefined, videoBitsPerSecond?: number): MediaRecorderLike {
+  const MR = (globalThis as { MediaRecorder?: new (s: MediaStream, o?: { mimeType?: string; videoBitsPerSecond?: number }) => MediaRecorderLike }).MediaRecorder;
   if (!MR) throw new Error('MediaRecorder недоступен');
-  return new MR(stream, mimeType ? { mimeType } : undefined);
+  const options = { ...(mimeType ? { mimeType } : {}), ...(videoBitsPerSecond ? { videoBitsPerSecond } : {}) };
+  return new MR(stream, Object.keys(options).length ? options : undefined);
 }
 
 export class EvidenceRecorder {
@@ -143,10 +150,10 @@ export class EvidenceRecorder {
     if (this.stopped) return false;
     await this.detach(kind);
     const supported = this.opts.isTypeSupported === undefined ? defaultIsTypeSupported() : this.opts.isTypeSupported;
-    const picked = pickMimeType(kind === 'evidence_audio' ? AUDIO_MIME_CANDIDATES : VIDEO_MIME_CANDIDATES, supported);
+    const picked = pickMimeType(kind === 'evidence_audio' ? AUDIO_MIME_CANDIDATES : (this.opts.videoMimeCandidates ?? VIDEO_MIME_CANDIDATES), supported);
     let recorder: MediaRecorderLike;
     try {
-      recorder = (this.opts.recorderFactory ?? defaultRecorderFactory)(stream, picked?.mimeType);
+      recorder = (this.opts.recorderFactory ?? defaultRecorderFactory)(stream, picked?.mimeType, kind === 'evidence_audio' ? undefined : this.opts.videoBitsPerSecond);
     } catch (error) {
       this.opts.onError?.(error);
       return false;

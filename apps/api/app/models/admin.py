@@ -89,6 +89,8 @@ class ProctoringPolicy(IdMixin, TimestampMixin, Base):
     privacy: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)  # {notice_version, store_biometric_template, live_video_allowed, screen_monitoring}
     ai_profile_id: Mapped[str | None] = mapped_column(ForeignKey("ai_profiles.id", ondelete="SET NULL"), nullable=True)
     inference: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)  # {min_fps, max_fps, backend_preference}
+    # чувствительность детекторов OpenProctorAI (слайдеры 0–100, object_confidence, detect_noise), ADR-022
+    sensitivity: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 

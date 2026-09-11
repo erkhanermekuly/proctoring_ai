@@ -83,6 +83,7 @@ class EventOut(ORMModel):
     confidence: float
     quality_score: float
     severity: str
+    severity_score: int | None = Field(None, description="Вес нарушения OpenProctorAI, вычисленный сервером (ADR-022); технические — 0")
     is_technical: bool
     model_version: str | None = None
     payload: dict[str, Any] | None = Field(None, validation_alias="payload_json")

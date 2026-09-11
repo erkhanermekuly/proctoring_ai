@@ -15,6 +15,7 @@ from ..core import metrics
 from ..core.audit import write_audit
 from ..core.config import settings
 from ..core.errors import Conflict, Forbidden, InvalidTransition, NotFound, ValidationFailed
+from ..core.logging import get_logger
 from ..core.rbac import Perm
 from ..core.states import ExamStatus, SessionStatus, assert_transition
 from ..core.time import iso, utcnow
@@ -34,8 +35,13 @@ from ..schemas.sessions import AnswerBatchIn, AnswerIn, ConsentIn, SystemCheckIn
 from ..ws.publish import publish_event
 from . import exams as exam_service
 from . import grading, randomization, reference_photo
+from . import policies as policy_service
+from . import verdict as verdict_service
 
 STAFF_READ = (Perm.SESSIONS_READ, Perm.RESULTS_READ, Perm.PROCTOR_LIVE, Perm.INCIDENTS_REVIEW)
+DEFAULT_IDENTITY_THRESHOLD = 0.4  # confidence = 1 − евклидово расстояние face-api; 0.4 ⇔ distance < 0.6 (OpenProctorAI, ADR-022)
+
+log = get_logger(__name__)
 
 
 # ------------------------------------------------------------------ helpers
@@ -90,7 +96,7 @@ async def build_snapshots(db: AsyncSession, exam: Exam, accommodations: dict[str
     disabled = list((accommodations or {}).get("disabled_detectors") or [])
     for d in disabled:
         detectors[d] = False
-    # accommodations: gaze/behavior rules → отключённые сигналы Risk Engine (ТЗ §27)
+    # accommodations: gaze/behavior rules → отключённые сигналы: не входят в риск и вердикт (ТЗ §27, ADR-022)
     signal_map = {"gaze_proxy": ["gaze_away"], "head_pose": ["head_away"], "voice_activity": ["voice_activity", "multiple_speakers"], "phone_object": ["phone", "book_paper", "second_device", "headphones"], "face_presence": ["face_missing"], "multiple_faces": ["multiple_faces"], "identity_drift": ["identity_mismatch"], "browser_guard": [], "sensor_guard": [], "scene_quality": ["scene_quality_low"]}
     disabled_signals = sorted({sig for d, on in detectors.items() if on is False for sig in signal_map.get(d, [])} | set((accommodations or {}).get("disabled_signals") or []))
     if profile is not None:
@@ -104,12 +110,14 @@ async def build_snapshots(db: AsyncSession, exam: Exam, accommodations: dict[str
         profile_cfg["disabled_signals"] = disabled_signals
     policy_snapshot = {
         "policy_id": policy.id if policy else None, "policy_version": policy.version if policy else None, "mode": exam.proctoring_mode.value,
-        "detectors": detectors, "thresholds": (policy.thresholds if policy else None) or {}, "identity": (policy.identity if policy else None) or {"face_verification": exam.require_identity, "liveness": "active", "threshold": 0.6},
+        "detectors": detectors, "thresholds": (policy.thresholds if policy else None) or {}, "identity": (policy.identity if policy else None) or {"face_verification": exam.require_identity, "liveness": "active", "threshold": DEFAULT_IDENTITY_THRESHOLD},
         "evidence": (policy.evidence if policy else None) or {"pre_seconds": settings.evidence_pre_seconds_default, "post_seconds": settings.evidence_post_seconds_default, "retention_days": settings.evidence_retention_days_default},
         "offline": {"policy": exam.offline_policy.value, "grace_seconds": exam.offline_grace_seconds, "heartbeat_seconds": settings.heartbeat_interval_seconds},
         "browser": {"require_fullscreen": exam.require_fullscreen, "require_screen_share": exam.require_screen_share, "block_copy_paste": exam.block_copy_paste, "lockdown": exam.lockdown_level},
         "privacy": (policy.privacy if policy else None) or {"notice_version": "2026-09", "live_video_allowed": exam.proctoring_mode.value in ("MANUAL", "HYBRID"), "screen_monitoring": exam.proctoring_mode.value in ("MANUAL", "HYBRID")},
         "inference": (policy.inference if policy else None) or {"min_fps": 2, "max_fps": 10, "backend_preference": ["webgpu", "wasm", "cpu"]},
+        # чувствительность OpenProctorAI замораживается на старте сессии вместе с политикой (ADR-007, ADR-022)
+        "sensitivity": policy_service.resolve_sensitivity(policy.sensitivity if policy else None),
         "accommodations": accommodations or {},
     }
     versions = (await db.execute(select(AIModel.code, AIModelVersion.version).join(AIModelVersion, AIModelVersion.model_id == AIModel.id).where(AIModelVersion.is_active.is_(True)))).all()
@@ -345,13 +353,19 @@ async def submit_session(db: AsyncSession, session: ExamSession, *, actor_id: st
         session.results_released_at = now
         db.add(session)
     await write_audit(db, action="session.submit", object_type="exam_session", object_id=session.id, actor_id=actor_id, organization_id=session.organization_id, new_values={"reason": reason, "auto": auto, "score": session.score, "max_score": session.max_score, "grading_status": session.grading_status.value}, ip=None)
+    await _finalize_ai(db, session)
+    return session
+
+
+async def _finalize_ai(db: AsyncSession, session: ExamSession) -> None:
+    """Итоговый риск и авто-вердикт OpenProctorAI (ADR-022) после завершения. Ошибка не отменяет завершение, но логируется."""
     try:
         from .risk import finalize_session_risk
 
         await finalize_session_risk(db, session)
-    except Exception:  # noqa: BLE001 — сервис риска может быть недоступен в тестах
-        pass
-    return session
+    except Exception:  # noqa: BLE001
+        log.exception("risk_finalize_failed", session_id=session.id)
+    await verdict_service.recompute(db, session)
 
 
 async def terminate_session(db: AsyncSession, session: ExamSession, *, actor_id: str | None, reason: str) -> ExamSession:
@@ -369,6 +383,7 @@ async def terminate_session(db: AsyncSession, session: ExamSession, *, actor_id:
         metrics.active_exam_sessions.dec()
     await publish_event("session.terminated", {"reason": reason, "terminated_by": actor_id, "terminated_at": iso(now)}, session_id=session.id, exam_id=session.exam_id, organization_id=session.organization_id)
     await write_audit(db, action="session.terminate", object_type="exam_session", object_id=session.id, actor_id=actor_id, organization_id=session.organization_id, new_values={"reason": reason}, ip=None)
+    await _finalize_ai(db, session)
     return session
 
 
@@ -437,6 +452,7 @@ async def _recalc_total(db: AsyncSession, session: ExamSession) -> None:
     session.grading_status = GradingStatus.PENDING_MANUAL if pending else GradingStatus.GRADED
     db.add(session)
     await db.flush()
+    await verdict_service.recompute(db, session)  # процент балла влияет на passed/failed при отсутствии нарушений
 
 
 # ------------------------------------------------------------------- output
@@ -447,7 +463,8 @@ async def consent_notice_version(db: AsyncSession, organization_id: str) -> str 
     return "2026-09"
 
 
-async def build_session_out(db: AsyncSession, session: ExamSession, *, include_questions: bool = True) -> dict[str, Any]:
+async def build_session_out(db: AsyncSession, session: ExamSession, *, include_questions: bool = True, staff_view: bool = False) -> dict[str, Any]:
+    """staff_view — представление для сотрудника: добавляет AI-вердикт и решение по нему (студенту — только annulled)."""
     exam = await _exam(db, session.exam_id)
     policy = session.policy_snapshot or {}
     identity = dict(policy.get("identity", {}))
@@ -458,6 +475,7 @@ async def build_session_out(db: AsyncSession, session: ExamSession, *, include_q
         "require_camera": exam.require_camera, "require_mic": exam.require_mic, "block_copy_paste": exam.block_copy_paste, "lockdown_level": exam.lockdown_level,
         "proctoring_mode": session.proctoring_mode.value, "detectors": policy.get("detectors", {}), "thresholds": policy.get("thresholds", {}), "identity": identity,
         "evidence": policy.get("evidence", {}), "offline": policy.get("offline", {}), "inference": policy.get("inference", {}), "privacy": policy.get("privacy", {}),
+        "sensitivity": policy_service.resolve_sensitivity(policy.get("sensitivity")),
         "risk_profile": session.ai_profile_snapshot or {}, "model_versions": session.model_versions or {}, "consent_notice_version": await consent_notice_version(db, session.organization_id),
         "heartbeat_seconds": settings.heartbeat_interval_seconds,
     }
@@ -478,7 +496,9 @@ async def build_session_out(db: AsyncSession, session: ExamSession, *, include_q
                 options = []
             questions_out.append({"question_id": q.id, "position": item["position"], "section_id": item["section_id"], "question_type": q.question_type.value, "text": q.text, "points": item["points"], "media_url": q.media_url, "media_file_id": q.media_file_id, "options": options, "config": grading.public_config(q, order)})
     answers = [{"question_id": a.question_id, "answer": a.answer, "version": a.version, "updated_at": a.updated_at, "is_final": a.is_final} for a in await list_answers(db, session)] if include_questions else []
+    verdict = verdict_service.verdict_fields(session) if staff_view else {"annulled": session.annulled}
     return {
+        **verdict,
         "id": session.id, "exam_id": session.exam_id, "exam_title": exam.title, "user_id": session.user_id, "attempt_no": session.attempt_no, "status": session.status.value, "proctoring_mode": session.proctoring_mode.value,
         "identity_status": session.identity_status.value, "started_at": session.started_at, "deadline_at": session.deadline_at, "remaining_seconds": _remaining(session), "submitted_at": session.submitted_at, "completed_at": session.completed_at,
         "terminated_at": session.terminated_at, "termination_reason": session.termination_reason, "consent_accepted_at": session.consent_accepted_at, "consent_version": session.consent_version, "system_check": session.system_check,
@@ -514,6 +534,8 @@ async def results(db: AsyncSession, user: CurrentUser, session: ExamSession) -> 
         raise Forbidden("Нет доступа к результатам")
     percent = round(session.score / session.max_score * 100, 2) if session.score is not None and session.max_score else None
     passed = None if percent is None or exam.pass_score_percent is None else percent >= exam.pass_score_percent
+    if session.annulled:
+        passed = False  # «Аннулировать» — решение человека; AI-вердикт и риск студенту не показываются (ADR-022)
     questions_out: list[dict[str, Any]] = []
     if visible:
         qids = [q["question_id"] for q in (session.question_order or [])]
@@ -540,7 +562,8 @@ async def results(db: AsyncSession, user: CurrentUser, session: ExamSession) -> 
     appeal_deadline = (session.completed_at + timedelta(hours=exam.appeal_window_hours)) if (exam.appeals_enabled and session.completed_at) else None
     return {
         "session_id": session.id, "exam_id": exam.id, "exam_title": exam.title, "status": session.status.value, "grading_status": session.grading_status.value,
-        "score": session.score if visible else None, "max_score": session.max_score, "percent": percent if visible else None, "passed": passed if visible else None, "pass_score_percent": exam.pass_score_percent,
+        "score": session.score if visible else None, "max_score": session.max_score, "percent": percent if visible else None, "passed": passed if (visible or session.annulled) else None, "pass_score_percent": exam.pass_score_percent,
+        "annulled": session.annulled,
         "visible": visible, "visibility_reason": why, "released_at": session.results_released_at, "started_at": session.started_at, "completed_at": session.completed_at, "questions": questions_out,
         "appeals_enabled": exam.appeals_enabled, "appeal_deadline": appeal_deadline, "server_time": now,
     }

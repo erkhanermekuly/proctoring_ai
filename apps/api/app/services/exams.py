@@ -324,10 +324,14 @@ async def results_rows(db: AsyncSession, user: CurrentUser, exam_id: str) -> lis
     for s, u in rows:
         percent = (s.score / s.max_score * 100) if s.score is not None and s.max_score else None
         passed = None if percent is None or exam.pass_score_percent is None else percent >= exam.pass_score_percent
+        if s.annulled:
+            passed = False
         out.append({
             "session_id": s.id, "user_id": u.id, "full_name": u.full_name, "student_id": u.student_id, "attempt_no": s.attempt_no, "status": s.status.value,
             "score": s.score, "max_score": s.max_score, "percent": round(percent, 2) if percent is not None else None, "passed": passed, "grading_status": s.grading_status.value,
             "risk_score": s.risk_score, "risk_level": s.risk_level, "confirmed_incidents": int(confirmed.get(s.id, 0)), "started_at": s.started_at, "completed_at": s.completed_at, "results_released_at": s.results_released_at,
+            # AI-вердикт OpenProctorAI и решение человека (ADR-022); аннулированный результат не считается сданным
+            "verdict": s.verdict, "verdict_override": s.verdict_override, "override_reason": s.override_reason, "override_at": s.override_at, "ai_summary": s.ai_summary, "annulled": s.annulled,
         })
     return out
 

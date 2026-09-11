@@ -112,6 +112,8 @@ async def session_card(db: AsyncSession, user: CurrentUser, session_id: str) -> 
         "risk": sr, "incidents": incidents, "messages": messages,
         "identity_checks": [{"id": c.id, "check_type": c.check_type, "result": c.result, "confidence": c.confidence, "quality_score": c.quality_score, "created_at": iso(c.created_at)} for c in checks],
         "media_count": int(media_count), "server_time": utcnow(),
+        # AI-вердикт OpenProctorAI и решение человека (ADR-022)
+        "verdict": {"verdict": session.verdict, "verdict_override": session.verdict_override, "override_reason": session.override_reason, "override_at": session.override_at, "ai_summary": session.ai_summary},
     }
 
 

@@ -9,20 +9,23 @@ import pytest
 async def test_ai_models_versions(client, admin_headers, teacher_headers):
     r = await client.get("/api/v1/ai/models", headers=teacher_headers)
     assert r.status_code == 200
-    face = next(m for m in r.json() if m["code"] == "face_landmarker")
-    assert face["active_version"] == "face_landmarker-v1.0" and face["limitations"]
+    # модели эталона OpenProctorAI (ADR-022): face-api.js и COCO-SSD; MediaPipe/ONNX-модели выведены из snapshot
+    face = next(m for m in r.json() if m["code"] == "face_api")
+    assert face["active_version"] == "face_api-0.22.2" and face["limitations"] and face["runtime"] == "tfjs"
     r = await client.get("/api/v1/ai/models/active", headers=teacher_headers)
-    assert r.json()["object_detector"] == "object_detector-1.0"
+    active = r.json()
+    assert active["coco_ssd"] == "coco_ssd-mobilenet_v2-2.2.2" and active["face_api"] == "face_api-0.22.2"
+    assert not {"face_landmarker", "face_embedder", "object_detector"} & set(active)
     assert (await client.post(f"/api/v1/ai/models/{face['id']}/versions", json={"version": "v2"}, headers=teacher_headers)).status_code == 403
-    r = await client.post(f"/api/v1/ai/models/{face['id']}/versions", json={"version": "face_landmarker-v1.1", "sha256": "a" * 64, "metrics": {"precision": 0.91, "recall": 0.88}, "supported_backends": ["webgpu", "wasm"]}, headers=admin_headers)
+    r = await client.post(f"/api/v1/ai/models/{face['id']}/versions", json={"version": "face_api-0.22.3", "sha256": "a" * 64, "metrics": {"precision": 0.91, "recall": 0.88}, "supported_backends": ["webgl", "cpu"]}, headers=admin_headers)
     assert r.status_code == 201, r.text
     vid = r.json()["id"]
     assert r.json()["is_active"] is False
-    assert (await client.post(f"/api/v1/ai/models/{face['id']}/versions", json={"version": "face_landmarker-v1.1"}, headers=admin_headers)).status_code == 422
+    assert (await client.post(f"/api/v1/ai/models/{face['id']}/versions", json={"version": "face_api-0.22.3"}, headers=admin_headers)).status_code == 422
     r = await client.post(f"/api/v1/ai/models/{face['id']}/versions/{vid}/activate", headers=admin_headers)
     assert r.status_code == 200 and r.json()["is_active"] is True
     r = await client.get(f"/api/v1/ai/models/{face['id']}", headers=teacher_headers)
-    assert r.json()["active_version"] == "face_landmarker-v1.1" and sum(v["is_active"] for v in r.json()["versions"]) == 1
+    assert r.json()["active_version"] == "face_api-0.22.3" and sum(v["is_active"] for v in r.json()["versions"]) == 1
     r = await client.patch(f"/api/v1/ai/models/{face['id']}", json={"limitations": "Обновлённая model card"}, headers=admin_headers)
     assert r.json()["limitations"] == "Обновлённая model card"
 
@@ -55,13 +58,14 @@ async def test_ai_profiles_custom_versioning_preview(client, admin_headers, teac
     assert c2["id"] != c1["id"] and c2["version"] == "custom-2" and c2["change_note"] == "ниже пороги" and c2["config"]["weights"]["phone"] == 0.9 and c2["config"]["levels"]["high"] == 0.6
     assert (await client.get(f"/api/v1/ai/profiles/{c1['id']}", headers=admin_headers)).json()["is_active"] is False
 
-    # preview: телефон 3 с → risk по custom-профилю с усиленным весом выше, чем по balanced
+    # preview: риск считается формулой OpenProctorAI (ADR-022) и не зависит от весов профиля — профиль задаёт группировку
     events = [{"event_type": "PHONE_DETECTED", "started_at": 100, "ended_at": 103, "confidence": 0.9, "quality": 0.9}]
     r = await client.post(f"/api/v1/ai/profiles/{c2['id']}/preview", json={"events": events}, headers=teacher_headers)
     assert r.status_code == 200, r.text
     custom_score = r.json()["result"]["score"]
     r = await client.post(f"/api/v1/ai/profiles/{system['balanced']['id']}/preview", json={"events": events}, headers=admin_headers)
-    assert r.status_code == 200 and custom_score > r.json()["result"]["score"] > 0
+    assert r.status_code == 200 and custom_score == r.json()["result"]["score"] == 0.2  # max(1·20, 4·5) / 100
+    assert r.json()["incidents"] and r.json()["profile"]["risk_formula"]["version"] == "openproctor-risk-2.0"
     r = await client.post(f"/api/v1/ai/profiles/{c2['id']}/preview", json={"events": [{"event_type": "GAZE_AWAY", "started_at": 0, "ended_at": 30}]}, headers=admin_headers)
     assert r.json()["result"]["score"] == 0.0  # отключённый сигнал не влияет (ТЗ §27)
 

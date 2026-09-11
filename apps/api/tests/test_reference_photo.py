@@ -153,8 +153,8 @@ async def test_face_verify_failed_on_client_is_never_passed_by_number(client, te
     r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "face_verify", "client_result": "failed", "confidence": 0.93, "quality_score": 0.95}, headers=student2_headers)
     assert r.status_code == 200, r.text
     assert r.json()["check"]["result"] == "failed" and r.json()["identity_status"] != "VERIFIED"
-    # вероятность ниже порога — отказ, даже если клиент прислал passed
-    r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "face_verify", "client_result": "passed", "confidence": 0.4, "quality_score": 0.95}, headers=student2_headers)
+    # вероятность ниже порога (0.4 = 1 − distance 0.6 face-api, ADR-022) — отказ, даже если клиент прислал passed
+    r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "face_verify", "client_result": "passed", "confidence": 0.35, "quality_score": 0.95}, headers=student2_headers)
     assert r.json()["check"]["result"] == "failed"
     # оба условия выполнены — лицо подтверждено (дальше ждём liveness)
     r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "face_verify", "client_result": "passed", "confidence": 0.97, "quality_score": 0.95}, headers=student2_headers)

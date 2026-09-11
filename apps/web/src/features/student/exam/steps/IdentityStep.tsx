@@ -13,13 +13,14 @@ import { ProgressBar } from '@/shared/ui/ProgressRing';
 type Kind = 'face_verify' | 'liveness_active';
 
 /**
- * Идентификация и liveness (ТЗ §12). Итоговое решение принимает сервер по настроенному порогу;
- * низкое качество кадра — просьба повторить, а не нарушение.
+ * Идентификация и liveness (ТЗ §12) в порядке OpenProctorAI (ADR-022): сначала liveness — моргание
+ * или движение головы за 4.5 с, затем сверка с эталонным фото (face-api.js, расстояние дескрипторов < 0.6).
+ * Итоговое решение принимает сервер по настроенному порогу; кадр без лица — просьба повторить.
  *
  * Сверка лица выполняется «с эталонным фото, если оно доступно и разрешено»: эталон берётся
- * с сервера только в рамках своей сессии и сравнивается локально (эмбеддинг живёт в памяти вкладки).
- * Если эталона нет или сверка отключена политикой, шаг сразу переходит к liveness — без пустых
- * попыток сверки, которые не могли бы пройти.
+ * с сервера только в рамках своей сессии и сравнивается локально (дескриптор живёт в памяти вкладки
+ * и дальше используется для сверки во время экзамена). Если эталона нет или сверка отключена политикой,
+ * остаётся только liveness.
  */
 export function IdentityStep({
   session,
@@ -40,11 +41,12 @@ export function IdentityStep({
   const identityPolicy = session.requirements.identity ?? {};
   const faceVerification = identityPolicy.face_verification !== false;
   const referenceAvailable = faceVerification && identityPolicy.reference_available === true;
-  const [kind, setKind] = useState<Kind>(referenceAvailable ? 'face_verify' : 'liveness_active');
+  const [kind, setKind] = useState<Kind>('liveness_active');
   // эталон нужен политикой, но не загружен — студенту объясняем, почему проверка только по живому присутствию
   const [noReference, setNoReference] = useState(faceVerification && !referenceAvailable);
   const referenceRef = useRef<Blob | null>(null);
-  const [challenge, setChallenge] = useState<{ kind: string; timeout_s: number }>({ kind: 'blink', timeout_s: 10 });
+  // OpenProctorAI проверяет только моргание/движение — задание сервера (поворот головы и т.п.) не показываем
+  const challenge = { kind: 'blink', timeout_s: 10 };
   const [last, setLast] = useState<IdentityResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,15 +110,15 @@ export function IdentityStep({
         check_type: kind,
         confidence: local.confidence ?? null,
         quality_score: local.quality_score ?? null,
-        model_version: local.model_version ?? session.requirements.model_versions?.face_embedder ?? null,
+        model_version: local.model_version ?? session.requirements.model_versions?.face_api ?? null,
         challenge: local.challenge ?? challenge,
         client_result: local.result ?? null,
         reason: local.reason ?? null,
       });
       setLast(res);
-      if (res.next_challenge) setChallenge(res.next_challenge);
       onUpdate({ identity_status: res.identity_status, status: res.session_status });
-      if (res.identity_status === 'RETRY' && res.check.result === 'passed') setKind('liveness_active');
+      // liveness пройден, сервер ждёт сверку с эталоном (или наоборот) — переходим к следующей проверке
+      if (res.identity_status === 'RETRY' && res.check.result === 'passed') setKind(kind === 'liveness_active' && referenceAvailable ? 'face_verify' : 'liveness_active');
       if (res.identity_status === 'RETRY' && kind === 'face_verify' && local.reason === 'model_unavailable') setKind('liveness_active');
     } catch (e) {
       setError((e as Error).message);

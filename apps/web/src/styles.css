@@ -1762,8 +1762,38 @@ html { scroll-behavior: smooth; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 @media (prefers-reduced-motion: reduce) { .self-view__dot { animation: none; } }
+/* плашка локального ИИ (ADR-022, как в OpenProctorAI): зелёная — мониторинг, красная — предупреждение */
+.self-view__ai {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.self-view__ai-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: var(--success);
+}
+.self-view__ai--alert { background: var(--danger-soft); color: var(--danger); }
+.self-view__ai--alert .self-view__ai-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 60%, transparent);
+  animation: live-pulse 1.6s ease-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .self-view__ai--alert .self-view__ai-dot { animation: none; } }
+.self-view__hints { color: var(--muted); overflow-wrap: anywhere; }
 /* уведомления в том же углу — поднимаем их над превью, чтобы не перекрывали друг друга */
 body:has(.self-view) .toast-stack { bottom: calc(var(--s-4) + 250px); }
+body:has(.self-view__ai) .toast-stack { bottom: calc(var(--s-4) + 290px); }
 body:has(.self-view--collapsed) .toast-stack { bottom: calc(var(--s-4) + 60px); }
 /* место под превью, чтобы оно не закрывало конец страницы */
 .self-view-spacer { height: 220px; }

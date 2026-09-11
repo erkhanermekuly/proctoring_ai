@@ -1,6 +1,54 @@
-# Risk Engine (ТЗ §15; `packages/risk-engine`)
+# Risk Engine (ТЗ §15) и вердикт сессии
 
-Объяснимая мультимодальная оценка риска сессии. Реализации: Python `packages/risk-engine/python/risk_engine` (сервер, session risk) и TypeScript `packages/risk-engine/src` (браузер, локальный risk score для evidence). Обе проверяются одним набором golden-векторов `packages/risk-engine/vectors.json` (`rule_version rules-1.0.0`). Архитектурное обоснование — [ADR-013](../adr/ADR-013-risk-engine-semantics.md).
+> **С 2026-09-11 риск сессии и вердикт считаются по логике OpenProctorAI** ([ADR-022](../adr/ADR-022-openproctor-ai-logic.md)).
+> Формула R(t) из `packages/risk-engine` (разделы ниже, начиная с «Формула») больше не определяет score; из пакета
+> используется только группировка событий в инциденты `group_incidents` — без temporal confirmation.
+
+## Текущая схема (ADR-022, `apps/api/app/services/openproctor.py`, `risk.py`, `verdict.py`)
+
+**severity_score** события считает сервер по типу (`calculate_severity` OpenProctorAI), значению клиента не доверяет:
+
+| event_type | severity_score |
+|---|---|
+| MULTIPLE_FACES, IDENTITY_MISMATCH | 5 |
+| PHONE_DETECTED, FACE_MISSING | 4 |
+| VOICE_ACTIVITY, SECOND_DEVICE_DETECTED, BOOK_PAPER_DETECTED | 3 (книга от клиента, `op_type = object_detected`, — 1) |
+| TAB_HIDDEN, WINDOW_BLUR | 2 |
+| GAZE_AWAY, HEAD_AWAY, прочие академические | 1 |
+| технические (NETWORK_LOST, CAMERA_LOST, SCENE_QUALITY_LOW …) | 0 |
+
+**Риск сессии** — накопительно за всю сессию, без окна и сглаживания:
+
+```
+score = max( min(100, n·20), min(100, int(Σ severity_score · 5)) ) / 100
+level: high ≥ 0.6, medium ≥ 0.3, иначе low
+```
+
+`n` и `Σ` — по академическим событиям, кроме событий отклонённых человеком инцидентов (REJECTED, в том числе после
+принятой апелляции) и сигналов, выключенных политикой/accommodations (§27). `technical_score = min(1, n_tech·0.2)`.
+Объяснение (`contributions`) — по типам событий: `count`, `severity_sum`, доля в score. Версии:
+`openproctor-risk-2.0` / `openproctor-severity-1`.
+
+**Инциденты**: мгновенное нарушение сразу создаёт или дополняет инцидент NEEDS_REVIEW (близкие события одного
+семейства объединяются); подтверждает или отклоняет — человек.
+
+**Вердикт** по окончании сессии (COMPLETED / TERMINATED) — порт `ExamAnalyzer`:
+
+```
+effective = Σ severity_score, а если он 0 — n·2
+0 и процент ≥ проходного → passed; 0 → failed; ≤ 5 → suspicious; ≤ 10 → warning; иначе → violation
+проходной = exam.pass_score_percent, иначе 70
+```
+
+Итог — `exam_sessions.verdict` и `ai_summary {total_violations, total_severity, effective_severity, violation_types,
+type_counts, score_percent, pass_mark, analysis_version, computed_at}`. Пересчёт — при submit, terminate, review
+инцидента, решении по апелляции, ручной оценке. Человек ставит `verdict_override` («Засчитать» / «Аннулировать»,
+`PATCH /sessions/{id}/verdict-override`, причина обязательна, аудит `session.verdict_override`); пересчёт его не
+затирает. WS `session.verdict` — только в канал экзамена. Студент видит лишь `annulled`.
+
+---
+
+## Справка: формула R(t) пакета `packages/risk-engine` (ADR-013, не применяется к score)
 
 ## Формула
 

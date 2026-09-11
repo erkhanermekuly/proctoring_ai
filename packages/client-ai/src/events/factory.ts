@@ -9,23 +9,20 @@ import { toIso } from '../util/clock';
 import { uuid } from '../util/uuid';
 import { round } from '../util/math';
 
-/** Версии встроенных DSP-«моделей» (без файлов): фиксируются в событиях как model_version. */
+/** Версии встроенных «моделей» без файлов: фиксируются в событиях как model_version. */
 export const BUILTIN_MODEL_VERSIONS: Readonly<Record<string, string>> = {
-  vad_dsp: 'vad_dsp-1.0',
-  scene_quality: 'scene_quality-1.0',
+  audio_rms: 'audio_rms-1.0',
 };
 
-/** Детектор → код модели (ai_models.code). */
+/** Детектор → код модели (ai_models.code); логика и модели — OpenProctorAI (ADR-022). */
 export const DETECTOR_MODEL_CODE: Readonly<Record<string, string | null>> = {
-  face_presence: 'face_landmarker',
-  multiple_faces: 'face_landmarker',
-  head_pose: 'face_landmarker',
-  gaze_proxy: 'face_landmarker',
-  phone_object: 'object_detector',
-  identity_drift: 'face_embedder',
-  voice_activity: 'vad_dsp',
-  multiple_speakers: 'vad_dsp',
-  scene_quality: 'scene_quality',
+  face_presence: 'face_api',
+  multiple_faces: 'face_api',
+  head_pose: 'face_api',
+  gaze_proxy: 'face_api',
+  identity_drift: 'face_api',
+  phone_object: 'coco_ssd',
+  voice_activity: 'audio_rms',
   browser_guard: null,
   sensor_guard: null,
   manual: null,

@@ -31,7 +31,11 @@ async def live(exam_id: str, status: str | None = None, min_level: str | None = 
 @router.get("/sessions/{session_id}", response_model=SessionCard)
 async def card(session_id: str, user: CurrentUser = Depends(require(Perm.PROCTOR_LIVE, Perm.INCIDENTS_REVIEW, Perm.SESSIONS_READ, any_of=True)), db: AsyncSession = Depends(get_db, scope="function")) -> SessionCard:
     d = await svc.session_card(db, user, session_id)
-    return SessionCard(participant=d["participant"], exam=d["exam"], risk=SessionRiskOut.model_validate(d["risk"]) if d["risk"] else None, incidents=[IncidentOut.model_validate(i) for i in d["incidents"]], messages=[MessageOut.model_validate(m, from_attributes=True) for m in d["messages"]], identity_checks=d["identity_checks"], media_count=d["media_count"], server_time=d["server_time"])
+    verdict = d["verdict"]
+    return SessionCard(
+        participant=d["participant"], exam=d["exam"], risk=SessionRiskOut.model_validate(d["risk"]).model_copy(update=verdict) if d["risk"] else None, incidents=[IncidentOut.model_validate(i) for i in d["incidents"]],
+        messages=[MessageOut.model_validate(m, from_attributes=True) for m in d["messages"]], identity_checks=d["identity_checks"], media_count=d["media_count"], server_time=d["server_time"], **verdict,
+    )
 
 
 @router.post("/sessions/{session_id}/message", response_model=MessageOut)

@@ -1,111 +1,159 @@
-import { describe, expect, it } from 'vitest';
-import type { ClientProctoringEvent, SensorStatus } from '@proctoring/contracts';
-import { createProctoringEngine, type BackendInfo, type RiskUpdate, type EngineConfig } from '../src';
-import type { InferenceTask, FrameInput, VisionResult, TaskInitConfig, ObjectsResult } from '../src/workers/protocol';
-import { ModelUnavailableError } from '../src/workers/protocol';
-import { NEUTRAL_QUALITY } from '../src/workers/vision-task';
-import { sleep } from './helpers';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClientProctoringEvent } from '@proctoring/contracts';
+import { createProctoringEngine, type BackendInfo, type EngineConfig, type MonitorProbes, type OpenProctorModels, type ProctoringEngine, type ScoredClass, type WarningState } from '../src';
 
-function visionTask(state: { faces: number; quality: number }): InferenceTask<FrameInput, VisionResult> {
-  return {
-    kind: 'vision',
-    async init(c: TaskInitConfig) {
-      return { kind: 'vision', modelVersion: c.modelVersion, backend: c.backend, delegate: 'CPU', loadMs: 1 };
-    },
-    async run(input) {
-      const faces = Array.from({ length: state.faces }, () => ({ box: { x: 0.3, y: 0.3, width: 0.3, height: 0.4 }, keypoints: [[0.4, 0.45], [0.5, 0.45], [0.45, 0.52], [0.41, 0.6], [0.49, 0.6]] as [number, number][], score: 0.9, pose: { yaw: 0, pitch: 0, roll: 0 }, blink: null, gaze: null, landmarksCount: 478 }));
-      return { faces, quality: { ...NEUTRAL_QUALITY, score: state.quality }, timestampMs: input.timestampMs, inferenceMs: 2 };
-    },
-    dispose() {},
-  };
-}
-const brokenObjects: InferenceTask<FrameInput, ObjectsResult> = {
-  kind: 'objects',
-  async init() {
-    throw new ModelUnavailableError('objects', 'model.onnx 404');
-  },
-  async run() {
-    throw new Error('never');
-  },
-  dispose() {},
-};
-
-function config(state: { faces: number; quality: number }): EngineConfig {
-  return {
-    modelsBaseUrl: '/models',
-    sessionId: 'sess-engine',
-    detectors: { face_presence: true, multiple_faces: true, head_pose: true, phone_object: true, scene_quality: true, identity_drift: false, voice_activity: false, browser_guard: true, sensor_guard: true },
-    thresholds: { face_missing_seconds: 0.3, phone_confirmation_seconds: 2 },
-    riskProfile: { kind: 'balanced' },
-    evidence: { preSeconds: 8, postSeconds: 8, screenClips: true, audio: true },
-    inference: { minFps: 2, maxFps: 10, backendPreference: ['webgpu', 'wasm', 'cpu'] },
-    clockOffsetMs: 0,
-    modelVersions: { face_landmarker: 'face_landmarker-v1.0', object_detector: 'object_detector-1.0', face_embedder: 'face_embedder-1.0' },
-    blockCopyPaste: true,
-    persistEvents: false,
-    preferWorker: false,
-    workerFactories: null,
-    inlineTasks: { vision: () => visionTask(state), objects: () => brokenObjects },
-    frameProvider: () => ({ frame: {} as ImageBitmap, width: 640, height: 480 }),
-  };
+interface Scene {
+  objects: ScoredClass[];
+  faceOk: boolean;
+  gazeAway: boolean;
 }
 
-describe('ProctoringEngine (интеграция с фейковыми задачами)', () => {
-  it('start → backend/sensor/risk, FACE_MISSING с ended_at при stop, недоступный objects не мешает', async () => {
-    const state = { faces: 0, quality: 0.9 };
-    const engine = createProctoringEngine(config(state));
-    const events: ClientProctoringEvent[] = [];
-    const backends: BackendInfo[] = [];
-    const risks: RiskUpdate[] = [];
-    const sensors: Partial<SensorStatus>[] = [];
-    engine.on('event', (e) => events.push(e));
-    engine.on('backend', (b) => backends.push(b));
-    engine.on('risk', (r) => risks.push(r));
-    engine.on('sensor', (s) => sensors.push(s));
-    await engine.start({});
-    const last = backends.at(-1)!;
-    expect(last.tasks.vision).toBe('ready');
-    expect(last.tasks.objects).toBe('unavailable');
-    expect(last.fallback).toBe(true);
-    expect(['wasm', 'cpu']).toContain(last.backend);
-    await sleep(1300);
-    const status = engine.getStatus();
-    expect(status.running).toBe(true);
-    expect(status.fps).toBeGreaterThan(0);
-    expect(status.detectors.phone_object).toBe('unavailable');
-    expect(status.detectors.face_presence).toBe('enabled');
-    expect(risks.length).toBeGreaterThan(0);
-    expect(sensors.some((s) => s.ai_backend && s.ai_backend !== 'off')).toBe(true);
-    await engine.stop();
-    const fm = events.find((e) => e.event_type === 'FACE_MISSING');
-    expect(fm).toBeDefined();
-    expect(fm!.seq).toBeGreaterThan(0);
-    expect(fm!.ended_at).not.toBeNull();
-    expect(fm!.model_version).toBe('face_landmarker-v1.0');
-    expect(fm!.detector).toBe('face_presence');
-    expect(fm!.source).toBe('client_ai');
-    expect(fm!.severity).toBe('medium');
-    expect(engine.getStatus().running).toBe(false);
-    expect(sensors.at(-1)?.ai_backend).toBe('off');
+function setVisibility(state: 'hidden' | 'visible'): void {
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  Object.defineProperty(document, 'hidden', { value: state === 'hidden', configurable: true });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
+describe('ProctoringEngine (логика OpenProctorAI, фейковые модели и пробы)', () => {
+  let scene: Scene;
+  let engine: ProctoringEngine;
+  let events: ClientProctoringEvent[];
+  let warnings: WarningState[];
+  let backends: BackendInfo[];
+
+  const probes: MonitorProbes<string> = {
+    objectsFromVideo: async () => scene.objects,
+    objectsFromSnapshot: async () => [],
+    snapshot: async () => 'snap',
+    verifyFace: async () => (scene.faceOk ? { verified: true, code: 'ok' } : { verified: false, code: 'no_face' }),
+    multipleFaces: async () => false,
+    gazeAway: async () => ({ away: scene.gazeAway, code: 'gaze_away', headOffset: 0.3, eyeOffset: 0.02 }),
+  };
+  const models: OpenProctorModels = {
+    faceReady: true,
+    objectsReady: true,
+    backend: 'webgl',
+    detectSingleFace: async () => null,
+    countFaces: async () => 1,
+    detectObjects: async () => [],
+  };
+
+  const make = (over: Partial<EngineConfig> = {}): ProctoringEngine => {
+    const e = createProctoringEngine({
+      modelsBaseUrl: '/models',
+      sessionId: 'sess-1',
+      detectors: {},
+      sensitivity: { gaze_sensitivity: 100, tab_switch_sensitivity: 70 },
+      clockOffsetMs: 0,
+      modelVersions: { face_api: 'face_api-0.22.2', coco_ssd: 'coco_ssd-mobilenet_v2-2.2.2' },
+      persistEvents: false,
+      models,
+      probes,
+      ...over,
+    });
+    e.on('event', (ev) => events.push(ev));
+    e.on('warning', (w) => warnings.push(w));
+    e.on('backend', (b) => backends.push(b));
+    return e;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(new Date('2026-09-11T10:00:00Z'));
+    scene = { objects: [], faceOk: true, gazeAway: false };
+    events = [];
+    warnings = [];
+    backends = [];
+    setVisibility('visible');
+  });
+  afterEach(async () => {
+    await engine?.stop();
+    vi.useRealTimers();
   });
 
-  it('runIdentityCheck: liveness без модели → retry; passive с лицом → passed; requestEvidence → manual-триггер', async () => {
-    const state = { faces: 1, quality: 0.9 };
-    const cfg = config(state);
-    const engine = createProctoringEngine(cfg);
-    const risks: RiskUpdate[] = [];
-    engine.on('risk', (r) => risks.push(r));
-    expect((await engine.runIdentityCheck('liveness_passive')).reason).toBe('no_video');
+  it('нарушение → мгновенное событие каталога с op_type/op_severity и model_version модели', async () => {
+    engine = make();
     await engine.start({});
-    const verify = await engine.runIdentityCheck('face_verify');
-    expect(verify.result).toBe('retry');
-    expect(verify.reason).toBe('model_unavailable');
-    engine.requestEvidence('proctor');
-    expect(risks.at(-1)?.triggerReasons).toEqual(['manual:proctor']);
-    engine.setEnabledDetectors({ face_presence: false });
-    expect(engine.getStatus().detectors.face_presence).toBe('disabled');
-    engine.setProfile({ kind: 'strict' });
-    expect(engine.getStatus().profileVersion).toContain('strict');
+    scene.gazeAway = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    const gaze = events.find((e) => e.event_type === 'GAZE_AWAY');
+    expect(gaze).toBeDefined();
+    expect(gaze!).toMatchObject({ detector: 'gaze_proxy', model_version: 'face_api-0.22.2', confidence: 0.6, severity: 'low', source: 'client_ai' });
+    expect(gaze!.payload).toMatchObject({ op_type: 'gaze_away', op_severity: 1, phase: 'instant', head_offset: 0.3 });
+    expect(gaze!.started_at).toBe(gaze!.ended_at);
+    expect(gaze!.seq).toBeGreaterThan(0);
+    expect(warnings.at(-1)).toMatchObject({ active: true, code: 'gaze_away' });
+    expect(backends.at(-1)).toMatchObject({ backend: 'webgl', fallback: false, models: { face_api: 'disabled', coco_ssd: 'disabled' } });
+  });
+
+  it('телефон → PHONE_DETECTED от coco_ssd с классом в details', async () => {
+    engine = make();
+    await engine.start({});
+    scene.objects = [{ class: 'cell phone', score: 0.61 }];
+    await vi.advanceTimersByTimeAsync(3000);
+    const phone = events.find((e) => e.event_type === 'PHONE_DETECTED');
+    expect(phone).toMatchObject({ detector: 'phone_object', model_version: 'coco_ssd-mobilenet_v2-2.2.2', confidence: 0.61, severity: 'high' });
+    expect(phone!.payload).toMatchObject({ op_type: 'phone_detected', op_severity: 4, details: 'cell phone' });
+  });
+
+  it('вне мониторинга (шаг идентификации) события не ставятся в очередь; setMonitoring(true) включает', async () => {
+    engine = make({ monitoring: false });
+    await engine.start({});
+    scene.gazeAway = true;
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(3000);
+    setVisibility('visible');
+    expect(events).toEqual([]);
+    expect(engine.getStatus().monitoring).toBe(false);
+    engine.setMonitoring(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(events.map((e) => e.event_type)).toContain('GAZE_AWAY');
+    engine.setMonitoring(false);
+    expect(warnings.at(-1)?.active).toBe(false);
+  });
+
+  it('вкладка: TAB_HIDDEN засчитывается как tab_switch вне дебаунса, повтор внутри дебаунса отбрасывается', async () => {
+    engine = make();
+    await engine.start({});
+    setVisibility('hidden');
+    expect(warnings.at(-1)).toMatchObject({ code: 'tab_switch' });
+    await vi.advanceTimersByTimeAsync(500);
+    setVisibility('visible');
+    // повтор через 0.5 с — внутри tabSwitchDebounceMs (1620 мс при 70)
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(300);
+    setVisibility('visible');
+    const tabs = events.filter((e) => e.event_type === 'TAB_HIDDEN');
+    expect(tabs).toHaveLength(1);
+    expect(tabs[0]!.payload).toMatchObject({ op_type: 'tab_switch', op_severity: 2, details: 'tab_hidden' });
+    expect(tabs[0]!.confidence).toBe(0.95);
+    await vi.advanceTimersByTimeAsync(2000);
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(100);
+    setVisibility('visible');
+    expect(events.filter((e) => e.event_type === 'TAB_HIDDEN')).toHaveLength(2);
+  });
+
+  it('детекторы политики: phone_object выключен — предметы не проверяются', async () => {
+    engine = make({ detectors: { phone_object: false } });
+    await engine.start({});
+    scene.objects = [{ class: 'cell phone', score: 0.9 }];
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(events.some((e) => e.event_type === 'PHONE_DETECTED')).toBe(false);
+    expect(engine.getStatus().detectors.phone_object).toBe('disabled');
+  });
+
+  it('идентификация без видео — retry; статус, evidence по запросу и остановка', async () => {
+    engine = make();
+    await engine.start({});
+    const r = await engine.runIdentityCheck('face_verify');
+    expect(r).toMatchObject({ result: 'retry', reason: 'no_video', model_version: 'face_api-0.22.2' });
+    const st = engine.getStatus();
+    expect(st).toMatchObject({ running: true, monitoring: true, backend: 'webgl', identityReference: false });
+    expect(st.sensitivity.gazeSensitivity).toBe(100);
+    expect(st.thresholds?.tabSwitchDebounceMs).toBe(1620);
+    expect(() => engine.requestEvidence('proctor_request')).not.toThrow();
     await engine.stop();
+    expect(engine.isRunning).toBe(false);
   });
 });

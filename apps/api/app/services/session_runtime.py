@@ -91,7 +91,7 @@ async def mark_offline(db: AsyncSession, session: ExamSession, *, reason: str = 
     db.add(session)
     db.add(ProctoringEvent(
         organization_id=session.organization_id, session_id=session.id, event_type="NETWORK_LOST", source="server", detector="sensor_guard", started_at=session.last_heartbeat_at or now, ended_at=None,
-        confidence=1.0, quality_score=1.0, severity="low", is_technical=True, payload_json={"reason": reason}, client_event_id=f"server-offline-{int(now.timestamp())}", sequence_no=session.last_event_seq,
+        confidence=1.0, quality_score=1.0, severity="low", severity_score=0, is_technical=True, payload_json={"reason": reason}, client_event_id=f"server-offline-{int(now.timestamp())}", sequence_no=session.last_event_seq,  # техническое: вес 0 (ТЗ §23)
     ))
     await db.flush()
     await publish_event("session.status", {"status": session.status.value, "previous_status": previous.value, "reason": reason, "deadline_at": iso(session.deadline_at), "server_time": iso(now)}, session_id=session.id, exam_id=session.exam_id)

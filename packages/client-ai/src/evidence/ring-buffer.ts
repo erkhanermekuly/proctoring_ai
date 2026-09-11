@@ -72,8 +72,9 @@ export class RingBuffer {
   private readonly finalized: AssembledClip[] = [];
 
   constructor(options: RingBufferOptions) {
-    this.preSeconds = Math.min(10, Math.max(5, options.preSeconds));
-    this.postSeconds = Math.min(10, Math.max(5, options.postSeconds));
+    // OpenProctorAI: 15 с до события и 5 с после (ADR-022); границы — 1…15 и 1…10 с
+    this.preSeconds = Math.min(15, Math.max(1, options.preSeconds));
+    this.postSeconds = Math.min(10, Math.max(1, options.postSeconds));
     this.mergeGapMs = options.mergeGapMs ?? 3000;
     this.maxClipMs = options.maxClipMs ?? 120_000;
     this.store = options.store;

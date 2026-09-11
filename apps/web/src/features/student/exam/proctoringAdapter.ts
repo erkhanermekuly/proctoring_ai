@@ -1,5 +1,5 @@
 /**
- * Адаптер между приложением и пакетом @proctoring/client-ai (ТЗ §13, §16, §23).
+ * Адаптер между приложением и пакетом @proctoring/client-ai (ТЗ §13, §16, §23; логика ИИ — OpenProctorAI, ADR-022).
  * Приложение отвечает за транспорт: батчи событий → POST /sessions/{id}/events,
  * evidence → presign → PUT/stream → complete. Движок работает локально в браузере.
  */
@@ -16,12 +16,25 @@ export interface EngineHandle {
   reportNetwork?: (lost: boolean) => void;
   getStatus?: () => Record<string, unknown>;
   ackEvents?: (seq: number) => void;
+  /** Мониторинг нарушений — только на экране экзамена (до IN_PROGRESS сервер события не принимает). */
+  setMonitoring?: (active: boolean) => void;
+  /** Эталон лица для сверки во время экзамена (после перезагрузки страницы на экзамене). */
+  setIdentityReference?: (image: Blob) => Promise<boolean>;
+  hasIdentityReference?: () => boolean;
+}
+
+/** Предупреждение студенту от локального ИИ (плашка статуса OpenProctorAI). */
+export interface AiWarning {
+  active: boolean;
+  code: string | null;
+  message: string | null;
+  hints: string[];
 }
 
 export interface EngineCallbacks {
   onSensor: (s: Partial<SensorStatus>) => void;
   onEvent?: (e: ClientProctoringEvent) => void;
-  onRisk?: (r: { score: number; level: string; evidenceTrigger?: boolean }) => void;
+  onWarning?: (w: AiWarning) => void;
   onError?: (e: unknown) => void;
   onUploadQueue?: (n: number) => void;
 }
@@ -181,18 +194,22 @@ function logEngineError(e: unknown): void {
  * Запуск движка Client AI. Импортируется динамически: при отсутствии пакета/моделей приложение
  * продолжает работу с browser-guard'ом (fallback), а статус AI = off.
  */
-export async function startEngine(session: SessionOut, streams: { video: MediaStream | null; audio: MediaStream | null; screen: MediaStream | null }, cb: EngineCallbacks): Promise<EngineHandle | null> {
+export async function startEngine(
+  session: SessionOut,
+  streams: { video: MediaStream | null; audio: MediaStream | null; screen: MediaStream | null },
+  cb: EngineCallbacks,
+  opts: { monitoring?: boolean } = {},
+): Promise<EngineHandle | null> {
   const req = session.requirements;
   const sender = new EventSender(session.id);
   const uploader = new EvidenceUploader(session.id, cb.onUploadQueue);
+  // Окно evidence (15 с до / 5 с после) и частота проверок (1 с, предметы — 2 с) заданы логикой OpenProctorAI в движке.
   const config = {
     modelsBaseUrl: import.meta.env.VITE_MODELS_BASE_URL ?? '/models',
     sessionId: session.id,
     detectors: req.detectors ?? {},
-    thresholds: req.thresholds ?? {},
-    riskProfile: req.risk_profile ?? {},
-    evidence: { preSeconds: Number(req.evidence?.pre_seconds ?? 8), postSeconds: Number(req.evidence?.post_seconds ?? 8), screenClips: Boolean(req.evidence?.screen_clips ?? true), audio: Boolean(req.evidence?.audio ?? true) },
-    inference: { minFps: Number(req.inference?.min_fps ?? 2), maxFps: Number(req.inference?.max_fps ?? 10), backendPreference: (req.inference?.backend_preference as string[] | undefined) ?? ['webgpu', 'wasm', 'cpu'] },
+    sensitivity: req.sensitivity ?? {},
+    monitoring: opts.monitoring ?? true,
     clockOffsetMs: getClockOffsetMs(),
     modelVersions: req.model_versions ?? {},
     lockdown: req.lockdown_level,
@@ -209,7 +226,7 @@ export async function startEngine(session: SessionOut, streams: { video: MediaSt
       cb.onEvent?.(e);
     });
     engine.on('sensor', (s: Partial<SensorStatus>) => cb.onSensor(s));
-    engine.on('risk', (r: { score: number; level: string; evidenceTrigger?: boolean }) => cb.onRisk?.(r));
+    engine.on('warning', (w: AiWarning) => cb.onWarning?.({ active: w.active, code: w.code, message: w.message, hints: w.hints }));
     engine.on('evidence', (clip: EvidenceClipLike) => uploader.enqueue(clip));
     engine.on('backend', (b: { backend: string; fallback: boolean }) => cb.onSensor({ ai_backend: b.backend as SensorStatus['ai_backend'], ai_fallback: b.fallback }));
     engine.on('error', (e: unknown) => {
@@ -229,6 +246,9 @@ export async function startEngine(session: SessionOut, streams: { video: MediaSt
       runIdentityCheck: (kind, opts) => engine.runIdentityCheck(kind, opts),
       reportNetwork: (lost) => engine.reportNetwork?.(lost),
       getStatus: () => engine.getStatus?.() ?? {},
+      setMonitoring: (active) => engine.setMonitoring?.(active),
+      setIdentityReference: async (image) => (await engine.setIdentityReference?.(image)) ?? false,
+      hasIdentityReference: () => Boolean((engine.getStatus?.() as { identityReference?: boolean } | undefined)?.identityReference),
     };
   } catch (e) {
     logEngineError(e);
@@ -249,4 +269,6 @@ interface ProctoringEngineLike {
   reportNetwork?: (lost: boolean) => void;
   getStatus?: () => Record<string, unknown>;
   ackEvents?: (seq: number) => void;
+  setMonitoring?: (active: boolean) => void;
+  setIdentityReference?: (image: Blob) => Promise<boolean>;
 }

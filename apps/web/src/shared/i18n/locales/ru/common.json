@@ -248,6 +248,7 @@
     "unknown": "—",
     "webgpu": "WebGPU",
     "wasm": "WASM",
+    "webgl": "WebGL",
     "cpu": "CPU",
     "fallback": "резервный режим"
   },

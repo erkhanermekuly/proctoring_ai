@@ -53,16 +53,25 @@ export type ExamInput = Partial<Omit<Exam, 'id' | 'organization_id' | 'owner_id'
 export interface Assignment { id: string; exam_id: string; user_id: string | null; group_id: string | null; assigned_by: string | null; window_start: string | null; window_end: string | null; max_attempts: number | null; extra_time_minutes: number; accommodations: Record<string, unknown> | null; proctor_ids: string[] | null; is_active: boolean; created_at: string }
 export interface AssignmentInput { user_ids: string[]; group_ids: string[]; window_start?: string | null; window_end?: string | null; max_attempts?: number | null; extra_time_minutes: number; accommodations?: Record<string, unknown> | null; proctor_ids?: string[] | null }
 
-export interface SessionBrief { id: string; exam_id: string; user_id: string; attempt_no: number; status: string; proctoring_mode: string; identity_status: string; started_at: string | null; deadline_at: string | null; completed_at: string | null; score: number | null; max_score: number | null; grading_status: string; risk_score: number; risk_level: string; created_at: string }
+/** AI-вердикт OpenProctorAI и решение человека (ADR-022) — только в представлении для сотрудников. */
+export interface VerdictFields {
+  verdict: 'passed' | 'failed' | 'suspicious' | 'warning' | 'violation' | null;
+  verdict_override: 'passed' | 'annulled' | null;
+  override_reason: string | null;
+  override_at: string | null;
+  ai_summary: { total_violations?: number; total_severity?: number; effective_severity?: number; violation_types?: string[]; type_counts?: Record<string, number>; score_percent?: number; pass_mark?: number; analysis_version?: string; computed_at?: string } | null;
+  annulled?: boolean;
+}
+export interface SessionBrief extends Partial<VerdictFields> { id: string; exam_id: string; user_id: string; attempt_no: number; status: string; proctoring_mode: string; identity_status: string; started_at: string | null; deadline_at: string | null; completed_at: string | null; score: number | null; max_score: number | null; grading_status: string; risk_score: number; risk_level: string; created_at: string }
 export interface ExamStats { exam_id: string; assigned: number; sessions_total: number; completed: number; in_progress: number; terminated: number; mean_score: number | null; median_score: number | null; max_score: number | null; pass_rate: number | null; score_distribution: { bucket: string; count: number }[]; risk_distribution: Record<string, number>; incidents_by_type: Record<string, number>; questions: { question_id: string; text: string; attempts: number; mean_ratio: number | null }[] }
-export interface ResultRow { session_id: string; user_id: string; full_name: string; student_id: string | null; attempt_no: number; status: string; score: number | null; max_score: number | null; percent: number | null; passed: boolean | null; grading_status: string; risk_score: number; risk_level: string; confirmed_incidents: number; started_at: string | null; completed_at: string | null; results_released_at: string | null }
+export interface ResultRow extends Partial<VerdictFields> { session_id: string; user_id: string; full_name: string; student_id: string | null; attempt_no: number; status: string; score: number | null; max_score: number | null; percent: number | null; passed: boolean | null; grading_status: string; risk_score: number; risk_level: string; confirmed_incidents: number; started_at: string | null; completed_at: string | null; results_released_at: string | null }
 export interface GradingItem { session_id: string; user_id: string; full_name: string; question_id: string; question_type: string; question_text: string; answer: Record<string, unknown> | null; max_points: number; manual_score: number | null; grader_comment: string | null; grading_status: string }
 
 // ----------------------------------------------------------------------------- sessions / risk / incidents
 export interface OptionPublic { id: string; text: string; match_key: string | null; payload: Record<string, unknown> | null }
 export interface SessionQuestion { question_id: string; position: number; section_id: string; question_type: string; text: string; points: number; media_url: string | null; options: OptionPublic[]; config: Record<string, unknown> }
 export interface AnswerState { question_id: string; answer: Record<string, unknown> | null; version: number; updated_at: string; is_final: boolean }
-export interface SessionDetail {
+export interface SessionDetail extends Partial<VerdictFields> {
   id: string; exam_id: string; exam_title: string; user_id: string; attempt_no: number; status: string; proctoring_mode: string; identity_status: string; started_at: string | null; deadline_at: string | null; submitted_at: string | null; completed_at: string | null; terminated_at: string | null; termination_reason: string | null;
   consent_accepted_at: string | null; consent_version: string | null; system_check: Record<string, unknown> | null; sensor_status: Record<string, unknown> | null; reconnect_count: number; offline_seconds_total: number; policy_version: string | null; ai_profile_version: string | null;
   grading_status: string; score: number | null; max_score: number | null; requirements: { model_versions?: Record<string, string>; risk_profile?: Record<string, unknown>; detectors?: Record<string, boolean> } & Record<string, unknown>; questions: SessionQuestion[]; answers: AnswerState[]; extra_time_minutes: number; duration_minutes: number;
@@ -181,6 +190,7 @@ export const teacherApi = {
   sessionIncidents: (id: string) => api.get<Incident[]>(`/sessions/${id}/incidents`),
   incident: (id: string) => api.get<IncidentDetail>(`/incidents/${id}`),
   review: (id: string, body: { decision: ReviewDecision; comment: string | null }) => api.patch<Incident>(`/incidents/${id}/review`, body),
+  overrideVerdict: (sessionId: string, body: { action: 'passed' | 'annulled'; reason: string }) => api.patch<VerdictFields & { session_id: string }>(`/sessions/${sessionId}/verdict-override`, body),
   escalate: (id: string, body: { to: 'teacher' | 'committee'; comment: string | null }) => api.post<Incident>(`/incidents/${id}/escalate`, body),
   mediaDownload: (mediaId: string, mode: 'view' | 'download' = 'view') => api.get<DownloadOut>(`/media/${mediaId}/download`, { query: { mode } }),
   // reference lists — при отсутствии эндпоинта возвращают null

@@ -297,8 +297,21 @@ class ExamSession(IdMixin, TimestampMixin, Base):
     technical_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     extra_time_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     results_released_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    # авто-вердикт OpenProctorAI (ADR-022) — вместо статуса flagged; lifecycle §35 не меняется
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)  # passed|failed|suspicious|warning|violation
+    ai_summary: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)  # total_violations, total_severity, type_counts, ...
+    # решение человека («Засчитать»/«Аннулировать»); пересчёт вердикта его никогда не перезаписывает
+    verdict_override: Mapped[str | None] = mapped_column(String(16), nullable=True)  # passed|annulled
+    override_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    override_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    override_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
     answers: Mapped[list[StudentAnswer]] = relationship(back_populates="session", cascade="all, delete-orphan")
+
+    @property
+    def annulled(self) -> bool:
+        """Результат аннулирован человеком — единственное, что из вердикта видит студент (ADR-022)."""
+        return self.verdict_override == "annulled"
 
 
 class StudentAnswer(IdMixin, TimestampMixin, Base):

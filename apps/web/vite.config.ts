@@ -17,11 +17,11 @@ export default defineConfig({
       'Cross-Origin-Embedder-Policy': 'credentialless',
     },
   },
-  optimizeDeps: { exclude: ['onnxruntime-web', '@mediapipe/tasks-vision'] },
   worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: false,
+    // tfjs/face-api.js/COCO-SSD (ADR-022) грузятся динамическим import() движка — отдельными чанками только на экзамене
     rollupOptions: { output: { manualChunks: { vendor: ['react', 'react-dom', 'react-router-dom', 'i18next', 'react-i18next', 'zustand'] } } },
   },
   test: {

@@ -25,9 +25,12 @@ from ...schemas.sessions import (
     SubmitIn,
     SyncOut,
     SystemCheckIn,
+    VerdictOut,
+    VerdictOverrideIn,
 )
 from ...services import session_runtime
 from ...services import sessions as svc
+from ...services import verdict as verdict_service
 from ..deps import CurrentUser, get_current_user, require
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -41,13 +44,15 @@ async def create_session(body: SessionCreate, user: CurrentUser = Depends(requir
 
 @router.get("/mine", response_model=list[SessionBrief])
 async def my_sessions(user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> list[SessionBrief]:
-    return [SessionBrief.model_validate(s) for s in await svc.list_mine(db, user)]
+    # свои попытки: AI-вердикт и причина решения студенту не показываются — только annulled (ADR-022)
+    hidden = {"verdict": None, "verdict_override": None, "override_reason": None, "override_by": None, "override_at": None, "ai_summary": None}
+    return [SessionBrief.model_validate(s).model_copy(update=hidden) for s in await svc.list_mine(db, user)]
 
 
 @router.get("/{session_id}", response_model=SessionOut)
 async def get_session(session_id: str, user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> SessionOut:
     session = await svc.get_session_for_user(db, session_id, user)
-    return SessionOut(**await svc.build_session_out(db, session, include_questions=session.user_id == user.id or user.has(Perm.RESULTS_READ)))
+    return SessionOut(**await svc.build_session_out(db, session, include_questions=session.user_id == user.id or user.has(Perm.RESULTS_READ), staff_view=session.user_id != user.id))
 
 
 @router.post("/{session_id}/system-check", response_model=SessionOut)
@@ -135,3 +140,11 @@ async def terminate(session_id: str, reason: str = "manual", user: CurrentUser =
     session = await svc.get_session_for_user(db, session_id, user)
     await svc.terminate_session(db, session, actor_id=user.id, reason=reason)
     return OkResponse(message="Сессия завершена")
+
+
+@router.patch("/{session_id}/verdict-override", response_model=VerdictOut)
+async def verdict_override(session_id: str, body: VerdictOverrideIn, user: CurrentUser = Depends(require(Perm.RESULTS_GRADE, Perm.INCIDENTS_FINAL, any_of=True)), db: AsyncSession = Depends(get_db, scope="function")) -> VerdictOut:
+    """«Засчитать»/«Аннулировать» результат с обязательной причиной (ADR-022): преподаватель экзамена (results:grade), комиссия (incidents:final), администратор."""
+    session = await svc.get_session_for_user(db, session_id, user)
+    session = await verdict_service.override(db, user, session, action=body.action, reason=body.reason)
+    return VerdictOut(session_id=session.id, **verdict_service.verdict_fields(session))

@@ -4,6 +4,12 @@
 
 Категория `technical` означает: событие не участвует в academic risk, считается в `technical_score` и не является нарушением (§15, §23). `severity` — значение по умолчанию; `severity_range` — допустимые значения, которые клиент/проктор может задать явно (для `PROCTOR_MANUAL` severity задаётся проктором).
 
+> **ADR-022 (логика OpenProctorAI).** Клиентские AI-нарушения приходят мгновенными событиями (`started_at = ended_at`,
+> `payload.phase = instant`) с `payload.op_type` — исходным типом OpenProctorAI (`phone_detected`, `object_detected`,
+> `multiple_faces`, `face_substitution`, `face_missing`, `gaze_away`, `voice_detected`, `tab_switch`) и `payload.details`
+> (класс предмета, причина). Сервер добавляет `severity_score` (1–5, технические — 0; таблица — в [risk-engine.md](risk-engine.md)).
+> Столбец «Signal» и confirmation ниже относятся к пакету `risk-engine` и на score больше не влияют.
+
 ## Семейства (`families`)
 
 | Family | Событий | Типы |

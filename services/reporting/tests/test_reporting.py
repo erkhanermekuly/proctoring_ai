@@ -95,3 +95,32 @@ def test_exporters():
     assert "<html" in html and "Отчёт по экзаменационной сессии" in html and "PHONE_DETECTED" in html and "<script" not in html
     html2 = to_html({"report_type": "exam", "participants": {"x": "<b>"}})
     assert "&lt;b&gt;" in html2
+
+
+def test_session_report_verdict_staff_and_student_views():
+    """Авто-вердикт OpenProctorAI и решение человека (ADR-022): сотрудник видит всё, студент — только annulled."""
+    d = _session_data()
+    d["session"].update({"verdict": "violation", "verdict_override": "annulled", "override_reason": "Телефон подтверждён", "override_at": "2026-09-09T13:00:00Z", "ai_summary": {"total_violations": 3, "total_severity": 12, "type_counts": {"PHONE_DETECTED": 2, "VOICE_ACTIVITY": 1}, "analysis_version": "openproctor-2.0"}})
+    r = session_report(d)
+    assert r["verdict"]["verdict"] == "violation" and r["verdict"]["final"] == "annulled" and r["verdict"]["annulled"] is True and r["verdict"]["total_severity"] == 12
+    assert r["score"]["passed"] is False  # аннулированный результат не считается сданным
+    html = to_html(r)
+    assert "AI-вердикт (OpenProctorAI) и решение человека" in html and "PHONE_DETECTED: 2" in html
+    d["options"] = {"include_evidence": False, "include_factors": False}
+    r = session_report(d)
+    assert r["verdict"] == {"annulled": True}
+
+
+def test_exam_report_verdict_distribution():
+    r = exam_report({
+        "exam": {"id": "e1", "title": "Экзамен"},
+        "sessions": [
+            {"id": "s1", "user_id": "u1", "status": "COMPLETED", "verdict": "passed"},
+            {"id": "s2", "user_id": "u2", "status": "COMPLETED", "verdict": "violation", "verdict_override": "annulled", "total_severity": 14},
+            {"id": "s3", "user_id": "u3", "status": "COMPLETED", "verdict": "suspicious"},
+            {"id": "s4", "user_id": "u4", "status": "IN_PROGRESS"},
+        ],
+    })
+    assert r["verdict_distribution"] == {"passed": 1, "failed": 0, "suspicious": 1, "warning": 0, "violation": 0, "annulled": 1}
+    s2 = next(s for s in r["sessions"] if s["session_id"] == "s2")
+    assert s2["verdict"] == "violation" and s2["verdict_override"] == "annulled" and s2["total_severity"] == 14.0

@@ -17,8 +17,8 @@ from ..models.exam import ExamSession
 from ..models.proctoring import ProctoringEvent
 from ..schemas.events import EventBatchIn
 from . import incidents as incident_service
+from . import openproctor, session_runtime
 from . import risk as risk_service
-from . import session_runtime
 
 MAX_CLOCK_SKEW_S = 5.0
 MAX_FUTURE_S = 5.0
@@ -65,9 +65,12 @@ async def ingest(db: AsyncSession, user: CurrentUser, session: ExamSession, batc
             started = now
             if ended and ended > now:
                 ended = now
+        is_technical = spec["category"] == "technical"
         db.add(ProctoringEvent(
             organization_id=session.organization_id, session_id=session.id, event_type=ev.event_type, source=ev.source, detector=ev.detector or spec["detector"], started_at=started, ended_at=ended,
-            confidence=ev.confidence, quality_score=ev.quality_score, severity=severity, is_technical=(spec["category"] == "technical"), model_version=ev.model_version, payload_json=ev.payload or None,
+            confidence=ev.confidence, quality_score=ev.quality_score, severity=severity, is_technical=is_technical, model_version=ev.model_version, payload_json=ev.payload or None,
+            # вес OpenProctorAI считает сервер по типу (и op_type для книги); значению клиента не доверяем (ADR-022)
+            severity_score=openproctor.severity_for(ev.event_type, ev.payload, is_technical=is_technical),
             client_event_id=ev.client_event_id, sequence_no=ev.seq, client_received_offset_ms=offset_ms, created_at=now,
         ))
         accepted += 1

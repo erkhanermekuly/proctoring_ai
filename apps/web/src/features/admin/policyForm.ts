@@ -27,7 +27,44 @@ export const LIVENESS = ['none', 'passive', 'active'] as const;
 export const OFFLINE_POLICIES = ['continue', 'pause', 'terminate'] as const;
 export const LOCKDOWN = ['web', 'seb'] as const;
 export const BACKENDS = ['webgpu', 'wasm', 'cpu'] as const;
-export const SECTIONS = ['thresholds', 'identity', 'evidence', 'offline', 'browser', 'privacy', 'inference'] as const;
+export const SECTIONS = ['sensitivity', 'thresholds', 'identity', 'evidence', 'offline', 'browser', 'privacy', 'inference'] as const;
+
+/** Слайдеры чувствительности OpenProctorAI (0–100, выше — строже; ADR-022). */
+export const SENSITIVITY_SLIDERS = ['gaze_sensitivity', 'head_movement_sensitivity', 'phone_detection_sensitivity', 'multiple_person_sensitivity', 'audio_sensitivity', 'tab_switch_sensitivity'] as const;
+
+export const DEFAULT_SENSITIVITY = {
+  gaze_sensitivity: 55,
+  head_movement_sensitivity: 55,
+  phone_detection_sensitivity: 60,
+  multiple_person_sensitivity: 65,
+  audio_sensitivity: 55,
+  tab_switch_sensitivity: 70,
+  object_confidence: 0.25,
+  detect_noise: true,
+};
+
+const lerp = (lo: number, hi: number, value: number): number => lo + (hi - lo) * (Math.min(100, Math.max(0, value)) / 100);
+
+/**
+ * Во что превращается слайдер (формулы proctoringSensitivity.ts OpenProctorAI — те же, что в движке
+ * packages/client-ai/src/openproctor/sensitivity.ts): порог и дебаунс повторного нарушения.
+ */
+export function sensitivityEffect(key: (typeof SENSITIVITY_SLIDERS)[number], value: number): { threshold: number; debounceSeconds: number | null } {
+  switch (key) {
+    case 'gaze_sensitivity':
+      return { threshold: lerp(0.18, 0.07, value), debounceSeconds: lerp(14, 4, value) };
+    case 'head_movement_sensitivity':
+      return { threshold: lerp(0.24, 0.1, value), debounceSeconds: null };
+    case 'phone_detection_sensitivity':
+      return { threshold: 0.1 * lerp(1.3, 0.7, value), debounceSeconds: lerp(14, 5, value) };
+    case 'multiple_person_sensitivity':
+      return { threshold: lerp(0.45, 0.2, value), debounceSeconds: lerp(7, 2, value) };
+    case 'audio_sensitivity':
+      return { threshold: lerp(0.045, 0.018, value), debounceSeconds: lerp(10, 3, value) };
+    case 'tab_switch_sensitivity':
+      return { threshold: 0, debounceSeconds: lerp(4, 0.6, value) };
+  }
+}
 
 export type Section = (typeof SECTIONS)[number];
 export type SectionData = Record<string, unknown>;
@@ -46,6 +83,7 @@ export interface PolicyDraft {
   browser: SectionData;
   privacy: SectionData;
   inference: SectionData;
+  sensitivity: SectionData;
   change_note?: string;
 }
 
@@ -63,14 +101,17 @@ export function emptyPolicyDraft(): PolicyDraft {
     mode: 'HYBRID',
     is_template: false,
     ai_profile_id: null,
-    detectors: Object.fromEntries(DETECTORS.map((d) => [d, d !== 'gaze_proxy' && d !== 'multiple_speakers'])),
-    thresholds: { identity_threshold: 0.6 },
-    identity: { face_verification: true, liveness: 'active', threshold: 0.6, periodic_minutes: 10, store_biometric_template: false },
+    // как в OpenProctorAI: взгляд проверяется всегда; multiple_speakers/scene_quality логикой не используются
+    detectors: Object.fromEntries(DETECTORS.map((d) => [d, d !== 'multiple_speakers' && d !== 'scene_quality'])),
+    thresholds: { identity_threshold: 0.4 },
+    // порог 0.4 по уверенности 1 − расстояние ⇔ расстояние дескрипторов face-api.js < 0.6 (OpenProctorAI)
+    identity: { face_verification: true, liveness: 'active', threshold: 0.4, periodic_minutes: 10, store_biometric_template: false },
     evidence: { pre_seconds: 8, post_seconds: 8, retention_days: 90, screen_clips: true, audio: true },
     offline: { policy: 'continue', grace_seconds: 300, heartbeat_seconds: 10 },
     browser: { require_fullscreen: true, require_screen_share: true, block_copy_paste: true, lockdown: 'web' },
     privacy: { live_video_allowed: true, screen_monitoring: true, store_biometric_template: false },
     inference: { min_fps: 2, max_fps: 10, backend_preference: ['webgpu', 'wasm', 'cpu'] },
+    sensitivity: { ...DEFAULT_SENSITIVITY },
   };
 }
 
@@ -90,6 +131,7 @@ export function toDraft(p: Policy): PolicyDraft {
     browser: { ...(p.browser ?? {}) },
     privacy: { ...(p.privacy ?? {}) },
     inference: { ...(p.inference ?? {}) },
+    sensitivity: { ...base.sensitivity, ...(p.sensitivity ?? {}) },
   };
 }
 
@@ -105,6 +147,7 @@ export function toBody(d: PolicyDraft): Record<string, unknown> {
     browser: d.browser,
     privacy: d.privacy,
     inference: d.inference,
+    sensitivity: d.sensitivity,
     ai_profile_id: d.ai_profile_id,
     is_template: d.is_template,
     ...(d.change_note ? { change_note: d.change_note } : {}),
@@ -134,6 +177,9 @@ function range(errors: PolicyErrors, path: string, section: SectionData, key: st
 export function validatePolicyDraft(d: PolicyDraft): PolicyErrors {
   const errors: PolicyErrors = {};
   if (!d.name.trim()) errors.name = { rule: 'required' };
+
+  for (const k of SENSITIVITY_SLIDERS) range(errors, `sensitivity.${k}`, d.sensitivity, k, 0, 100);
+  range(errors, 'sensitivity.object_confidence', d.sensitivity, 'object_confidence', 0.1, 0.85);
 
   range(errors, 'thresholds.identity_threshold', d.thresholds, 'identity_threshold', 0, 1);
 

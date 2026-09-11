@@ -117,3 +117,9 @@ class SessionCard(BaseModel):
     identity_checks: list[dict[str, Any]] = Field(default_factory=list)
     media_count: int = 0
     server_time: datetime
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022), staff-представление
+    verdict: str | None = None
+    verdict_override: str | None = None
+    override_reason: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = None

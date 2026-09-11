@@ -112,7 +112,7 @@ export interface SensorStatus {
   screen_share: SensorState;
   network: SensorState;
   fullscreen: SensorState;
-  ai_backend: 'webgpu' | 'wasm' | 'cpu' | 'off' | 'unknown';
+  ai_backend: 'webgpu' | 'webgl' | 'wasm' | 'cpu' | 'off' | 'unknown';
   ai_fps: number;
   ai_fallback: boolean;
   quality: { lighting: number; blur: number; fps: number };

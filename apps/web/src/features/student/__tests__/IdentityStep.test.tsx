@@ -45,33 +45,45 @@ describe('IdentityStep — эталонное фото «если оно дос�
     expect(studentApi.identityReference).not.toHaveBeenCalled();
   });
 
-  it('эталон есть → face_verify получает фото с сервера и сверяет его локально', async () => {
+  it('эталон есть → как в OpenProctorAI: сначала liveness (моргание), затем сверка фото с сервера локально', async () => {
     const photo = new Blob(['png'], { type: 'image/png' });
     vi.mocked(studentApi.identityReference).mockResolvedValue(photo);
-    vi.mocked(studentApi.identity).mockResolvedValue(passed as never);
+    const livenessOk = { ...passed, identity_status: 'RETRY', session_status: 'IDENTITY_CHECK', message: 'Liveness пройден. Выполните сравнение с эталонным фото' };
+    vi.mocked(studentApi.identity).mockResolvedValueOnce(livenessOk as never).mockResolvedValueOnce(passed as never);
     const eng = engine();
-    eng.runIdentityCheck.mockResolvedValue({ result: 'passed', confidence: 0.82, quality_score: 0.9, model_version: 'face_embedder-1.0', challenge: null });
+    eng.runIdentityCheck
+      .mockResolvedValueOnce({ result: 'passed', confidence: 1, quality_score: 1, model_version: 'face_api-0.22.2', challenge: { kind: 'blink' } })
+      .mockResolvedValueOnce({ result: 'passed', confidence: 0.62, quality_score: 0.9, model_version: 'face_api-0.22.2', challenge: null, distance: 0.38 });
     render(<IdentityStep session={session({ face_verification: true, reference_available: true })} engine={eng} stream={null} onUpdate={vi.fn()} />);
 
     expect(screen.queryByText(/Эталонное фото не загружено/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Проверить$/ }));
-    await waitFor(() => expect(eng.runIdentityCheck).toHaveBeenCalled());
-    const [kind, opts] = eng.runIdentityCheck.mock.calls[0]!;
+    await waitFor(() => expect(studentApi.identity).toHaveBeenCalledTimes(1));
+    expect(eng.runIdentityCheck.mock.calls[0]![0]).toBe('liveness_active');
+    expect(studentApi.identity).toHaveBeenCalledWith('s1', expect.objectContaining({ check_type: 'liveness_active', challenge: expect.objectContaining({ kind: 'blink' }) }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Проверить$/ }));
+    await waitFor(() => expect(studentApi.identity).toHaveBeenCalledTimes(2));
+    const [kind, opts] = eng.runIdentityCheck.mock.calls[1]!;
     expect(kind).toBe('face_verify');
     expect((opts as { referenceImage: Blob }).referenceImage).toBe(photo);
-    await waitFor(() => expect(studentApi.identity).toHaveBeenCalledWith('s1', expect.objectContaining({ check_type: 'face_verify', confidence: 0.82 })));
+    expect(studentApi.identity).toHaveBeenLastCalledWith('s1', expect.objectContaining({ check_type: 'face_verify', confidence: 0.62, model_version: 'face_api-0.22.2' }));
   });
 
-  it('эталон удалили после старта (404) → попытка не засчитывается, шаг переходит в liveness', async () => {
+  it('эталон удалили после старта (404) → сверка не засчитывается, остаётся liveness', async () => {
     const { ApiError } = await import('@/shared/api/client');
     vi.mocked(studentApi.identityReference).mockRejectedValue(new ApiError(404, { error: { code: 'not_found', message: 'нет' } } as never, 'Not Found'));
+    vi.mocked(studentApi.identity).mockResolvedValueOnce({ ...passed, identity_status: 'RETRY', session_status: 'IDENTITY_CHECK' } as never);
     const eng = engine();
+    eng.runIdentityCheck.mockResolvedValue({ result: 'passed', confidence: 1, quality_score: 1, model_version: 'face_api-0.22.2', challenge: { kind: 'blink' } });
     render(<IdentityStep session={session({ face_verification: true, reference_available: true })} engine={eng} stream={null} onUpdate={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: /^Проверить$/ }));
+    await waitFor(() => expect(studentApi.identity).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /^Проверить$/ }));
     await waitFor(() => expect(screen.getByText(/Эталонное фото не загружено/)).toBeInTheDocument());
-    expect(studentApi.identity).not.toHaveBeenCalled();
-    expect(eng.runIdentityCheck).not.toHaveBeenCalled();
+    expect(studentApi.identity).toHaveBeenCalledTimes(1);
+    expect(eng.runIdentityCheck).toHaveBeenCalledTimes(1);
   });
 
   it('пока модели грузятся, проверку запустить нельзя — иначе ушла бы пустая попытка', () => {

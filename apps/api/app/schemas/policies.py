@@ -28,6 +28,7 @@ class PolicyOut(ORMModel):
     browser: dict[str, Any] | None = None
     privacy: dict[str, Any] | None = None
     inference: dict[str, Any] | None = None
+    sensitivity: dict[str, Any] | None = Field(None, description="Чувствительность OpenProctorAI (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity — 0–100; object_confidence — 0.10–0.85; detect_noise — bool. Отсутствующие ключи — значения по умолчанию")
     ai_profile_id: str | None = None
     created_by: str | None = None
     created_at: datetime
@@ -46,6 +47,7 @@ class PolicyCreate(BaseModel):
     browser: dict[str, Any] | None = None
     privacy: dict[str, Any] | None = None
     inference: dict[str, Any] | None = None
+    sensitivity: dict[str, Any] | None = Field(None, description="Чувствительность OpenProctorAI (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity — 0–100; object_confidence — 0.10–0.85; detect_noise — bool. Отсутствующие ключи — значения по умолчанию")
     ai_profile_id: str | None = None
     is_template: bool = False
 
@@ -61,6 +63,7 @@ class PolicyUpdate(BaseModel):
     browser: dict[str, Any] | None = None
     privacy: dict[str, Any] | None = None
     inference: dict[str, Any] | None = None
+    sensitivity: dict[str, Any] | None = Field(None, description="Чувствительность OpenProctorAI (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity — 0–100; object_confidence — 0.10–0.85; detect_noise — bool. Отсутствующие ключи — значения по умолчанию")
     ai_profile_id: str | None = None
     change_note: str | None = Field(None, max_length=1000)
 

@@ -19,13 +19,20 @@ from ..core.states import ProctoringMode
 from ..models.admin import AIProfile, ProctoringPolicy
 from ..schemas.policies import PolicyCreate, PolicyUpdate
 
-SECTIONS = ("detectors", "thresholds", "identity", "evidence", "offline", "browser", "privacy", "inference")
+SECTIONS = ("detectors", "thresholds", "identity", "evidence", "offline", "browser", "privacy", "inference", "sensitivity")
 DETECTORS = frozenset({"face_presence", "multiple_faces", "identity_drift", "head_pose", "gaze_proxy", "phone_object", "voice_activity", "multiple_speakers", "scene_quality", "browser_guard", "sensor_guard"})
 LIVENESS = frozenset({"none", "passive", "active"})
 OFFLINE_POLICIES = frozenset({"continue", "pause", "terminate"})
 LOCKDOWN = frozenset({"web", "seb"})
 BACKENDS = frozenset({"webgpu", "wasm", "cpu"})
 _VERSION_RE = re.compile(r"^policy-(\d+)\.(\d+)\.(\d+)$")
+# чувствительность детекторов OpenProctorAI (ProfileView/proctoringSensitivity.ts), хранится в политике и
+# замораживается в policy_snapshot на старте сессии (ADR-007, ADR-022); без live-sync каждые 10 с
+SENSITIVITY_SLIDERS = ("gaze_sensitivity", "head_movement_sensitivity", "phone_detection_sensitivity", "multiple_person_sensitivity", "audio_sensitivity", "tab_switch_sensitivity")
+SENSITIVITY_DEFAULTS: dict[str, Any] = {
+    "gaze_sensitivity": 55, "head_movement_sensitivity": 55, "phone_detection_sensitivity": 60, "multiple_person_sensitivity": 65, "audio_sensitivity": 55, "tab_switch_sensitivity": 70,
+    "object_confidence": 0.25, "detect_noise": True,
+}
 
 
 def _num(section: str, cfg: dict[str, Any], key: str, lo: float | None = None, hi: float | None = None) -> None:
@@ -42,6 +49,26 @@ def _bools(section: str, cfg: dict[str, Any], keys: tuple[str, ...]) -> None:
     for k in keys:
         if k in cfg and not isinstance(cfg[k], bool):
             raise ValidationFailed(f"{section}.{k}: ожидается true/false")
+
+
+def resolve_sensitivity(cfg: dict[str, Any] | None) -> dict[str, Any]:
+    """Секция sensitivity с дефолтами для отсутствующих ключей (старые политики и snapshot без секции)."""
+    return {**SENSITIVITY_DEFAULTS, **{k: v for k, v in (cfg or {}).items() if k in SENSITIVITY_DEFAULTS}}
+
+
+def validate_sensitivity(sens: Any) -> dict[str, Any]:
+    if sens is None:
+        return dict(SENSITIVITY_DEFAULTS)
+    if not isinstance(sens, dict):
+        raise ValidationFailed("sensitivity: ожидается словарь")
+    bad = set(sens) - set(SENSITIVITY_DEFAULTS)
+    if bad:
+        raise ValidationFailed(f"sensitivity: неизвестные параметры: {', '.join(sorted(bad))}", details={"allowed": sorted(SENSITIVITY_DEFAULTS)})
+    for k in SENSITIVITY_SLIDERS:
+        _num("sensitivity", sens, k, 0, 100)
+    _num("sensitivity", sens, "object_confidence", 0.10, 0.85)
+    _bools("sensitivity", sens, ("detect_noise",))
+    return resolve_sensitivity(sens)
 
 
 def validate_policy(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -103,6 +130,7 @@ def validate_policy(cfg: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(bp, list) or not bp or set(bp) - BACKENDS:
             raise ValidationFailed("inference.backend_preference: список из webgpu|wasm|cpu")
     out["inference"] = dict(inf)
+    out["sensitivity"] = validate_sensitivity(cfg.get("sensitivity"))
     return out
 
 

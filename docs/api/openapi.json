@@ -4987,6 +4987,64 @@
         }
       }
     },
+    "/api/v1/sessions/{session_id}/verdict-override": {
+      "patch": {
+        "tags": [
+          "sessions"
+        ],
+        "summary": "Verdict Override",
+        "description": "«Засчитать»/«Аннулировать» результат с обязательной причиной (ADR-022): преподаватель экзамена (results:grade), комиссия (incidents:final), администратор.",
+        "operationId": "verdict_override_api_v1_sessions__session_id__verdict_override_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictOverrideIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerdictOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sessions/{session_id}/identity": {
       "post": {
         "tags": [
@@ -14380,6 +14438,18 @@
             "type": "string",
             "title": "Severity"
           },
+          "severity_score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Severity Score",
+            "description": "Вес нарушения OpenProctorAI, вычисленный сервером (ADR-022); технические — 0"
+          },
           "is_technical": {
             "type": "boolean",
             "title": "Is Technical"
@@ -19782,6 +19852,19 @@
             ],
             "title": "Inference"
           },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity",
+            "description": "Чувствительность OpenProctorAI (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity — 0–100; object_confidence — 0.10–0.85; detect_noise — bool. Отсутствующие ключи — значения по умолчанию"
+          },
           "ai_profile_id": {
             "anyOf": [
               {
@@ -19956,6 +20039,19 @@
             ],
             "title": "Inference"
           },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity",
+            "description": "Чувствительность OpenProctorAI (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity — 0–100; object_confidence — 0.10–0.85; detect_noise — bool. Отсутствующие ключи — значения по умолчанию"
+          },
           "ai_profile_id": {
             "anyOf": [
               {
@@ -20126,6 +20222,19 @@
               }
             ],
             "title": "Inference"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensitivity",
+            "description": "Чувствительность OpenProctorAI (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity — 0–100; object_confidence — 0.10–0.85; detect_noise — bool. Отсутствующие ключи — значения по умолчанию"
           },
           "ai_profile_id": {
             "anyOf": [
@@ -21603,6 +21712,68 @@
               }
             ],
             "title": "Results Released At"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary"
+          },
+          "annulled": {
+            "type": "boolean",
+            "title": "Annulled",
+            "default": false
           }
         },
         "type": "object",
@@ -21774,6 +21945,12 @@
             "type": "string",
             "format": "date-time",
             "title": "Server Time"
+          },
+          "annulled": {
+            "type": "boolean",
+            "title": "Annulled",
+            "description": "Результат аннулирован решением человека (ADR-022); тогда passed=false. AI-вердикт и риск здесь не раскрываются",
+            "default": false
           }
         },
         "type": "object",
@@ -22101,6 +22278,75 @@
             "type": "boolean",
             "title": "Evidence Trigger",
             "default": false
+          },
+          "violations": {
+            "type": "integer",
+            "title": "Violations",
+            "description": "n — число academic-событий в формуле OpenProctorAI",
+            "default": 0
+          },
+          "total_severity": {
+            "type": "integer",
+            "title": "Total Severity",
+            "description": "Σ severity_score academic-событий",
+            "default": 0
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary"
           }
         },
         "type": "object",
@@ -22150,6 +22396,27 @@
             },
             "type": "array",
             "title": "Event Ids"
+          },
+          "event_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Type"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count",
+            "default": 0
+          },
+          "severity_sum": {
+            "type": "integer",
+            "title": "Severity Sum",
+            "default": 0
           }
         },
         "type": "object",
@@ -22160,7 +22427,8 @@
           "w",
           "contribution"
         ],
-        "title": "RiskFactor"
+        "title": "RiskFactor",
+        "description": "Фактор риска по типу события (формула OpenProctorAI, ADR-022): s — количество событий, q — 1, w — средний severity,\ncontribution — доля итогового score пропорционально severity_sum."
       },
       "RiskPreviewIn": {
         "properties": {
@@ -22819,6 +23087,82 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict",
+            "description": "passed|failed|suspicious|warning|violation — авто-вердикт (вспомогательная оценка)"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override",
+            "description": "passed|annulled — решение человека («Засчитать»/«Аннулировать»)"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override By"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary",
+            "description": "total_violations, total_severity, effective_severity, violation_types, type_counts, score_percent, pass_mark, analysis_version, computed_at"
+          },
+          "annulled": {
+            "type": "boolean",
+            "title": "Annulled",
+            "default": false
           }
         },
         "type": "object",
@@ -22888,6 +23232,63 @@
             "type": "string",
             "format": "date-time",
             "title": "Server Time"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary"
           }
         },
         "type": "object",
@@ -23211,6 +23612,82 @@
               }
             ],
             "title": "Allowed Materials"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict",
+            "description": "passed|failed|suspicious|warning|violation — авто-вердикт (вспомогательная оценка)"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override",
+            "description": "passed|annulled — решение человека («Засчитать»/«Аннулировать»)"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override By"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary",
+            "description": "total_violations, total_severity, effective_severity, violation_types, type_counts, score_percent, pass_mark, analysis_version, computed_at"
+          },
+          "annulled": {
+            "type": "boolean",
+            "title": "Annulled",
+            "default": false
           }
         },
         "type": "object",
@@ -23498,6 +23975,12 @@
             "type": "object",
             "title": "Privacy"
           },
+          "sensitivity": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Sensitivity",
+            "description": "Чувствительность детекторов OpenProctorAI из snapshot политики (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity (0–100), object_confidence (0.10–0.85), detect_noise (bool)"
+          },
           "risk_profile": {
             "additionalProperties": true,
             "type": "object",
@@ -23622,6 +24105,63 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary"
           }
         },
         "type": "object",
@@ -24865,6 +25405,121 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerdictOut": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict",
+            "description": "passed|failed|suspicious|warning|violation — авто-вердикт (вспомогательная оценка)"
+          },
+          "verdict_override": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Override",
+            "description": "passed|annulled — решение человека («Засчитать»/«Аннулировать»)"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "override_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override By"
+          },
+          "override_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override At"
+          },
+          "ai_summary": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Summary",
+            "description": "total_violations, total_severity, effective_severity, violation_types, type_counts, score_percent, pass_mark, analysis_version, computed_at"
+          },
+          "annulled": {
+            "type": "boolean",
+            "title": "Annulled",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "VerdictOut"
+      },
+      "VerdictOverrideIn": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "annulled"
+            ],
+            "title": "Action",
+            "description": "passed — «Засчитать», annulled — «Аннулировать»"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Reason",
+            "description": "Обязательное обоснование решения (аудит)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "reason"
+        ],
+        "title": "VerdictOverrideIn"
       }
     },
     "securitySchemes": {

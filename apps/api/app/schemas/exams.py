@@ -279,6 +279,13 @@ class ResultRow(BaseModel):
     started_at: datetime | None = None
     completed_at: datetime | None = None
     results_released_at: datetime | None = None
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022), staff-представление
+    verdict: str | None = None
+    verdict_override: str | None = None
+    override_reason: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = None
+    annulled: bool = False
 
 
 class GradingItem(BaseModel):

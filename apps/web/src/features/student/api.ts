@@ -13,7 +13,7 @@ export interface SessionQuestion { question_id: string; position: number; sectio
 export interface AnswerState { question_id: string; answer: Record<string, unknown> | null; version: number; updated_at: string; is_final: boolean }
 export interface SessionRequirements {
   require_identity: boolean; require_screen_share: boolean; require_fullscreen: boolean; require_camera: boolean; require_mic: boolean; block_copy_paste: boolean; lockdown_level: string; proctoring_mode: string;
-  detectors: Record<string, boolean>; thresholds: Record<string, number>; identity: Record<string, unknown>; evidence: Record<string, unknown>; offline: Record<string, unknown>; inference: Record<string, unknown>; privacy: Record<string, unknown>;
+  detectors: Record<string, boolean>; thresholds: Record<string, number>; sensitivity?: Record<string, number | boolean>; identity: Record<string, unknown>; evidence: Record<string, unknown>; offline: Record<string, unknown>; inference: Record<string, unknown>; privacy: Record<string, unknown>;
   risk_profile: Record<string, unknown>; model_versions: Record<string, string>; consent_notice_version: string | null; heartbeat_seconds: number;
 }
 export interface SessionOut {

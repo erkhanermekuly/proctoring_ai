@@ -9,7 +9,7 @@ import { ConsentStep } from './steps/ConsentStep';
 import { IdentityStep } from './steps/IdentityStep';
 import { StartStep } from './steps/StartStep';
 import { ExamPlayer } from './ExamPlayer';
-import { startEngine, type EngineHandle } from './proctoringAdapter';
+import { startEngine, type AiWarning, type EngineHandle } from './proctoringAdapter';
 import { answersStore } from './answersStore';
 import { mergeStatus } from './statusOrder';
 import { WsClient } from '@/shared/api/ws';
@@ -47,6 +47,7 @@ export function ExamFlowPage() {
   const [deadlineAt, setDeadlineAt] = useState<string | null>(null);
   const [messages, setMessages] = useState<{ id: string; kind: string; text: string }[]>([]);
   const [pendingEvidence, setPendingEvidence] = useState(0);
+  const [aiWarning, setAiWarning] = useState<AiWarning | null>(null);
   const streams = useRef<{ video: MediaStream | null; audio: MediaStream | null; screen: MediaStream | null }>({ video: null, audio: null, screen: null });
   const engine = useRef<EngineHandle | null>(null);
   // ref нужен императивным вызовам (сеть, экран), но сам не вызывает перерисовку: шаг идентификации
@@ -286,11 +287,18 @@ export function ExamFlowPage() {
           return;
         }
         setEngineLoading(true);
-        const handle = await startEngine(session, streams.current, {
-          onSensor: (s) => setSensor((x) => ({ ...x, ...s })),
-          onUploadQueue: setPendingEvidence,
-          onError: () => undefined,
-        });
+        const handle = await startEngine(
+          session,
+          streams.current,
+          {
+            onSensor: (s) => setSensor((x) => ({ ...x, ...s })),
+            onUploadQueue: setPendingEvidence,
+            onWarning: setAiWarning,
+            onError: () => undefined,
+          },
+          // как в OpenProctorAI, нарушения отслеживаются только на экране экзамена
+          { monitoring: step === 'exam' },
+        );
         if (!mounted.current || released.current) {
           // страницу закрыли или экзамен завершился, пока грузились модели — движок не оставляем работать
           void handle?.stop();
@@ -305,6 +313,26 @@ export function ExamFlowPage() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.id, flowStep]);
+
+  // Мониторинг нарушений включается на экзамене и выключается на остальных шагах (ADR-022).
+  // После перезагрузки страницы на экзамене эталон лица в памяти движка потерян — подгружаем его снова.
+  useEffect(() => {
+    if (!engineHandle) return;
+    const inExam = flowStep === 'exam';
+    engineHandle.setMonitoring?.(inExam);
+    if (!inExam) {
+      setAiWarning(null);
+      return;
+    }
+    const identity = session?.requirements.identity ?? {};
+    if (identity.face_verification !== false && identity.reference_available === true && engineHandle.hasIdentityReference && !engineHandle.hasIdentityReference()) {
+      void studentApi
+        .identityReference(session!.id)
+        .then((blob) => engineHandle.setIdentityReference?.(blob))
+        .catch(() => undefined); // без эталона монитор проверяет только наличие лица
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engineHandle, flowStep]);
 
   // остановка всего при завершении/уходе
   useEffect(() => {
@@ -403,7 +431,7 @@ export function ExamFlowPage() {
       {(step === 'identity' || step === 'start' || step === 'exam') && (
         <>
           {/* на шаге идентификации камера и так крупно на экране — там остаётся только индикатор наблюдения */}
-          <LiveSelfView stream={streams.current.video} viewers={liveViewers} showVideo={step !== 'identity'} />
+          <LiveSelfView stream={streams.current.video} viewers={liveViewers} showVideo={step !== 'identity'} ai={step === 'exam' && engineHandle ? (aiWarning ?? { active: false, code: null, message: null, hints: [] }) : null} />
           {step !== 'identity' && <div className="self-view-spacer" aria-hidden="true" />}
         </>
       )}
