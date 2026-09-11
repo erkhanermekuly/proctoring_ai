@@ -99,6 +99,8 @@ class QuestionBank(IdMixin, TimestampMixin, Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     categories: Mapped[list[Any] | None] = mapped_column(nullable=True)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # собственный банк экзамена: вопросы, созданные прямо на вкладке «Вопросы» экзамена (без ручной работы с банками)
+    exam_id: Mapped[str | None] = mapped_column(ForeignKey("exams.id", ondelete="SET NULL"), nullable=True, index=True)
 
     questions: Mapped[list[Question]] = relationship(back_populates="bank", cascade="all, delete-orphan")
 

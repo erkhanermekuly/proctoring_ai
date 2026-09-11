@@ -15,6 +15,7 @@ from ...schemas.exams import (
     AssignmentOut,
     ExamCreate,
     ExamOut,
+    ExamQuestionCreate,
     ExamStats,
     ExamStudentView,
     ExamUpdate,
@@ -35,7 +36,7 @@ def _exam_out(exam) -> ExamOut:  # noqa: ANN001
     sections = [
         {
             "id": s.id, "exam_id": s.exam_id, "title": s.title, "order_index": s.order_index, "bank_id": s.bank_id, "random_count": s.random_count, "shuffle_questions": s.shuffle_questions, "points_override": s.points_override,
-            "questions": [{"id": sq.id, "question_id": sq.question_id, "order_index": sq.order_index, "points": sq.points, "question_type": sq.question.question_type.value, "text": sq.question.text, "difficulty": sq.question.difficulty, "category": sq.question.category} for sq in s.questions if sq.question],
+            "questions": [{"id": sq.id, "question_id": sq.question_id, "order_index": sq.order_index, "points": sq.points, "question_type": sq.question.question_type.value, "text": sq.question.text, "difficulty": sq.question.difficulty, "category": sq.question.category, "default_points": sq.question.default_points} for sq in s.questions if sq.question],
         }
         for s in exam.sections
     ]
@@ -106,6 +107,18 @@ async def update_section(exam_id: str, section_id: str, body: SectionUpdate, use
 @router.delete("/{exam_id}/sections/{section_id}", response_model=ExamOut)
 async def delete_section(exam_id: str, section_id: str, user: CurrentUser = Depends(require(Perm.EXAMS_WRITE)), db: AsyncSession = Depends(get_db, scope="function")) -> ExamOut:
     return _exam_out(await svc.delete_section(db, user, exam_id, section_id))
+
+
+@router.post("/{exam_id}/questions", response_model=ExamOut, status_code=201)
+async def add_exam_question(exam_id: str, body: ExamQuestionCreate, user: CurrentUser = Depends(require(Perm.EXAMS_WRITE, Perm.QUESTIONS_WRITE)), db: AsyncSession = Depends(get_db, scope="function")) -> ExamOut:
+    """Создать вопрос прямо в экзамене: собственный банк экзамена и секция «Вопросы» создаются автоматически."""
+    return _exam_out(await svc.add_exam_question(db, user, exam_id, body))
+
+
+@router.delete("/{exam_id}/sections/{section_id}/questions/{question_id}", response_model=ExamOut)
+async def remove_exam_question(exam_id: str, section_id: str, question_id: str, user: CurrentUser = Depends(require(Perm.EXAMS_WRITE)), db: AsyncSession = Depends(get_db, scope="function")) -> ExamOut:
+    """Убрать вопрос из экзамена (вопрос собственного банка экзамена деактивируется, если больше нигде не используется)."""
+    return _exam_out(await svc.remove_exam_question(db, user, exam_id, section_id, question_id))
 
 
 @router.get("/{exam_id}/assignments", response_model=list[AssignmentOut])

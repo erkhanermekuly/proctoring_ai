@@ -18,9 +18,11 @@ from ..core.states import ExamStatus, SessionStatus, assert_transition
 from ..core.time import utcnow
 from ..models.admin import AIProfile, ProctoringPolicy
 from ..models.auth import GroupMember, User
-from ..models.exam import Exam, ExamAssignment, ExamSection, ExamSectionQuestion, ExamSession, Question, StudentAnswer
+from ..models.exam import Exam, ExamAssignment, ExamSection, ExamSectionQuestion, ExamSession, Question, QuestionBank, StudentAnswer
 from ..models.proctoring import Incident, ProctoringEvent
-from ..schemas.exams import AssignmentCreate, ExamCreate, ExamUpdate, SectionCreate, SectionUpdate
+from ..schemas.exams import AssignmentCreate, ExamCreate, ExamQuestionCreate, ExamUpdate, SectionCreate, SectionUpdate
+from ..schemas.questions import QuestionCreate
+from . import questions as question_service
 
 EXAM_LOAD = (selectinload(Exam.sections).selectinload(ExamSection.questions).selectinload(ExamSectionQuestion.question).selectinload(Question.options),)
 
@@ -202,6 +204,84 @@ async def delete_section(db: AsyncSession, user: CurrentUser, exam_id: str, sect
     exam.version += 1
     await db.flush()
     await write_audit(db, action="exam.section.delete", object_type="exam", object_id=exam.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, old_values={"section_id": section_id}, ip=user.ip)
+    return await reload_exam(db, user, exam.id)
+
+
+# ------------------------------------------------- вопросы прямо в экзамене
+EXAM_BANK_TITLE = "Вопросы экзамена «{title}»"
+DEFAULT_SECTION_TITLE = "Вопросы"
+
+
+async def exam_bank(db: AsyncSession, user: CurrentUser, exam: Exam) -> QuestionBank:
+    """Собственный банк экзамена (создаётся при первом вопросе). Вопросы в нём доступны и из «Банка вопросов» (ТЗ §8)."""
+    bank = (await db.execute(select(QuestionBank).where(QuestionBank.exam_id == exam.id, QuestionBank.organization_id == exam.organization_id).order_by(QuestionBank.created_at))).scalars().first()
+    if bank is None:
+        bank = QuestionBank(organization_id=exam.organization_id, course_id=exam.course_id, owner_id=exam.owner_id, title=EXAM_BANK_TITLE.format(title=exam.title)[:255], exam_id=exam.id)
+        db.add(bank)
+        await db.flush()
+        await write_audit(db, action="question_bank.create", object_type="question_bank", object_id=bank.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, new_values={"title": bank.title, "exam_id": exam.id}, ip=user.ip)
+    return bank
+
+
+async def add_exam_question(db: AsyncSession, user: CurrentUser, exam_id: str, data: ExamQuestionCreate) -> Exam:
+    """«Добавить вопрос» на вкладке экзамена: без ручной работы с банками и секциями. Вопрос сохраняется в банк
+    экзамена (или банк выбранной секции) и сразу добавляется в секцию; секция «Вопросы» создаётся автоматически."""
+    exam = await get_exam(db, user, exam_id)
+    if not can_edit(user, exam):
+        raise Forbidden("Недостаточно прав")
+    if exam.status == ExamStatus.ARCHIVED:
+        raise ValidationFailed("Архивный экзамен изменять нельзя")
+    if data.section_id:
+        section = next((s for s in exam.sections if s.id == data.section_id), None)
+        if section is None:
+            raise NotFound("Секция не найдена")
+        bank = await exam_bank(db, user, exam) if section.bank_id is None else await question_service.get_bank(db, user, section.bank_id)
+        if section.bank_id is None:
+            section.bank_id = bank.id
+    else:
+        bank = await exam_bank(db, user, exam)
+        section = next((s for s in exam.sections if s.bank_id == bank.id), None)
+        if section is None:
+            section = ExamSection(exam_id=exam.id, title=DEFAULT_SECTION_TITLE, order_index=len(exam.sections), bank_id=bank.id)
+            db.add(section)
+            await db.flush()
+    question = await question_service.create_question(db, user, bank.id, QuestionCreate(**data.model_dump(exclude={"section_id"})))
+    count = (await db.execute(select(func.count()).select_from(ExamSectionQuestion).where(ExamSectionQuestion.section_id == section.id))).scalar_one()
+    db.add(ExamSectionQuestion(section_id=section.id, question_id=question.id, order_index=count, points=None))
+    exam.version += 1
+    db.add_all([exam, section])
+    await db.flush()
+    await write_audit(db, action="exam.question.add", object_type="exam", object_id=exam.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, new_values={"section_id": section.id, "question_id": question.id, "type": data.question_type.value}, ip=user.ip)
+    return await reload_exam(db, user, exam.id)
+
+
+async def remove_exam_question(db: AsyncSession, user: CurrentUser, exam_id: str, section_id: str, question_id: str) -> Exam:
+    """Убрать вопрос из экзамена. Вопрос из собственного банка экзамена, больше нигде не используемый, деактивируется."""
+    exam = await get_exam(db, user, exam_id)
+    if not can_edit(user, exam):
+        raise Forbidden("Недостаточно прав")
+    if exam.status == ExamStatus.ARCHIVED:
+        raise ValidationFailed("Архивный экзамен изменять нельзя")
+    section = next((s for s in exam.sections if s.id == section_id), None)
+    link = next((sq for sq in (section.questions if section else []) if sq.question_id == question_id), None)
+    if section is None or link is None:
+        raise NotFound("Вопрос в экзамене не найден")
+    await db.delete(link)
+    await db.flush()
+    for idx, sq in enumerate(sorted((x for x in section.questions if x.id != link.id), key=lambda x: x.order_index)):
+        sq.order_index = idx
+        db.add(sq)
+    question = link.question
+    if question is not None:
+        bank = await db.get(QuestionBank, question.bank_id)
+        used_elsewhere = (await db.execute(select(func.count()).select_from(ExamSectionQuestion).where(ExamSectionQuestion.question_id == question_id))).scalar_one()
+        if bank is not None and bank.exam_id == exam.id and not used_elsewhere:
+            question.is_active = False
+            db.add(question)
+    exam.version += 1
+    db.add(exam)
+    await db.flush()
+    await write_audit(db, action="exam.question.remove", object_type="exam", object_id=exam.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, old_values={"section_id": section_id, "question_id": question_id}, ip=user.ip)
     return await reload_exam(db, user, exam.id)
 
 

@@ -598,7 +598,7 @@
     "studentId": "Student ID"
   },
   "sections": {
-    "add": "Add section",
+    "add": "Section from question bank",
     "bank": "Question bank",
     "count": "questions: {{n}}",
     "deleteTitle": "Delete the section?",
@@ -623,7 +623,24 @@
     "summary": "Questions: {{n}} · max score: {{score}}",
     "title": "Section title",
     "noBanks": "The question bank has no questions yet — create them there, then come back here.",
-    "toBanks": "Open the question bank"
+    "toBanks": "Open the question bank",
+    "addQuestion": "Add question",
+    "fromBank": "Take from bank",
+    "fromBankHint": "Section with questions from a shared bank: random selection, shuffling, common points",
+    "questionAdded": "Question added to the exam",
+    "questionAddedHint": "The form is cleared — you can add the next one right away",
+    "emptyQuick": "No questions yet",
+    "emptyQuickHint": "Click “Add question”: choose the type, enter the text, options and points — the question appears in the exam immediately.",
+    "advancedHint": "The question bank and sections are only needed for random selection and reusing questions from other exams (“Take from bank”).",
+    "settings": "Section settings",
+    "deleteShort": "Delete section",
+    "noQuestionsInSection": "No questions in this section yet — click “Add question”",
+    "editQuestion": "Edit question",
+    "editShort": "Edit",
+    "removeQuestion": "Remove question from exam",
+    "removeShort": "Remove",
+    "removeTitle": "Remove the question from the exam?",
+    "removed": "Question removed from the exam"
   },
   "session": {
     "aiProfileVersion": "Risk Engine profile",
