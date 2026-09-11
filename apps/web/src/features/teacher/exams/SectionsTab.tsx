@@ -1,12 +1,16 @@
-/** Секции экзамена: выбор вопросов из банков, random selection, баллы (ТЗ §8, §11). */
-import { useMemo, useState } from 'react';
+/**
+ * Вопросы экзамена (ТЗ §8, §11). Основной путь — «Добавить вопрос»: тот же редактор всех 10 типов, вопрос сразу
+ * попадает в экзамен (собственный банк экзамена и секция «Вопросы» создаются автоматически, POST /exams/{id}/questions).
+ * Банки и секции — дополнительная возможность: взять вопросы из общего банка, случайная выборка, перемешивание, баллы.
+ */
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { teacherApi, type Bank, type Exam, type Section, type SectionInput } from '../api';
+import { useSearchParams } from 'react-router-dom';
+import { teacherApi, type Bank, type Exam, type Question, type Section, type SectionInput } from '../api';
 import { Checkbox, ConfirmDialog, ErrorAlert, numOrNull, PickList, useHas } from '../common';
+import { QuestionEditor } from '../questions/QuestionEditor';
 import { useApi } from '@/shared/hooks/useApi';
 import { Card, EmptyState } from '@/shared/ui/Card';
-import { Icon } from '@/shared/ui/Icon';
 import { Button } from '@/shared/ui/Button';
 import { Badge } from '@/shared/ui/Badge';
 import { Table } from '@/shared/ui/Table';
@@ -15,47 +19,101 @@ import { Field } from '@/shared/ui/Field';
 import { Spinner } from '@/shared/ui/Spinner';
 import { useToast } from '@/shared/ui/Toast';
 
+/** Что открыто в редакторе: новый вопрос (в секцию или в экзамен) либо правка существующего. */
+type EditorState = { mode: 'new'; sectionId: string | null; seq: number } | { mode: 'edit'; question: Question };
+
 export function SectionsTab({ exam, onChange }: { exam: Exam; onChange: (e: Exam) => void }) {
   const { t } = useTranslation(['teacher', 'common']);
   const has = useHas();
   const toast = useToast();
+  const [params, setParams] = useSearchParams();
   const canEdit = has('exams:write') && exam.status !== 'ARCHIVED';
-  const { data: banks } = useApi(() => teacherApi.banks(), []);
+  const canCreate = canEdit && has('questions:write');
+  const { data: banks, reload: reloadBanks } = useApi(() => teacherApi.banks(), []);
   const [editing, setEditing] = useState<Section | 'new' | null>(null);
+  const [editor, setEditor] = useState<EditorState | null>(null);
   const [del, setDel] = useState<Section | null>(null);
+  const [remove, setRemove] = useState<{ section: Section; questionId: string; text: string } | null>(null);
+  const [openError, setOpenError] = useState<unknown>(null);
   const bankTitle = (id: string | null) => banks?.find((b) => b.id === id)?.title ?? '—';
+  const ownBank = banks?.find((b) => b.exam_id === exam.id) ?? null;
+
+  const addQuestion = (sectionId: string | null = null) => setEditor({ mode: 'new', sectionId, seq: Date.now() });
+
+  // «Путь к экзамену» → «Добавить вопросы» открывает редактор сразу (?tab=questions&add=1)
+  useEffect(() => {
+    if (params.get('add') === '1' && canCreate) {
+      addQuestion();
+      const next = new URLSearchParams(params);
+      next.delete('add');
+      setParams(next, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, canCreate]);
+
+  async function openQuestion(questionId: string) {
+    setOpenError(null);
+    try {
+      setEditor({ mode: 'edit', question: await teacherApi.question(questionId) });
+    } catch (e) {
+      setOpenError(e);
+    }
+  }
+
+  async function refreshExam() {
+    onChange(await teacherApi.exam(exam.id));
+  }
 
   return (
     <div className="stack">
       <div className="row gap wrap between">
         <span className="muted small">{t('sections.summary', { n: exam.question_count, score: exam.max_score })}</span>
         {canEdit && (
-          <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
-            {t('sections.add')}
-          </Button>
+          <span className="row gap wrap">
+            {canCreate && (
+              <Button variant="primary" icon="plus" onClick={() => addQuestion()}>
+                {t('sections.addQuestion')}
+              </Button>
+            )}
+            <Button icon="question" onClick={() => setEditing('new')} title={t('sections.fromBankHint')}>
+              {t('sections.fromBank')}
+            </Button>
+          </span>
         )}
       </div>
-      {exam.sections.length === 0 && (
-        // Вопросы попадают в экзамен секциями из банка: без наполненного банка добавлять нечего —
-        // говорим об этом прямо и ведём туда, где вопросы создаются
-        <EmptyState title={t('sections.empty')}>
+
+      {editor && (
+        <QuestionEditor
+          key={editor.mode === 'new' ? `new-${editor.seq}` : editor.question.id}
+          bank={ownBank}
+          question={editor.mode === 'edit' ? editor.question : null}
+          onClose={() => setEditor(null)}
+          onCreate={async (payload) => {
+            if (editor.mode !== 'new') return;
+            onChange(await teacherApi.addExamQuestion(exam.id, { ...payload, section_id: editor.sectionId }));
+            void reloadBanks();
+            toast.success(t('sections.questionAdded'), t('sections.questionAddedHint'));
+            setEditor({ mode: 'new', sectionId: editor.sectionId, seq: Date.now() }); // чистая форма для следующего вопроса
+          }}
+          onSaved={async () => {
+            await refreshExam();
+            setEditor(null);
+            toast.success(t('questions.saved'));
+          }}
+        />
+      )}
+      <ErrorAlert error={openError} onClose={() => setOpenError(null)} />
+
+      {exam.sections.length === 0 && !editor && (
+        <EmptyState title={t('sections.emptyQuick')}>
           <div className="stack stack--tight" style={{ alignItems: 'center' }}>
-            <span>{t('sections.emptyHint')}</span>
-            {banks && banks.every((b) => b.question_count === 0) ? (
-              <>
-                <span className="small muted">{t('sections.noBanks')}</span>
-                <Link className="btn btn--primary" to="/teacher/questions">
-                  <Icon name="question" size={16} className="btn__icon" />
-                  {t('sections.toBanks')}
-                </Link>
-              </>
-            ) : (
-              canEdit && (
-                <Button variant="primary" icon="plus" onClick={() => setEditing('new')}>
-                  {t('sections.add')}
-                </Button>
-              )
+            <span>{t('sections.emptyQuickHint')}</span>
+            {canCreate && (
+              <Button variant="primary" icon="plus" onClick={() => addQuestion()}>
+                {t('sections.addQuestion')}
+              </Button>
             )}
+            <span className="small muted">{t('sections.advancedHint')}</span>
           </div>
         </EmptyState>
       )}
@@ -65,7 +123,8 @@ export function SectionsTab({ exam, onChange }: { exam: Exam; onChange: (e: Exam
           icon="question"
           title={
             <span className="row gap wrap">
-              {s.order_index + 1}. {s.title}
+              {exam.sections.length > 1 ? `${s.order_index + 1}. ` : ''}
+              {s.title}
               {s.random_count ? <Badge tone="info">{t('sections.random', { n: s.random_count })}</Badge> : null}
               {s.shuffle_questions ? <Badge tone="neutral">{t('sections.shuffle')}</Badge> : null}
               {s.points_override ? <Badge tone="neutral">{t('sections.pointsOverride', { p: s.points_override })}</Badge> : null}
@@ -74,29 +133,56 @@ export function SectionsTab({ exam, onChange }: { exam: Exam; onChange: (e: Exam
           actions={
             canEdit && (
               <>
+                {canCreate && exam.sections.length > 1 && (
+                  <Button size="sm" variant="primary" icon="plus" onClick={() => addQuestion(s.id)}>
+                    {t('sections.addQuestion')}
+                  </Button>
+                )}
                 <Button size="sm" icon="edit" onClick={() => setEditing(s)}>
-                  {t('common:common.edit')}
+                  {t('sections.settings')}
                 </Button>
-                <Button size="sm" variant="danger" icon="trash" onClick={() => setDel(s)}>
-                  {t('common:common.delete')}
+                <Button size="sm" variant="danger" icon="trash" onClick={() => setDel(s)} aria-label={t('sections.deleteTitle')}>
+                  {t('sections.deleteShort')}
                 </Button>
               </>
             )
           }
         >
-          <p className="muted small">
-            {t('sections.bank')}: {bankTitle(s.bank_id)} · {t('sections.count', { n: s.questions.length })}
-          </p>
+          {s.bank_id !== ownBank?.id && (
+            <p className="muted small">
+              {t('sections.bank')}: {bankTitle(s.bank_id)} · {t('sections.count', { n: s.questions.length })}
+            </p>
+          )}
           <Table
             rows={s.questions}
             caption={s.title}
+            empty={t('sections.noQuestionsInSection')}
             columns={[
               { key: 'n', title: '#', render: (q) => String(q.order_index + 1), width: '3rem' },
               { key: 'text', title: t('questions.text'), render: (q) => q.text },
               { key: 'type', title: t('questions.type'), render: (q) => t(`questionTypes.${q.question_type}`, { defaultValue: q.question_type }) },
-              { key: 'difficulty', title: t('questions.difficulty'), render: (q) => String(q.difficulty), align: 'center' },
-              { key: 'category', title: t('questions.category'), render: (q) => q.category ?? '—' },
-              { key: 'points', title: t('questions.points'), render: (q) => (q.points ?? s.points_override ?? '—').toString(), align: 'right' },
+              { key: 'points', title: t('questions.points'), render: (q) => (q.points ?? s.points_override ?? q.default_points ?? '—').toString(), align: 'right' },
+              ...(canEdit
+                ? [
+                    {
+                      key: 'actions',
+                      title: '',
+                      align: 'right' as const,
+                      render: (q: Section['questions'][number]) => (
+                        <span className="row gap-sm" style={{ justifyContent: 'flex-end' }}>
+                          {canCreate && (
+                            <Button size="sm" icon="edit" onClick={() => void openQuestion(q.question_id)} aria-label={t('sections.editQuestion')}>
+                              {t('sections.editShort')}
+                            </Button>
+                          )}
+                          <Button size="sm" variant="ghost" icon="trash" onClick={() => setRemove({ section: s, questionId: q.question_id, text: q.text })} aria-label={t('sections.removeQuestion')}>
+                            {t('sections.removeShort')}
+                          </Button>
+                        </span>
+                      ),
+                    },
+                  ]
+                : []),
             ]}
           />
         </Card>
@@ -124,6 +210,18 @@ export function SectionsTab({ exam, onChange }: { exam: Exam; onChange: (e: Exam
           if (!del) return;
           onChange(await teacherApi.deleteSection(exam.id, del.id));
           toast.success(t('sections.deleted'));
+        }}
+      />
+      <ConfirmDialog
+        open={!!remove}
+        title={t('sections.removeTitle')}
+        text={remove?.text}
+        danger
+        onClose={() => setRemove(null)}
+        onConfirm={async () => {
+          if (!remove) return;
+          onChange(await teacherApi.removeExamQuestion(exam.id, remove.section.id, remove.questionId));
+          toast.success(t('sections.removed'));
         }}
       />
     </div>

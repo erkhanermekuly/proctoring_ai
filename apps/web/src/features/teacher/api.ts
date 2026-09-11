@@ -16,7 +16,7 @@ export interface CourseInput { code?: string; title?: string; description?: stri
 export const QUESTION_TYPES = ['single_choice', 'multiple_choice', 'true_false', 'short_text', 'essay', 'numeric', 'matching', 'ordering', 'fill_in_the_blank', 'file_upload'] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
-export interface Bank { id: string; organization_id: string; course_id: string | null; owner_id: string; title: string; description: string | null; categories: string[] | null; is_archived: boolean; question_count: number; created_at: string; updated_at: string }
+export interface Bank { id: string; organization_id: string; course_id: string | null; owner_id: string; title: string; description: string | null; categories: string[] | null; is_archived: boolean; exam_id?: string | null; question_count: number; created_at: string; updated_at: string }
 export interface BankInput { title?: string; description?: string | null; course_id?: string | null; categories?: string[] | null; is_archived?: boolean }
 export interface OptionIn { id?: string | null; text: string; is_correct: boolean; match_key?: string | null; payload?: Record<string, unknown> | null }
 export interface OptionOut { id: string; text: string; is_correct: boolean; order_index: number; match_key: string | null; payload: Record<string, unknown> | null }
@@ -36,7 +36,7 @@ export const OFFLINE_POLICIES = ['continue', 'pause', 'terminate'] as const;
 /** Детекторы policy (services/policies.py::DETECTORS). */
 export const DETECTORS = ['face_presence', 'multiple_faces', 'identity_drift', 'head_pose', 'gaze_proxy', 'phone_object', 'voice_activity', 'multiple_speakers', 'scene_quality', 'browser_guard', 'sensor_guard'] as const;
 
-export interface SectionQuestion { id: string; question_id: string; order_index: number; points: number | null; question_type: string; text: string; difficulty: number; category: string | null }
+export interface SectionQuestion { id: string; question_id: string; order_index: number; points: number | null; question_type: string; text: string; difficulty: number; category: string | null; default_points?: number | null }
 export interface Section { id: string; exam_id: string; title: string; order_index: number; bank_id: string | null; random_count: number | null; shuffle_questions: boolean | null; points_override: number | null; questions: SectionQuestion[] }
 export interface SectionInput { title?: string; bank_id?: string | null; random_count?: number | null; shuffle_questions?: boolean | null; points_override?: number | null; questions?: { question_id: string; points?: number | null }[]; order_index?: number }
 
@@ -154,6 +154,10 @@ export const teacherApi = {
     api.get<Page<Question>>(`/questions/banks/${bankId}/questions`, { query: { page_size: 200, ...q } }),
   createQuestion: (bankId: string, body: QuestionInput) => api.post<Question>(`/questions/banks/${bankId}/questions`, body),
   updateQuestion: (id: string, body: Partial<QuestionInput>) => api.patch<Question>(`/questions/${id}`, body),
+  question: (id: string) => api.get<Question>(`/questions/${id}`),
+  // вопросы прямо в экзамене: банк экзамена и секция «Вопросы» создаются автоматически
+  addExamQuestion: (examId: string, body: QuestionInput & { section_id?: string | null }) => api.post<Exam>(`/exams/${examId}/questions`, body),
+  removeExamQuestion: (examId: string, sectionId: string, questionId: string) => api.delete<Exam>(`/exams/${examId}/sections/${sectionId}/questions/${questionId}`),
   deleteQuestion: (id: string) => api.delete<{ ok: boolean }>(`/questions/${id}`),
   questionStats: (id: string) => api.get<QuestionStats>(`/questions/${id}/stats`),
   exportBank: (bankId: string, format: 'json' | 'csv') => api.get<unknown>(`/questions/banks/${bankId}/export`, { query: { format } }),

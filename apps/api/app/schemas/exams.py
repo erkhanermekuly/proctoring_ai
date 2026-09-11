@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from ..core.states import ExamStatus, ProctoringMode
 from ..models.exam import OfflinePolicy, ResultsVisibility
 from .common import ORMModel
+from .questions import QuestionCreate
 
 
 class ExamBase(BaseModel):
@@ -104,6 +105,12 @@ class SectionCreate(BaseModel):
     questions: list[SectionQuestionIn] = Field(default_factory=list)
 
 
+class ExamQuestionCreate(QuestionCreate):
+    """Вопрос, созданный прямо в экзамене: сохраняется в собственный банк экзамена и сразу добавляется в секцию."""
+
+    section_id: str | None = Field(None, description="Секция экзамена; по умолчанию — секция «Вопросы» собственного банка (создаётся автоматически)")
+
+
 class SectionUpdate(BaseModel):
     title: str | None = None
     bank_id: str | None = None
@@ -123,6 +130,7 @@ class SectionQuestionOut(BaseModel):
     text: str
     difficulty: int
     category: str | None = None
+    default_points: float | None = None  # баллы вопроса, если в секции не переопределены
 
 
 class SectionOut(ORMModel):

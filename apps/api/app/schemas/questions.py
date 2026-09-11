@@ -35,6 +35,7 @@ class BankOut(ORMModel):
     description: str | None = None
     categories: list[Any] | None = None
     is_archived: bool
+    exam_id: str | None = None  # собственный банк экзамена (вопросы созданы на вкладке «Вопросы» экзамена)
     question_count: int = 0
     created_at: datetime
     updated_at: datetime

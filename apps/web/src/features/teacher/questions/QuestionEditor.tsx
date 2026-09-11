@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { teacherApi, QUESTION_TYPES, type Bank, type Question, type QuestionType } from '../api';
+import { teacherApi, QUESTION_TYPES, type Bank, type Question, type QuestionInput, type QuestionType } from '../api';
 import { Checkbox, ErrorAlert } from '../common';
 import { buildQuestionPayload, CHOICE_TYPES, emptyQuestion, questionToForm, validateQuestion, withType, type QuestionFormState } from './questionModel';
 import { QuestionPreview } from './QuestionPreview';
@@ -15,7 +15,27 @@ import { Button } from '@/shared/ui/Button';
 import { Field } from '@/shared/ui/Field';
 import { Alert } from '@/shared/ui/Alert';
 
-export function QuestionEditor({ bank, question, initialType, onClose, onSaved, headerActions }: { bank: Bank; question: Question | null; initialType?: QuestionType; onClose: () => void; onSaved: (q: Question) => void; headerActions?: ReactNode }) {
+/**
+ * `onCreate` — своя отправка нового вопроса (вкладка «Вопросы» экзамена: POST /exams/{id}/questions); без него
+ * вопрос создаётся в `bank`. Правка существующего вопроса всегда идёт через PATCH /questions/{id}.
+ */
+export function QuestionEditor({
+  bank,
+  question,
+  initialType,
+  onClose,
+  onSaved,
+  onCreate,
+  headerActions,
+}: {
+  bank?: Bank | null;
+  question: Question | null;
+  initialType?: QuestionType;
+  onClose: () => void;
+  onSaved?: (q: Question) => void;
+  onCreate?: (payload: QuestionInput) => Promise<void>;
+  headerActions?: ReactNode;
+}) {
   const { t } = useTranslation(['teacher', 'common']);
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const tf = { yes: t('questions.tfTrue'), no: t('questions.tfFalse') };
@@ -39,8 +59,9 @@ export function QuestionEditor({ bank, question, initialType, onClose, onSaved, 
       if (question) {
         const patch: Partial<typeof payload> = { ...payload };
         delete patch.question_type;
-        onSaved(await teacherApi.updateQuestion(question.id, patch));
-      } else onSaved(await teacherApi.createQuestion(bank.id, payload));
+        onSaved?.(await teacherApi.updateQuestion(question.id, patch));
+      } else if (onCreate) await onCreate(payload);
+      else if (bank) onSaved?.(await teacherApi.createQuestion(bank.id, payload));
     } catch (ex) {
       setError(ex);
     } finally {
@@ -85,7 +106,7 @@ export function QuestionEditor({ bank, question, initialType, onClose, onSaved, 
           </Field>
           <Field label={t('questions.category')} htmlFor="q-cat">
             <input id="q-cat" list="q-cat-list" value={s.category} onChange={(e) => set('category', e.target.value)} maxLength={128} />
-            <datalist id="q-cat-list">{(bank.categories ?? []).map((c) => <option key={c} value={c} />)}</datalist>
+            <datalist id="q-cat-list">{(bank?.categories ?? []).map((c) => <option key={c} value={c} />)}</datalist>
           </Field>
         </div>
         <p className="muted small">{t(`questionTypeHints.${s.question_type}`)}</p>

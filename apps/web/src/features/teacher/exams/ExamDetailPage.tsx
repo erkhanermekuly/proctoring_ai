@@ -117,7 +117,8 @@ export function ExamDetailPage() {
         assignmentCount={assignmentCount ?? null}
         canPublish={has('exams:publish')}
         canWatch={has('proctor:live')}
-        onTab={(k) => setParams({ tab: k })}
+        // «Добавить вопросы» на пустом экзамене сразу открывает редактор вопроса
+        onTab={(k) => setParams(k === 'questions' && exam.question_count === 0 ? { tab: k, add: '1' } : { tab: k })}
         onPublish={() => setConfirm('publish')}
       />
       {archived && <Alert kind="warning" title={t('examDetail.archivedHint')} />}
