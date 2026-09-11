@@ -11,13 +11,14 @@ import { useUnsavedGuard, useUrlState } from './hooks';
 import { Confirm, CopyValue, DirtyHint, NumField, Toggle } from './ui';
 import {
   ACCOMMODATION_SENSITIVE,
-  BACKENDS,
   DETECTORS,
   LIVENESS,
   LOCKDOWN,
   MODES,
   OFFLINE_POLICIES,
   SECTIONS,
+  SENSITIVITY_SLIDERS,
+  sensitivityEffect,
   emptyPolicyDraft,
   hasErrors,
   toBody,
@@ -51,7 +52,6 @@ export function PoliciesPage() {
   const selectedId = get('policy');
 
   const { data, loading, reload } = useApi(() => adminApi.policies(), []);
-  const { data: profiles } = useApi(() => adminApi.profiles().catch(() => ({ items: [], total: 0 })), []);
   const policies = useMemo(() => data?.items ?? [], [data]);
   const selected = policies.find((p) => p.id === selectedId) ?? null;
 
@@ -220,16 +220,6 @@ export function PoliciesPage() {
                       ))}
                     </select>
                   </Field>
-                  <Field label={t('policies.aiProfile')} htmlFor="p-profile" hint={t('policies.aiProfileHint')}>
-                    <select id="p-profile" value={draft.ai_profile_id ?? ''} onChange={(e) => setDraft({ ...draft, ai_profile_id: e.target.value || null })}>
-                      <option value="">{t('policies.aiProfileDefault')}</option>
-                      {(profiles?.items ?? []).map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {p.version}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
                   <Toggle
                     checked={draft.is_template}
                     onChange={(v) => setDraft({ ...draft, is_template: v })}
@@ -259,6 +249,26 @@ export function PoliciesPage() {
                   </fieldset>
 
                   <fieldset className="stack stack--tight">
+                    <legend className="field__label">{t('policies.sensitivity')}</legend>
+                    <p className="muted small" style={{ margin: 0 }}>{t('policies.sensitivityHint')}</p>
+                    <div className="grid grid--2">
+                      {SENSITIVITY_SLIDERS.map((k) => {
+                        const value = numOf(draft.sensitivity, k) ?? 50;
+                        const eff = sensitivityEffect(k, value);
+                        return (
+                          <Field key={k} label={`${t(`policies.sens.${k}`)}: ${value}`} htmlFor={`p-sens-${k}`} error={errText(errors[`sensitivity.${k}`])} hint={[eff.threshold ? t('policies.sensThreshold', { v: eff.threshold.toFixed(3) }) : null, eff.debounceSeconds !== null ? t('policies.sensDebounce', { s: eff.debounceSeconds.toFixed(1) }) : null].filter(Boolean).join(' · ')}>
+                            <input id={`p-sens-${k}`} type="range" min={0} max={100} step={1} value={value} onChange={(e) => patch('sensitivity', k, Number(e.target.value))} />
+                          </Field>
+                        );
+                      })}
+                    </div>
+                    <div className="grid grid--2">
+                      <NumField id="p-sens-obj" label={t('policies.objectConfidence')} unit={t('policies.unitScore')} min={0.1} max={0.85} step={0.01} value={numOf(draft.sensitivity, 'object_confidence')} onChange={(v) => patch('sensitivity', 'object_confidence', v)} error={errText(errors['sensitivity.object_confidence'])} hint={t('policies.objectConfidenceHint')} />
+                      <Toggle checked={boolOf(draft.sensitivity, 'detect_noise', true)} onChange={(v) => patch('sensitivity', 'detect_noise', v)} title={t('policies.detectNoise')} description={t('policies.detectNoiseHint')} />
+                    </div>
+                  </fieldset>
+
+                  <fieldset className="stack stack--tight">
                     <legend className="field__label">{t('policies.identity')}</legend>
                     <Toggle checked={boolOf(draft.identity, 'face_verification', true)} onChange={(v) => patch('identity', 'face_verification', v)} title={t('policies.identityVerify')} description={t('policies.identityVerifyHint')} />
                     <Field label={t('policies.liveness')} htmlFor="p-liveness" hint={t('policies.livenessHint')}>
@@ -279,15 +289,9 @@ export function PoliciesPage() {
 
                   <fieldset className="stack stack--tight">
                     <legend className="field__label">{t('policies.evidence')}</legend>
-                    <p className="muted small" style={{ margin: 0 }}>{t('policies.evidenceHint')}</p>
+                    <p className="muted small" style={{ margin: 0 }}>{t('policies.evidenceFixed')}</p>
                     <div className="grid grid--3">
-                      <NumField id="p-ev-pre" label={t('policies.pre')} unit={t('policies.unitSeconds')} min={5} max={10} value={numOf(draft.evidence, 'pre_seconds')} onChange={(v) => patch('evidence', 'pre_seconds', v)} error={errText(errors['evidence.pre_seconds'])} />
-                      <NumField id="p-ev-post" label={t('policies.post')} unit={t('policies.unitSeconds')} min={5} max={10} value={numOf(draft.evidence, 'post_seconds')} onChange={(v) => patch('evidence', 'post_seconds', v)} error={errText(errors['evidence.post_seconds'])} />
                       <NumField id="p-ev-ret" label={t('policies.retentionDays')} unit={t('policies.unitDays')} min={1} max={3650} value={numOf(draft.evidence, 'retention_days')} onChange={(v) => patch('evidence', 'retention_days', v)} error={errText(errors['evidence.retention_days'])} />
-                    </div>
-                    <div className="grid grid--2">
-                      <Toggle checked={boolOf(draft.evidence, 'screen_clips', true)} onChange={(v) => patch('evidence', 'screen_clips', v)} title={t('policies.screenClips')} description={t('policies.screenClipsHint')} />
-                      <Toggle checked={boolOf(draft.evidence, 'audio', true)} onChange={(v) => patch('evidence', 'audio', v)} title={t('policies.audioClips')} description={t('policies.audioClipsHint')} />
                     </div>
                   </fieldset>
 
@@ -340,31 +344,7 @@ export function PoliciesPage() {
 
                   <fieldset className="stack stack--tight">
                     <legend className="field__label">{t('policies.inference')}</legend>
-                    <p className="muted small" style={{ margin: 0 }}>{t('policies.inferenceHint')}</p>
-                    <div className="grid grid--2">
-                      <NumField id="p-fps-min" label={t('policies.minFps')} unit={t('policies.unitFps')} min={2} max={10} value={numOf(draft.inference, 'min_fps')} onChange={(v) => patch('inference', 'min_fps', v)} error={errText(errors['inference.min_fps'])} />
-                      <NumField id="p-fps-max" label={t('policies.maxFps')} unit={t('policies.unitFps')} min={2} max={10} value={numOf(draft.inference, 'max_fps')} onChange={(v) => patch('inference', 'max_fps', v)} error={errText(errors['inference.max_fps'])} />
-                    </div>
-                    <fieldset className="stack stack--tight">
-                      <legend className="field__hint">{t('policies.backends')}</legend>
-                      <div className="row gap wrap">
-                        {BACKENDS.map((b) => {
-                          const current = Array.isArray(draft.inference.backend_preference) ? (draft.inference.backend_preference as string[]) : [];
-                          const on = current.includes(b);
-                          return (
-                            <label key={b} className="check small">
-                              <input
-                                type="checkbox"
-                                checked={on}
-                                onChange={() => patch('inference', 'backend_preference', on ? current.filter((x) => x !== b) : [...current, b])}
-                              />
-                              {t(`common:sensor.${b}`, { defaultValue: b })}
-                            </label>
-                          );
-                        })}
-                      </div>
-                      {errors['inference.backend_preference'] && <div className="field__error" role="alert">{errText(errors['inference.backend_preference'])}</div>}
-                    </fieldset>
+                    <p className="muted small" style={{ margin: 0 }}>{t('policies.inferenceFixed')}</p>
                   </fieldset>
 
                   <Field label={t('policies.changeNote')} htmlFor="p-note" hint={t('policies.changeNoteHint')}>

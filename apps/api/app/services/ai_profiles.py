@@ -22,6 +22,8 @@ from ..models.admin import AIModel, AIModelVersion, AIProfile, SystemSetting
 from ..schemas.ai import AIModelUpdate, AIModelVersionCreate, AIProfileCreate, AIProfileUpdate
 from . import risk as risk_service
 
+MODEL_BACKENDS = frozenset({"webgpu", "webgl", "wasm", "cpu"})  # webgl — TF.js (face-api.js, COCO-SSD; ADR-022)
+
 SYSTEM_KINDS = ("low", "balanced", "strict")
 DEFAULT_SETTING_KEY = "ai.default_profile_id"
 META_KEYS = frozenset({"id", "version", "name", "created_at", "author", "rule_version", "disabled_signals", "lineage_id"})
@@ -136,8 +138,8 @@ async def add_version(db: AsyncSession, user: CurrentUser, model_id: str, data: 
     m = await get_model(db, model_id)
     if any(v.version == data.version for v in m.versions):
         raise ValidationFailed("Версия с таким идентификатором уже существует")
-    if data.supported_backends and set(data.supported_backends) - {"webgpu", "wasm", "cpu"}:
-        raise ValidationFailed("supported_backends: допустимо webgpu|wasm|cpu")
+    if data.supported_backends and set(data.supported_backends) - MODEL_BACKENDS:
+        raise ValidationFailed("supported_backends: допустимо webgpu|webgl|wasm|cpu")
     v = AIModelVersion(model_id=m.id, version=data.version, artifact_url=data.artifact_url, sha256=data.sha256, size_bytes=data.size_bytes, metrics=data.metrics, thresholds=data.thresholds, supported_backends=data.supported_backends, notes=data.notes, is_active=False, released_at=utcnow())
     db.add(v)
     await db.flush()

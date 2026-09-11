@@ -38,7 +38,8 @@
 |---|---|---|
 | `session.status` | S→C | `{status, previous_status, reason?, deadline_at?, server_time}` |
 | `sensor.status` | C→S, S→C | `{camera, mic, screen_share, network, fullscreen, ai_backend, ai_fps, ai_fallback, quality:{lighting,blur,fps}}` — значения `ok|degraded|lost|off|unknown` |
-| `risk.updated` | S→C (проктор) | `{score, level, academic_score, technical_score, top_factors:[{signal,contribution,s,q,w}], profile_version, rule_version}` |
+| `risk.updated` | S→C (канал экзамена `/ws/proctor`) | `{score, level, academic_score, technical_score, top_factors:[{signal, event_type, count, severity_sum, contribution}], profile_version, rule_version, final?}` — формула OpenProctorAI `max(min(100, n·20), min(100, Σseverity·5))/100`, накопительно за сессию (ADR-022); `profile_version = "openproctor-risk-2.0"`, `rule_version = "openproctor-severity-1"` |
+| `session.verdict` | S→C (канал экзамена `/ws/proctor`) | `{verdict, verdict_override, override_at, reason: "recompute"\|"override"}` — авто-вердикт `passed\|failed\|suspicious\|warning\|violation` и решение человека `passed\|annulled` (ADR-022); студенту не отправляется |
 | `incident.created` | S→C (проктор) | `{incident_id, type, severity, status, started_at, ended_at, factors, is_technical, evidence_pending}` |
 | `incident.reviewed` | S→C (проктор, преподаватель) | `{incident_id, decision, reviewer_id, comment, reviewed_at}` |
 | `proctor.message` | S→C (студент), C→S (проктор через REST) | `{message_id, kind: "warning"\|"info", text, locale, sender_role}` |

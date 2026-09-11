@@ -104,20 +104,20 @@ async def decide(db: AsyncSession, user: CurrentUser, appeal: Appeal, data: Appe
             incident = (await db.execute(select(Incident).where(Incident.id == appeal.incident_id))).scalar_one_or_none()
             if incident is not None and incident.status == IncidentStatus.APPEALED:
                 incident.status = IncidentStatus.RESOLVED
-                incident.last_decision = "REJECTED" if target == AppealStatus.ACCEPTED else incident.last_decision
+                # принятая апелляция отменяет инцидент: last_decision=REJECTED исключает его из risk и вердикта
+                # (risk.rejected_incident_ids); прежде статус переписывался REJECTED→RESOLVED и исключение терялось
+                incident.last_decision = IncidentStatus.REJECTED.value if target == AppealStatus.ACCEPTED else incident.last_decision
                 incident.last_reviewed_at = utcnow()
                 db.add(IncidentReview(incident_id=incident.id, reviewer_id=user.id, reviewer_role=user.primary_role, decision="RESOLVED", previous_status="APPEALED", new_status="RESOLVED", comment=f"Апелляция {target.value}: {data.decision_comment or ''}"))
                 db.add(incident)
                 if target == AppealStatus.ACCEPTED:
-                    # принятая апелляция снимает инцидент из academic risk
                     from . import risk as risk_service
+                    from . import verdict as verdict_service
 
-                    incident.status = IncidentStatus.REJECTED
-                    incident.status = IncidentStatus.RESOLVED
-                    db.add(incident)
                     await db.flush()
                     session = (await db.execute(select(ExamSession).where(ExamSession.id == appeal.session_id))).scalar_one()
                     await risk_service.recompute_session_risk(db, session.id)
+                    await verdict_service.recompute(db, session)
         db.add(Notification(organization_id=appeal.organization_id, user_id=appeal.student_id, channel="internal", template="appeal_decision", subject="Решение по апелляции", body=f"Ваша апелляция рассмотрена: {'принята' if target == AppealStatus.ACCEPTED else 'отклонена'}. {data.decision_comment or ''}".strip(), payload={"appeal_id": appeal.id, "status": target.value}))
     db.add(appeal)
     await db.flush()

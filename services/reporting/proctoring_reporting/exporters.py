@@ -106,7 +106,7 @@ _TITLES = {
 }
 _LABELS = {
     "student": "Студент", "exam": "Экзамен", "session": "Сессия", "score": "Результат", "questions": "Вопросы", "identity_checks": "Идентификация",
-    "risk": "Risk score", "incidents": "Инциденты (academic)", "incident_summary": "Сводка по инцидентам", "technical": "Технические события",
+    "risk": "Risk score", "verdict": "AI-вердикт (OpenProctorAI) и решение человека", "verdict_distribution": "Распределение вердиктов", "incidents": "Инциденты (academic)", "incident_summary": "Сводка по инцидентам", "technical": "Технические события",
     "risk_timeline": "Risk timeline", "evidence": "Evidence", "versions": "Версии policy / AI profile / моделей", "participants": "Участники",
     "scores": "Баллы", "risk_distribution": "Распределение risk", "sessions": "Сессии", "per_detector": "По детекторам", "overall": "Итого",
     "agreement_ai_human": "Согласие AI ↔ человек", "inter_rater": "Inter-rater agreement", "fusion": "Single-signal vs multimodal", "temporal_smoothing": "Temporal smoothing", "session_level": "Session-level",
@@ -129,6 +129,11 @@ def to_html(report: dict[str, Any], *, title: str | None = None) -> str:
         parts.append(_section(_LABELS["questions"], report.get("questions") or []))
         parts.append(_section(_LABELS["identity_checks"], report.get("identity_checks") or []))
         parts.append(_section(_LABELS["risk"], report.get("risk") or {}))
+        if "verdict" in report:
+            verdict = dict(report.get("verdict") or {})
+            if isinstance(verdict.get("type_counts"), dict):
+                verdict["type_counts"] = "; ".join(f"{t}: {c}" for t, c in verdict["type_counts"].items())
+            parts.append(_section(_LABELS["verdict"], verdict))
         parts.append(_section(_LABELS["incident_summary"], report.get("incident_summary") or {}))
         parts.append(_section(_LABELS["incidents"], [{k: v for k, v in i.items() if k != "reviews"} | {"reviews": "; ".join(f"{r.get('reviewer_role')}: {r.get('decision')}" for r in i.get("reviews") or [])} for i in report.get("incidents") or []]))
         parts.append(_section(_LABELS["technical"], (tech.get("incidents") or []) + (tech.get("events") or [])))

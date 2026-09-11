@@ -6,6 +6,7 @@ import { teacherApi, downloadResult, isUnavailable, type Exam, type ResultRow } 
 import { ConfirmDialog, ErrorAlert, fmtScore, useHas } from '../common';
 import { useSelection } from '../hooks';
 import { BulkBar, exportCsv } from '../ui';
+import { VerdictBadge } from '../verdict';
 import { useApi } from '@/shared/hooks/useApi';
 import { Card, EmptyState, Stat } from '@/shared/ui/Card';
 import { Button } from '@/shared/ui/Button';
@@ -81,6 +82,8 @@ export function ResultsTab({ exam }: { exam: Exam }) {
         { key: 'passed', title: t('results.passed') },
         { key: 'grading_status', title: t('common:nav.grading') },
         { key: 'risk_level', title: t('common:risk.level') },
+        { key: 'verdict', title: t('verdict.title') },
+        { key: 'verdict_override', title: t('verdict.override') },
         { key: 'confirmed_incidents', title: t('results.confirmedIncidents') },
         { key: 'results_released_at', title: t('results.releasedAt') },
       ],
@@ -169,6 +172,7 @@ export function ResultsTab({ exam }: { exam: Exam }) {
               { key: 'passed', title: t('results.passed'), render: (r) => (r.passed === null ? '—' : <Badge tone={r.passed ? 'success' : 'danger'}>{r.passed ? t('common:common.yes') : t('common:common.no')}</Badge>) },
               { key: 'grading', title: t('common:nav.grading'), render: (r) => <Badge tone={statusTone(r.grading_status)}>{t(`common:status.${r.grading_status}`)}</Badge> },
               { key: 'risk', title: t('common:risk.score'), render: (r) => <RiskMeter score={r.risk_score} level={r.risk_level} compact /> },
+              { key: 'verdict', title: t('verdict.title'), render: (r) => <VerdictBadge data={{ verdict: r.verdict ?? null, verdict_override: r.verdict_override ?? null, ai_summary: r.ai_summary ?? null }} /> },
               { key: 'incidents', title: t('results.confirmedIncidents'), render: (r) => String(r.confirmed_incidents), align: 'center' },
               { key: 'released', title: t('results.releasedAt'), render: (r) => fmtDateTime(r.results_released_at) },
             ]}

@@ -797,5 +797,35 @@
     "liveText_other": "{{count}} students assigned — the exam is in their “My exams”.",
     "liveNoStudents": "No one is assigned yet — students will not see the exam until you assign them.",
     "watch": "Monitoring"
+  },
+  "verdict": {
+    "title": "AI verdict",
+    "override": "Human decision",
+    "label": {
+      "passed": "Honest",
+      "failed": "Failed",
+      "suspicious": "Suspicious",
+      "violation": "Violator",
+      "annulled": "Annulled",
+      "counted": "Counted",
+      "pending": "Pending"
+    },
+    "summary": "Violations: {{n}}, total severity: {{severity}}. Score: {{percent}}% (pass mark {{pass}}%).",
+    "summaryShort": "Violations: {{n}}, total severity: {{severity}}",
+    "notComputed": "The verdict appears after the exam ends.",
+    "aiWas": "AI: {{label}}",
+    "overrideTitle": {
+      "passed": "Result counted by a person",
+      "annulled": "Result annulled"
+    },
+    "disclaimer": "The verdict is a recommendation based on total violation severity (as in OpenProctorAI). Only a person can count or annul the result.",
+    "count": "Count",
+    "annul": "Annul",
+    "countTitle": "Count the result",
+    "annulTitle": "Annul the result",
+    "reason": "Reason for the decision",
+    "reasonHint": "Required: goes to the audit log",
+    "countedDone": "Result counted",
+    "annulledDone": "Result annulled"
   }
 }

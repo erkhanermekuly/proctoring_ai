@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -55,6 +55,11 @@ class SessionRequirements(BaseModel):
     offline: dict[str, Any] = Field(default_factory=dict)
     inference: dict[str, Any] = Field(default_factory=dict)
     privacy: dict[str, Any] = Field(default_factory=dict)
+    sensitivity: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Чувствительность детекторов OpenProctorAI из snapshot политики (ADR-022): gaze_sensitivity, head_movement_sensitivity, phone_detection_sensitivity, "
+        "multiple_person_sensitivity, audio_sensitivity, tab_switch_sensitivity (0–100), object_confidence (0.10–0.85), detect_noise (bool)",
+    )
     risk_profile: dict[str, Any] = Field(default_factory=dict)
     model_versions: dict[str, Any] = Field(default_factory=dict)
     consent_notice_version: str | None = None
@@ -98,6 +103,14 @@ class SessionOut(BaseModel):
     exam_instructions: str | None = None
     exam_rules_text: str | None = None
     allowed_materials: list[Any] | None = None
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022) — только для сотрудников; студенту — лишь annulled
+    verdict: str | None = Field(None, description="passed|failed|suspicious|warning|violation — авто-вердикт (вспомогательная оценка)")
+    verdict_override: str | None = Field(None, description="passed|annulled — решение человека («Засчитать»/«Аннулировать»)")
+    override_reason: str | None = None
+    override_by: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = Field(None, description="total_violations, total_severity, effective_severity, violation_types, type_counts, score_percent, pass_mark, analysis_version, computed_at")
+    annulled: bool = False
 
 
 class SessionBrief(ORMModel):
@@ -117,6 +130,14 @@ class SessionBrief(ORMModel):
     risk_score: float
     risk_level: str
     created_at: datetime
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022) — только для сотрудников; студенту — лишь annulled
+    verdict: str | None = Field(None, description="passed|failed|suspicious|warning|violation — авто-вердикт (вспомогательная оценка)")
+    verdict_override: str | None = Field(None, description="passed|annulled — решение человека («Засчитать»/«Аннулировать»)")
+    override_reason: str | None = None
+    override_by: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = Field(None, description="total_violations, total_severity, effective_severity, violation_types, type_counts, score_percent, pass_mark, analysis_version, computed_at")
+    annulled: bool = False
 
 
 class SystemCheckIn(BaseModel):
@@ -244,3 +265,21 @@ class ResultsOut(BaseModel):
     appeals_enabled: bool = False
     appeal_deadline: datetime | None = None
     server_time: datetime
+    annulled: bool = Field(False, description="Результат аннулирован решением человека (ADR-022); тогда passed=false. AI-вердикт и риск здесь не раскрываются")
+
+
+class VerdictOverrideIn(BaseModel):
+    action: Literal["passed", "annulled"] = Field(..., description="passed — «Засчитать», annulled — «Аннулировать»")
+    reason: str = Field(..., min_length=3, max_length=2000, description="Обязательное обоснование решения (аудит)")
+
+
+class VerdictOut(BaseModel):
+    session_id: str
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022) — только для сотрудников; студенту — лишь annulled
+    verdict: str | None = Field(None, description="passed|failed|suspicious|warning|violation — авто-вердикт (вспомогательная оценка)")
+    verdict_override: str | None = Field(None, description="passed|annulled — решение человека («Засчитать»/«Аннулировать»)")
+    override_reason: str | None = None
+    override_by: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = Field(None, description="total_violations, total_severity, effective_severity, violation_types, type_counts, score_percent, pass_mark, analysis_version, computed_at")
+    annulled: bool = False

@@ -30,7 +30,8 @@ from . import sessions as session_service
 from .media import EVIDENCE_KINDS, _retention_days
 
 CONTENT_TYPES = {"json": "application/json", "html": "text/html; charset=utf-8", "csv": "text/csv; charset=utf-8", "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
-SESSION_COLUMNS = ["session_id", "student", "student_id", "group", "attempt_no", "status", "score", "max_score", "percent", "risk_score", "risk_level", "incidents", "confirmed_incidents", "grading_status", "completed_at"]
+SESSION_COLUMNS = ["session_id", "student", "student_id", "group", "attempt_no", "status", "score", "max_score", "percent", "risk_score", "risk_level", "verdict", "verdict_override", "override_reason", "total_severity", "incidents", "confirmed_incidents", "grading_status", "completed_at"]
+VERDICT_KEYS = ("verdict", "verdict_override", "override_reason", "override_at", "ai_summary")
 
 
 def _enum(v: Any) -> Any:
@@ -93,9 +94,9 @@ async def session_report_data(db: AsyncSession, user: CurrentUser, session_id: s
         raise Forbidden("Нет доступа к отчёту")
     student_view = is_owner and not staff
     exam = (await db.execute(select(Exam).options(*exam_service.EXAM_LOAD).where(Exam.id == session.exam_id))).scalar_one()
-    s = {k: getattr(session, k) for k in ("id", "attempt_no", "started_at", "submitted_at", "completed_at", "terminated_at", "termination_reason", "offline_seconds_total", "reconnect_count", "results_released_at", "score", "max_score", "risk_score", "risk_level", "technical_score", "policy_version", "ai_profile_version", "consent_version", "model_versions")}
-    s.update({"status": _enum(session.status), "identity_status": _enum(session.identity_status), "grading_status": _enum(session.grading_status)})
-    for k in ("started_at", "submitted_at", "completed_at", "terminated_at", "results_released_at"):
+    s = {k: getattr(session, k) for k in ("id", "attempt_no", "started_at", "submitted_at", "completed_at", "terminated_at", "termination_reason", "offline_seconds_total", "reconnect_count", "results_released_at", "score", "max_score", "risk_score", "risk_level", "technical_score", "policy_version", "ai_profile_version", "consent_version", "model_versions", *VERDICT_KEYS)}
+    s.update({"status": _enum(session.status), "identity_status": _enum(session.identity_status), "grading_status": _enum(session.grading_status), "annulled": session.annulled})
+    for k in ("started_at", "submitted_at", "completed_at", "terminated_at", "results_released_at", "override_at"):
         s[k] = iso(s[k])
     answers = await _answers(db, session)
     if student_view:
@@ -110,6 +111,8 @@ async def session_report_data(db: AsyncSession, user: CurrentUser, session_id: s
     media = (await db.execute(select(MediaFile).where(MediaFile.session_id == session.id, MediaFile.media_kind.in_(EVIDENCE_KINDS), MediaFile.deleted_at.is_(None)).order_by(MediaFile.created_at))).scalars().all()
     if student_view:
         s["risk_score"], s["risk_level"], s["technical_score"] = None, None, None
+        for k in VERDICT_KEYS:  # студенту — только annulled (ADR-022)
+            s[k] = None
     return {
         "generated_at": iso(utcnow()), "options": {"include_evidence": not student_view, "include_factors": not student_view},
         "session": s, "exam": await _exam_dict(db, exam), "student": await _student_dict(db, session.user_id), "answers": answers,
@@ -141,7 +144,11 @@ async def _exam_sessions_rows(db: AsyncSession, exam: Exam) -> list[dict[str, An
     out = []
     for s, u in rows:
         t, c = counts.get(s.id, (0, 0))
-        out.append({"id": s.id, "user_id": u.id, "student": u.full_name, "student_id": u.student_id, "group": groups.get(u.id), "attempt_no": s.attempt_no, "status": _enum(s.status), "score": s.score, "max_score": s.max_score, "risk_score": s.risk_score, "risk_level": s.risk_level, "incidents": t, "confirmed_incidents": c, "grading_status": _enum(s.grading_status), "completed_at": iso(s.completed_at)})
+        out.append({
+            "id": s.id, "user_id": u.id, "student": u.full_name, "student_id": u.student_id, "group": groups.get(u.id), "attempt_no": s.attempt_no, "status": _enum(s.status), "score": s.score, "max_score": s.max_score,
+            "risk_score": s.risk_score, "risk_level": s.risk_level, "incidents": t, "confirmed_incidents": c, "grading_status": _enum(s.grading_status), "completed_at": iso(s.completed_at),
+            "verdict": s.verdict, "verdict_override": s.verdict_override, "override_reason": s.override_reason, "override_at": iso(s.override_at), "total_severity": (s.ai_summary or {}).get("total_severity"),
+        })
     return out
 
 

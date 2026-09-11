@@ -17,7 +17,6 @@
   "dependencies": {
     "@proctoring/client-ai": "*",
     "@proctoring/contracts": "*",
-    "@proctoring/risk-engine": "*",
     "@proctoring/ui": "*",
     "i18next": "^23.15.1",
     "idb": "^8.0.0",

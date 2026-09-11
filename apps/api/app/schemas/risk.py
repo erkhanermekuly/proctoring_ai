@@ -11,12 +11,18 @@ from .common import ORMModel
 
 
 class RiskFactor(BaseModel):
+    """Фактор риска по типу события (формула OpenProctorAI, ADR-022): s — количество событий, q — 1, w — средний severity,
+    contribution — доля итогового score пропорционально severity_sum."""
+
     signal: str
     s: float
     q: float
     w: float
     contribution: float
     event_ids: list[str] = Field(default_factory=list)
+    event_type: str | None = None
+    count: int = 0
+    severity_sum: int = 0
 
 
 class SessionRiskOut(ORMModel):
@@ -33,6 +39,12 @@ class SessionRiskOut(ORMModel):
     profile_version: str | None = None
     rule_version: str | None = None
     updated_at: datetime
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022), staff-представление
+    verdict: str | None = None
+    verdict_override: str | None = None
+    override_reason: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = None
 
 
 class RiskExplanation(BaseModel):
@@ -55,6 +67,14 @@ class RiskExplanation(BaseModel):
     profile: dict[str, Any]
     excluded_incidents: int = Field(0, description="Инциденты со статусом REJECTED (или отменённые апелляцией), исключённые из риска")
     evidence_trigger: bool = False
+    violations: int = Field(0, description="n — число academic-событий в формуле OpenProctorAI")
+    total_severity: int = Field(0, description="Σ severity_score academic-событий")
+    # AI-вердикт OpenProctorAI и решение человека (ADR-022), staff-представление
+    verdict: str | None = None
+    verdict_override: str | None = None
+    override_reason: str | None = None
+    override_at: datetime | None = None
+    ai_summary: dict[str, Any] | None = None
 
 
 class RiskTimelinePoint(BaseModel):

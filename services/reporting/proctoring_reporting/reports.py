@@ -7,6 +7,21 @@ from collections import Counter
 from typing import Any
 
 ACADEMIC_DECISIONS = ("CONFIRMED", "REJECTED", "INCONCLUSIVE")
+VERDICTS = ("passed", "failed", "suspicious", "warning", "violation")  # авто-вердикт OpenProctorAI (ADR-022)
+OVERRIDES = ("passed", "annulled")  # решение человека
+
+
+def _verdict(s: dict[str, Any], *, include_factors: bool) -> dict[str, Any]:
+    """Авто-вердикт и решение человека; в студенческом представлении — только факт аннулирования."""
+    annulled = bool(s.get("annulled")) or s.get("verdict_override") == "annulled"
+    if not include_factors:
+        return {"annulled": annulled}
+    summary = s.get("ai_summary") or {}
+    return {
+        "verdict": s.get("verdict"), "verdict_override": s.get("verdict_override"), "final": s.get("verdict_override") or s.get("verdict"), "annulled": annulled,
+        "override_reason": s.get("override_reason"), "override_at": s.get("override_at"), "total_violations": summary.get("total_violations"), "total_severity": summary.get("total_severity"),
+        "type_counts": summary.get("type_counts"), "analysis_version": summary.get("analysis_version"),
+    }
 
 
 def _num(v: Any) -> float | None:
@@ -79,7 +94,8 @@ def session_report(data: dict[str, Any]) -> dict[str, Any]:
             "completed_at": s.get("completed_at"), "terminated_at": s.get("terminated_at"), "termination_reason": s.get("termination_reason"), "identity_status": s.get("identity_status"),
             "grading_status": s.get("grading_status"), "offline_seconds_total": s.get("offline_seconds_total"), "reconnect_count": s.get("reconnect_count"), "results_released_at": s.get("results_released_at"),
         },
-        "score": {"score": score, "max_score": max_score, "percent": percent, "passed": (None if percent is None or pass_pct is None else percent >= pass_pct), "answered": sum(1 for q in questions if q["answered"]), "questions_total": len(questions)},
+        "score": {"score": score, "max_score": max_score, "percent": percent, "passed": (False if _verdict(s, include_factors=False)["annulled"] else None if percent is None or pass_pct is None else percent >= pass_pct), "answered": sum(1 for q in questions if q["answered"]), "questions_total": len(questions)},
+        "verdict": _verdict(s, include_factors=include_factors),
         "questions": questions,
         "identity_checks": [{"check_type": c.get("check_type"), "result": c.get("result"), "confidence": _num(c.get("confidence")), "quality_score": _num(c.get("quality_score")), "model_version": c.get("model_version"), "created_at": c.get("created_at"), "reason": c.get("reason")} for c in data.get("identity_checks") or []],
         "risk": {"score": _num(s.get("risk_score")), "level": s.get("risk_level"), "technical_score": _num(s.get("technical_score")), "peak_score": _num((data.get("session_risk") or {}).get("peak_score")), "top_factors": (data.get("session_risk") or {}).get("top_factors") if include_factors else None, "confirmed_incidents": (data.get("session_risk") or {}).get("confirmed_incidents"), "rejected_incidents": (data.get("session_risk") or {}).get("rejected_incidents")},
@@ -108,6 +124,7 @@ def exam_report(data: dict[str, Any]) -> dict[str, Any]:
     pass_pct = _num(exam.get("pass_score_percent"))
     pass_rate = round(sum(1 for p in percents if p >= pass_pct) / len(percents), 4) if percents and pass_pct is not None else None
     risk_dist: Counter[str] = Counter(str(s.get("risk_level") or "low") for s in sessions)
+    verdict_dist: Counter[str] = Counter(str(s.get("verdict_override") or s.get("verdict")) for s in sessions if s.get("verdict_override") or s.get("verdict"))
     incidents = [i for i in data.get("incidents") or [] if not i.get("is_technical")]
     by_type: dict[str, Counter[str]] = {}
     for i in incidents:
@@ -125,6 +142,8 @@ def exam_report(data: dict[str, Any]) -> dict[str, Any]:
         "scores": {"mean": round(statistics.mean(percents), 2) if percents else None, "median": round(statistics.median(percents), 2) if percents else None, "min": round(min(percents), 2) if percents else None, "max": round(max(percents), 2) if percents else None, "stdev": round(statistics.pstdev(percents), 2) if len(percents) > 1 else None, "pass_rate": pass_rate, "distribution": [{"bucket": f"{i * 10}-{i * 10 + 10}", "count": c} for i, c in enumerate(buckets)]},
         "incidents": {"total": len(incidents), "by_type": {k: dict(v) for k, v in by_type.items()}, "by_decision": dict(decisions), "confirmed": decisions.get("CONFIRMED", 0), "rejected": decisions.get("REJECTED", 0), "sessions_with_incidents": len({i.get("session_id") for i in incidents})},
         "risk_distribution": {k: risk_dist.get(k, 0) for k in ("low", "medium", "high")},
-        "sessions": [{"session_id": s.get("id"), "user_id": s.get("user_id"), "student": s.get("student"), "student_id": s.get("student_id"), "group": s.get("group"), "attempt_no": s.get("attempt_no"), "status": s.get("status"), "score": _num(s.get("score")), "max_score": _num(s.get("max_score")), "percent": _pct(_num(s.get("score")), _num(s.get("max_score"))), "risk_score": _num(s.get("risk_score")), "risk_level": s.get("risk_level"), "incidents": int(s.get("incidents") or 0), "confirmed_incidents": int(s.get("confirmed_incidents") or 0), "grading_status": s.get("grading_status"), "completed_at": s.get("completed_at")} for s in sessions],
+        # итог по сессии: решение человека (passed|annulled), иначе авто-вердикт
+        "verdict_distribution": {k: verdict_dist.get(k, 0) for k in dict.fromkeys((*VERDICTS, *OVERRIDES))},
+        "sessions": [{"session_id": s.get("id"), "user_id": s.get("user_id"), "student": s.get("student"), "student_id": s.get("student_id"), "group": s.get("group"), "attempt_no": s.get("attempt_no"), "status": s.get("status"), "score": _num(s.get("score")), "max_score": _num(s.get("max_score")), "percent": _pct(_num(s.get("score")), _num(s.get("max_score"))), "risk_score": _num(s.get("risk_score")), "risk_level": s.get("risk_level"), "verdict": s.get("verdict"), "verdict_override": s.get("verdict_override"), "override_reason": s.get("override_reason"), "total_severity": _num(s.get("total_severity")), "incidents": int(s.get("incidents") or 0), "confirmed_incidents": int(s.get("confirmed_incidents") or 0), "grading_status": s.get("grading_status"), "completed_at": s.get("completed_at")} for s in sessions],
         "questions": questions,
     }

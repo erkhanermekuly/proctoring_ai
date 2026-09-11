@@ -38,6 +38,7 @@ class ProctoringEvent(IdMixin, Base):
     confidence: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
     quality_score: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
     severity: Mapped[str] = mapped_column(String(16), nullable=False)  # low|medium|high
+    severity_score: Mapped[int | None] = mapped_column(Integer, nullable=True)  # вес OpenProctorAI, считает сервер (ADR-022); технические — 0
     is_technical: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     model_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payload_json: Mapped[dict[str, Any] | None] = mapped_column(nullable=True)

@@ -2,7 +2,7 @@
   "name": "@proctoring/client-ai",
   "version": "0.1.0",
   "private": true,
-  "description": "Client AI package платформы онлайн-прокторинга: локальные детекторы (ТЗ §13), browser guard (§14), локальный risk (§15), encrypted evidence ring buffer (§16), offline-очереди (§23)",
+  "description": "Client AI package платформы онлайн-прокторинга: AI-логика OpenProctorAI (face-api.js + COCO-SSD, ADR-022), browser guard (§14), encrypted evidence ring buffer (§16), offline-очереди (§23)",
   "license": "UNLICENSED",
   "type": "module",
   "main": "dist/index.js",
@@ -11,8 +11,7 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./workers/*": "./dist/workers/*"
+    }
   },
   "files": [
     "dist",
@@ -29,11 +28,13 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^0.10.14",
     "@proctoring/contracts": "*",
-    "@proctoring/risk-engine": "*",
-    "idb": "^8.0.0",
-    "onnxruntime-web": "^1.19.0"
+    "@tensorflow-models/coco-ssd": "^2.2.3",
+    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs-backend-cpu": "^4.22.0",
+    "@tensorflow/tfjs-backend-webgl": "^4.22.0",
+    "face-api.js": "0.22.2",
+    "idb": "^8.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

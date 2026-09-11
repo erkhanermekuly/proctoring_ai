@@ -2,7 +2,8 @@
  * Обзор сессии студента (ТЗ §8): risk score с объяснением (§15, §27), временная шкала, инциденты с review
  * (CONFIRMED/REJECTED/INCONCLUSIVE) и эскалацией, evidence-клипы (просмотр аудируется, §16), ответы.
  * Двухколоночный макет: слева вкладки с материалами сессии, справа постоянная сводка риска.
- * Override результатов — административная процедура (§11), здесь не реализуется.
+ * AI-вердикт OpenProctorAI и решение «Засчитать/Аннулировать» с причиной — в боковой панели (ADR-022, ADR-003).
+ * Override отдельных ответов — административная процедура (§11), здесь не реализуется.
  */
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -11,6 +12,7 @@ import { teacherApi, isUnavailable, type Incident, type ReviewDecision } from '.
 import { AnswerView } from '../AnswerView';
 import { ErrorAlert, eventLabel, fmtScore, short, useHas } from '../common';
 import { MetaItem } from '../ui';
+import { VerdictPanel } from '../verdict';
 import { useApi } from '@/shared/hooks/useApi';
 import { Card, PageHeader, Stat, EmptyState } from '@/shared/ui/Card';
 import { Button } from '@/shared/ui/Button';
@@ -35,7 +37,7 @@ export function SessionReviewPage() {
   const { sessionId = '' } = useParams();
   const [tab, setTab] = useState<Tab>('overview');
   const [focusIncident, setFocusIncident] = useState<string | null>(null);
-  const { data: session, loading, error } = useApi(() => teacherApi.session(sessionId), [sessionId]);
+  const { data: session, loading, error, setData: setSession } = useApi(() => teacherApi.session(sessionId), [sessionId]);
   const { data: student } = useApi(() => (session ? teacherApi.user(session.user_id) : Promise.resolve(null)), [session?.user_id]);
   const { data: risk, error: riskError } = useApi(() => teacherApi.sessionRisk(sessionId), [sessionId]);
   const { data: riskTimeline } = useApi(() => teacherApi.sessionRiskTimeline(sessionId).catch(() => null), [sessionId]);
@@ -97,6 +99,15 @@ export function SessionReviewPage() {
         sideWidth={360}
         side={
           <aside className="stack">
+            {(session.status === 'COMPLETED' || session.status === 'TERMINATED') && (
+              <Card title={t('verdict.title')} icon="grading">
+                <VerdictPanel
+                  sessionId={session.id}
+                  data={{ verdict: session.verdict ?? null, verdict_override: session.verdict_override ?? null, override_reason: session.override_reason ?? null, override_at: session.override_at ?? null, ai_summary: session.ai_summary ?? null }}
+                  onChange={(v) => setSession((prev) => (prev ? { ...prev, ...v } : prev))}
+                />
+              </Card>
+            )}
             <Card title={t('session.panel.risk')} icon="shield" ornament>
               {risk && <RiskExplanation data={risk} compact />}
               {!risk && !riskError && <Spinner />}

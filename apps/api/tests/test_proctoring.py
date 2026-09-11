@@ -47,14 +47,15 @@ def _ev(event_type, start, end=None, seq=0, conf=0.9, quality=0.9, **extra):
 @pytest.mark.asyncio
 async def test_events_incidents_risk_flow(client, student_headers, teacher_headers, proctor_headers, committee_headers):
     exam_id, sid, _ = await _start_session(client, student_headers, teacher_headers, student_email="student@example.edu", title="Proctoring flow")
-    # неизвестный тип → 422; телефон по одному кадру → принят, но инцидента нет
+    # неизвестный тип → 422; телефон (мгновенное нарушение OpenProctorAI) → сразу инцидент в очереди (ADR-022)
     r = await client.post(f"/api/v1/sessions/{sid}/events", json={"events": [{**_ev("PHONE_DETECTED", -10, -9.8, seq=1), "event_type": "UNKNOWN_X"}]}, headers=student_headers)
     assert r.status_code == 422
     r = await client.post(f"/api/v1/sessions/{sid}/events", json={"events": [_ev("PHONE_DETECTED", -10, -9.8, seq=1)]}, headers=student_headers)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["accepted"] == 1 and body["incidents_created"] == 0 and body["acked_event_seq"] == 1 and body["risk"]["score"] == 0.0
-    # подтверждённый телефон (3 с) + голос → инцидент, риск > 0, technical отдельно
+    assert body["accepted"] == 1 and body["incidents_created"] == 1 and body["acked_event_seq"] == 1
+    assert body["risk"]["score"] == 0.2 and body["risk"]["level"] == "low"  # max(1·20, 4·5) / 100
+    # ещё телефон (объединяется с первым инцидентом) + голос → инцидент, technical отдельно
     batch = [_ev("PHONE_DETECTED", -8, -5, seq=2, conf=0.95), _ev("VOICE_ACTIVITY", -7, -3, seq=3, conf=0.7), _ev("CAMERA_LOST", -4, -2, seq=4, source="client_sensor"), _ev("PHONE_DETECTED", -8, -5, seq=2, conf=0.95)]
     batch[3]["client_event_id"] = batch[0]["client_event_id"]  # дубликат
     r = await client.post(f"/api/v1/sessions/{sid}/events", json={"events": batch, "client_time": utcnow().isoformat()}, headers=student_headers)
@@ -77,8 +78,11 @@ async def test_events_incidents_risk_flow(client, student_headers, teacher_heade
     r = await client.get(f"/api/v1/sessions/{sid}/risk", headers=proctor_headers)
     assert r.status_code == 200
     expl = r.json()
-    assert expl["academic_score"] > 0.3 and any(c["signal"] == "phone" for c in expl["contributions"]) and expl["profile"]["version"]
-    assert any(t["signal"] == "camera_lost" for t in expl["technical"])
+    # n=3 (телефон ×2, голос) → 60; Σseverity = 4+4+3 = 11 → 55 → score 0.6, high
+    assert expl["academic_score"] == 0.6 and expl["level"] == "high" and expl["violations"] == 3 and expl["total_severity"] == 11 and expl["profile"]["version"] == "openproctor-risk-2.0"
+    phone = next(c for c in expl["contributions"] if c["signal"] == "phone")
+    assert phone["count"] == 2 and phone["severity_sum"] == 8 and phone["event_type"] == "PHONE_DETECTED" and expl["contributions"][0]["signal"] == "phone"
+    assert any(t["signal"] == "camera_lost" for t in expl["technical"]) and expl["technical_score"] == 0.2 and expl["unconfirmed"] == []
     assert expl["academic_score"] >= expl["contributions"][0]["contribution"]
     # студент не видит риск/события
     assert (await client.get(f"/api/v1/sessions/{sid}/risk", headers=student_headers)).status_code == 403
@@ -101,6 +105,8 @@ async def test_events_incidents_risk_flow(client, student_headers, teacher_heade
     r = await client.get(f"/api/v1/proctor/sessions/{sid}", headers=proctor_headers)
     assert r.status_code == 200 and r.json()["media_count"] == 0 and len(r.json()["messages"]) == 1
 
+    r = await client.get(f"/api/v1/sessions/{sid}/risk", headers=proctor_headers)
+    assert r.json()["score"] == 0.8  # + PROCTOR_MANUAL (1): n=4 → 80
     # review: проктор подтверждает телефон, отклоняет ручной → риск снижается; изменить решение может только комиссия
     r = await client.patch(f"/api/v1/incidents/{phone_inc['id']}/review", json={"decision": "CONFIRMED", "comment": "Телефон в руках"}, headers=proctor_headers)
     assert r.status_code == 200 and r.json()["status"] == "CONFIRMED" and r.json()["last_decision"] == "CONFIRMED"
@@ -108,6 +114,8 @@ async def test_events_incidents_risk_flow(client, student_headers, teacher_heade
     assert r.status_code == 403
     r = await client.patch(f"/api/v1/incidents/{manual_id}/review", json={"decision": "REJECTED", "comment": "Голос из телевизора"}, headers=proctor_headers)
     assert r.status_code == 200
+    r = await client.get(f"/api/v1/sessions/{sid}/risk", headers=proctor_headers)
+    assert r.json()["score"] == 0.6 and r.json()["excluded_incidents"] == 1  # события отклонённого инцидента не учитываются
     r = await client.get(f"/api/v1/incidents/{phone_inc['id']}", headers=committee_headers)
     assert r.status_code == 200 and len(r.json()["reviews"]) == 1 and r.json()["student"]["full_name"]
     r = await client.patch(f"/api/v1/incidents/{phone_inc['id']}/review", json={"decision": "INCONCLUSIVE", "comment": "Комиссия: недостаточно evidence"}, headers=committee_headers)
@@ -154,7 +162,9 @@ async def test_events_incidents_risk_flow(client, student_headers, teacher_heade
     r = await client.get(f"/api/v1/sessions/{sid}/risk/timeline", headers=teacher_headers)
     assert r.status_code == 200 and r.json()["points"]
     r = await client.get(f"/api/v1/sessions/{sid}/risk", headers=teacher_headers)
-    assert r.json()["reference"] == "peak" and r.json()["risk"]["peak_score"] > 0
+    assert r.json()["reference"] == "peak" and r.json()["risk"]["peak_score"] == 0.6
+    # авто-вердикт OpenProctorAI: Σseverity = 11 > 10 → violation (ADR-022); виден сотрудникам
+    assert r.json()["verdict"] == "violation" and r.json()["ai_summary"]["type_counts"] == {"PHONE_DETECTED": 2, "VOICE_ACTIVITY": 1}
     # события после завершения не принимаются
     r = await client.post(f"/api/v1/sessions/{sid}/events", json={"events": [_ev("TAB_HIDDEN", 0, 1, seq=9, source="client_browser")]}, headers=student_headers)
     assert r.status_code == 409
@@ -172,6 +182,9 @@ async def test_events_incidents_risk_flow(client, student_headers, teacher_heade
     assert r.json()["status"] == "RESOLVED"
     r = await client.get(f"/api/v1/appeals/{appeal_id}", headers=student_headers)
     assert r.json()["exam_title"] == "Proctoring flow" and r.json()["incident"]["status"] == "RESOLVED"
+    # принятая апелляция исключает инцидент из риска и вердикта (регрессия: раньше статус REJECTED→RESOLVED терял исключение)
+    r = await client.get(f"/api/v1/sessions/{sid}/risk", headers=committee_headers)
+    assert r.json()["score"] == 0.2 and r.json()["excluded_incidents"] == 2 and r.json()["verdict"] == "suspicious"  # остался голос: Σ=3 ≤ 5
     r = await client.get("/api/v1/appeals", headers=committee_headers)
     assert r.json()["total"] >= 1
 
@@ -191,11 +204,12 @@ async def test_incident_merging_and_escalation(client, student2_headers, teacher
     r = await client.post(f"/api/v1/sessions/{sid}/events", json={"events": [_ev("FULLSCREEN_EXIT", -5, -4, seq=4, source="client_browser")]}, headers=student2_headers)
     r = await client.get(f"/api/v1/sessions/{sid}/incidents", headers=proctor_headers)
     assert len([i for i in r.json() if i["family"] == "browser_focus"]) == 2
-    # низкое качество не повышает риск: событие принято, но не подтверждено
+    # ADR-022 (как в OpenProctorAI): порога качества и temporal confirmation нет — событие сразу в очереди проктора,
+    # итог определяет человек (review); отступление от ТЗ §15 зафиксировано в ADR-022
     r = await client.post(f"/api/v1/sessions/{sid}/events", json={"events": [_ev("MULTIPLE_FACES", -3, -1, seq=5, conf=0.9, quality=0.1)]}, headers=student2_headers)
-    assert r.json()["incidents_created"] == 0
+    assert r.json()["incidents_created"] == 1
     r = await client.get(f"/api/v1/sessions/{sid}/risk", headers=proctor_headers)
-    assert any(u["signal"] == "multiple_faces" for u in r.json()["unconfirmed"])
+    assert any(c["signal"] == "multiple_faces" and c["severity_sum"] == 5 for c in r.json()["contributions"]) and r.json()["unconfirmed"] == []
 
 
 @pytest.mark.asyncio
@@ -248,7 +262,9 @@ async def test_offline_reconnect_and_deadline(client, student_headers, teacher_h
 async def test_risk_preview(client, teacher_headers):
     r = await client.post("/api/v1/risk/preview", json={"profile": "strict", "events": [{"event_type": "PHONE_DETECTED", "started_at": 100, "ended_at": 103, "confidence": 0.9, "quality": 0.9}, {"event_type": "HEAD_AWAY", "started_at": 95, "ended_at": 110, "confidence": 1, "quality": 1}]}, headers=teacher_headers)
     assert r.status_code == 200, r.text
-    assert r.json()["result"]["score"] > 0.5 and r.json()["incidents"] and r.json()["profile"]["id"] == "strict"
+    # формула OpenProctorAI: n=2 → 40, Σseverity = 4+1 = 5 → 25 → 0.4 (medium); профиль задаёт только группировку
+    assert r.json()["result"]["score"] == 0.4 and r.json()["result"]["level"] == "medium" and r.json()["incidents"] and r.json()["profile"]["id"] == "strict"
+    assert [p["score"] for p in r.json()["timeline"]] == [0.2, 0.4]
 
 
 @pytest.mark.asyncio

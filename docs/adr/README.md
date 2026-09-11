@@ -1,6 +1,6 @@
 # Architecture Decision Records (ADR)
 
-Журнал архитектурных решений платформы онлайн-прокторинга. ADR-001…ADR-008 соответствуют таблице ТЗ §36; ADR-009…ADR-021 фиксируют допущения, принятые в коде (Sprint 0–1) и влияющие на все последующие домены.
+Журнал архитектурных решений платформы онлайн-прокторинга. ADR-001…ADR-008 соответствуют таблице ТЗ §36; ADR-009…ADR-022 фиксируют допущения, принятые в коде (Sprint 0–1) и влияющие на все последующие домены.
 
 ## Индекс
 
@@ -18,15 +18,16 @@
 | [ADR-010](ADR-010-hash-chain-audit.md) | Hash-chain audit log (`prev_hash`/`entry_hash`, `verify_chain`) | §28 «неизменяемая история» | Принято |
 | [ADR-011](ADR-011-auth-jwt-refresh-mfa.md) | JWT access 15 мин + refresh rotation (family, reuse detection), HttpOnly cookie + тело, CSRF-заголовок, MFA TOTP для admin | §22 | Принято |
 | [ADR-012](ADR-012-websocket-auth-pubsub.md) | WebSocket: auth первым сообщением, Redis Pub/Sub `ws:session/ws:exam/ws:org` | §18, §24 | Принято |
-| [ADR-013](ADR-013-risk-engine-semantics.md) | Risk Engine: семантика s/q/w/γ, temporal confirmation, technical/academic, EMA, эскалация, профили | §15 | Принято |
+| [ADR-013](ADR-013-risk-engine-semantics.md) | Risk Engine: семантика s/q/w/γ, temporal confirmation, technical/academic, EMA, эскалация, профили | §15 | Заменено ADR-022 (кроме группировки инцидентов) |
 | [ADR-014](ADR-014-session-snapshot-versions.md) | Snapshot policy / AI-profile / model versions в сессии | §22, §31 | Принято |
 | [ADR-015](ADR-015-monorepo-layout.md) | Монорепозиторий: uv path-deps, npm workspaces, Alembic в `db/migrations` | §33 | Принято |
 | [ADR-016](ADR-016-pilot-ports-isolation.md) | Порты пилота и изоляция от других сервисов хоста | §6.1, §24 Pilot | Принято |
 | [ADR-017](ADR-017-evidence-pipeline.md) | Evidence: encrypted ring buffer → presigned URL + SSE MinIO, fallback backend streaming, object key §21 | §16, §21 | Принято |
 | [ADR-018](ADR-018-multitenancy.md) | Многоарендность через `organizations`; `super_admin` только в SaaS | §4, §10 | Принято |
 | [ADR-019](ADR-019-admin-integrations-conventions.md) | Версионирование политик `policy-1.0.N` / AI-профилей `custom-N`, секреты интеграций только через `secret_ref`, SSO exchange-code, экспорт отчётов в MinIO | §10, §15, §19, §22, §37 | Принято |
-| [ADR-020](ADR-020-face-verification.md) | Сверка лица: эталон задаёт сотрудник (`biometrics:manage`), сверка в браузере, выравнивание по 5 точкам, Platt-калибровка эмбеддера в manifest, `confidence` = вероятность «тот же человек» | §12, §13, §22, §27 | Принято |
+| [ADR-020](ADR-020-face-verification.md) | Сверка лица: эталон задаёт сотрудник (`biometrics:manage`), сверка в браузере, выравнивание по 5 точкам, Platt-калибровка эмбеддера в manifest, `confidence` = вероятность «тот же человек» | §12, §13, §22, §27 | Эталон и права — в силе; модель сверки заменена ADR-022 |
 | [ADR-021](ADR-021-live-view.md) | Live-наблюдение: WebRTC P2P по запросу проктора, сигналинг через сокет сессии, запасные кадры, отдельное согласие `live_view` и индикатор у студента | §3, §6, §9, §13, §22, §27 | Принято |
+| [ADR-022](ADR-022-openproctor-ai-logic.md) | AI-логика OpenProctorAI 1:1: face-api.js + COCO-SSD, проверка раз в секунду, мгновенные нарушения с дебаунсом, предупреждения студенту, evidence 15+5 с, risk count·20 / Σseverity·5, авто-вердикт с override человека | решение заказчика; отступления от §6.1, §13, §15, §16 | Принято |
 
 ## Шаблон
 

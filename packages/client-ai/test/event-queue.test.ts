@@ -59,9 +59,10 @@ describe('фабрика событий', () => {
     expect(resolveSeverity('HEAD_AWAY', 'medium')).toBe('medium');
     expect(resolveSeverity('HEAD_AWAY', 'high')).toBe('low');
     expect(resolveSeverity('GAZE_AWAY', null)).toBe('low');
-    expect(modelVersionFor('face_presence', { face_landmarker: 'face_landmarker-v1.0' })).toBe('face_landmarker-v1.0');
+    expect(modelVersionFor('face_presence', { face_api: 'face_api-0.22.2' })).toBe('face_api-0.22.2');
+    expect(modelVersionFor('phone_object', { coco_ssd: 'coco_ssd-mobilenet_v2-2.2.2' })).toBe('coco_ssd-mobilenet_v2-2.2.2');
     expect(modelVersionFor('browser_guard', {})).toBeNull();
-    expect(modelVersionFor('voice_activity', {})).toBe('vad_dsp-1.0');
+    expect(modelVersionFor('voice_activity', {})).toBe('audio_rms-1.0');
     const e = emissionToEvent(instantEmission('COPY_PASTE', 'browser_guard', 1_700_000_000_000, { payload: { action: 'copy' } }), { modelVersions: {} });
     expect(e.source).toBe('client_browser');
     expect(e.severity).toBe('medium');

@@ -46,6 +46,8 @@ export interface Policy {
   browser: Record<string, unknown> | null;
   privacy: Record<string, unknown> | null;
   inference: Record<string, unknown> | null;
+  /** Чувствительность AI (слайдеры OpenProctorAI, ADR-022); фиксируется на старте сессии. */
+  sensitivity?: Record<string, unknown> | null;
   ai_profile_id: string | null;
   created_by?: string | null;
   created_at: string;

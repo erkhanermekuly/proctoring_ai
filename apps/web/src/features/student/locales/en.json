@@ -256,5 +256,21 @@
     "hide": "Hide",
     "show": "Show camera",
     "noCamera": "Camera not connected"
+  },
+  "aiWarning": {
+    "monitoring": "AI monitoring",
+    "phone": "Phone detected (prohibited item)",
+    "smart_device": "Smart device detected (prohibited item)",
+    "forbidden_object": "Prohibited item in hands detected",
+    "unknown_object": "Foreign object detected",
+    "multiple_faces": "⚠️ WARNING: Multiple faces detected! This is a serious violation.",
+    "no_face": "Face not detected",
+    "face_mismatch": "Face does not match",
+    "look_at_camera": "Attention: look at the camera!",
+    "verification_failed": "Verification could not be performed",
+    "gaze_away": "Looking away from the screen",
+    "face_check_failed": "Face check failed",
+    "tab_switch": "⚠️ Tab switch / focus loss recorded",
+    "noise": "🔊 Background noise or voice detected"
   }
 }

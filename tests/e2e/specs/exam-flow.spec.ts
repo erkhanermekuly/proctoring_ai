@@ -59,6 +59,18 @@ test.describe('Полный цикл экзамена (ТЗ §29: system check �
     expect(answers.every((a: { version: number }) => a.version >= 1)).toBeTruthy();
     const results = await (await student.get(u(`/sessions/${sessionId}/results`))).json();
     expect(results.score).toBe(2);
+    expect(results.annulled).toBe(false);
+    expect(results.verdict).toBeUndefined(); // AI-вердикт студенту не раскрывается (ADR-022)
+
+    // AI-вердикт OpenProctorAI у преподавателя: TAB_HIDDEN (2) + PHONE_DETECTED (4) = 6 → warning (ADR-022)
+    const { ctx: teacher } = await apiLogin('teacher@example.edu');
+    const staffView = await (await teacher.get(u(`/sessions/${sessionId}`))).json();
+    expect(staffView.verdict).toBe('warning');
+    expect(staffView.ai_summary).toMatchObject({ total_violations: 2, total_severity: 6 });
+    // решение человека: «Засчитать» с причиной; пересчёт его не затирает
+    const ov = await teacher.patch(u(`/sessions/${sessionId}/verdict-override`), { data: { action: 'passed', reason: 'E2E: ложное срабатывание' } });
+    expect(ov.ok()).toBeTruthy();
+    expect((await ov.json()).verdict_override).toBe('passed');
     void exam;
   });
 });

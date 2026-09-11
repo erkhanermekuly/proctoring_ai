@@ -48,7 +48,8 @@ def run_migrations_online() -> None:
     cfg["sqlalchemy.url"] = _sync_url()
     connectable = engine_from_config(cfg, prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True, render_as_batch=_sync_url().startswith("sqlite"))
+        # render_item и здесь: иначе autogenerate в online-режиме пишет app.core.db.UTCDateTime() (NameError в миграции)
+        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True, render_as_batch=_sync_url().startswith("sqlite"), render_item=render_item)
         with context.begin_transaction():
             context.run_migrations()
 

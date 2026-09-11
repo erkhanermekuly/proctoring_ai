@@ -16,14 +16,18 @@ from ..models.exam import ExamSession, IdentityCheck, IdentityStatus
 from ..models.proctoring import ProctoringEvent
 from ..schemas.identity import IdentityCheckIn
 from ..ws.publish import publish_event
+from . import openproctor
 
 MAX_ATTEMPTS = 5
 LOW_QUALITY = 0.4
 CHALLENGES = [{"kind": "blink", "timeout_s": 10}, {"kind": "turn_left", "timeout_s": 10}, {"kind": "turn_right", "timeout_s": 10}, {"kind": "look_up", "timeout_s": 10}]
 
 
+DEFAULT_THRESHOLD = 0.4  # confidence = 1 − евклидово расстояние дескрипторов face-api; 0.4 ⇔ distance < 0.6 (OpenProctorAI, ADR-022)
+
+
 def _threshold(session: ExamSession) -> float:
-    return float(((session.policy_snapshot or {}).get("identity") or {}).get("threshold", 0.6))
+    return float(((session.policy_snapshot or {}).get("identity") or {}).get("threshold", DEFAULT_THRESHOLD))
 
 
 def _next_challenge(attempts: int) -> dict[str, Any]:
@@ -56,7 +60,7 @@ async def record_check(db: AsyncSession, user: CurrentUser, session: ExamSession
             result, reason = "failed", data.reason or "liveness_failed"
     check = IdentityCheck(
         organization_id=session.organization_id, session_id=session.id, user_id=user.id, check_type=data.check_type, result=result, confidence=data.confidence, quality_score=data.quality_score,
-        threshold=threshold, model_version=data.model_version or (session.model_versions or {}).get("face_embedder"), challenge=data.challenge, reference_media_id=(user.user.reference_photo_media_id if user.user else None),
+        threshold=threshold, model_version=data.model_version or (session.model_versions or {}).get("face_api"), challenge=data.challenge, reference_media_id=(user.user.reference_photo_media_id if user.user else None),
         capture_media_id=data.capture_media_id, reason=reason,
     )
     db.add(check)
@@ -66,11 +70,13 @@ async def record_check(db: AsyncSession, user: CurrentUser, session: ExamSession
     if data.check_type == "periodic":
         if result == "failed":
             # IDENTITY_MISMATCH — событие для Risk Engine (ТЗ §13), решение принимает человек
-            db.add(ProctoringEvent(organization_id=session.organization_id, session_id=session.id, event_type="IDENTITY_MISMATCH", source="server", detector="identity_drift", started_at=utcnow(), ended_at=utcnow(), confidence=1.0 - (data.confidence or 0.0), quality_score=quality, severity="high", is_technical=False, model_version=check.model_version, payload_json={"identity_check_id": check.id, "threshold": threshold}, client_event_id=f"identity-{check.id}", sequence_no=session.last_event_seq))
+            db.add(ProctoringEvent(organization_id=session.organization_id, session_id=session.id, event_type="IDENTITY_MISMATCH", source="server", detector="identity_drift", started_at=utcnow(), ended_at=utcnow(), confidence=1.0 - (data.confidence or 0.0), quality_score=quality, severity="high", severity_score=openproctor.severity_for("IDENTITY_MISMATCH"), is_technical=False, model_version=check.model_version, payload_json={"identity_check_id": check.id, "threshold": threshold}, client_event_id=f"identity-{check.id}", sequence_no=session.last_event_seq))
             await db.flush()
             try:
+                from .incidents import process_session_incidents
                 from .risk import evaluate_session
 
+                await process_session_incidents(db, session)  # как любое нарушение — сразу в очередь проктора (ADR-022)
                 await evaluate_session(db, session)
             except Exception:  # noqa: BLE001
                 pass

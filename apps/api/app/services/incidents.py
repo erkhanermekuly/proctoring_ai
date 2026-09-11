@@ -22,7 +22,9 @@ from ..models.exam import ExamSession
 from ..models.proctoring import Incident, IncidentEvent, IncidentReview, MediaFile, ProctoringEvent, SessionMessage
 from ..schemas.incidents import ManualIncidentIn
 from ..ws.publish import publish_event
+from . import openproctor
 from . import risk as risk_service
+from . import verdict as verdict_service
 
 OPEN_STATES = {IncidentStatus.NEW, IncidentStatus.AUTO_GROUPED, IncidentStatus.NEEDS_REVIEW}
 DECISION_STATES = {IncidentStatus.CONFIRMED, IncidentStatus.REJECTED, IncidentStatus.INCONCLUSIVE}
@@ -51,12 +53,20 @@ async def _advance_to_review(db: AsyncSession, inc: Incident) -> None:
 
 
 async def process_session_incidents(db: AsyncSession, session: ExamSession, now: datetime | None = None) -> list[Incident]:
-    """Инкрементальная группировка событий сессии в инциденты через Risk Engine (ТЗ §15: близкие события объединяются)."""
+    """Инкрементальная группировка событий сессии в инциденты через Risk Engine (ТЗ §15: близкие события объединяются).
+
+    Профиль без temporal confirmation и порога качества (ADR-022, как в OpenProctorAI): каждое нарушение сразу
+    попадает в очередь проктора (NEEDS_REVIEW). Кроме окна merge берутся все ещё не сгруппированные события —
+    иначе события из офлайн-очереди, пришедшие позже окна, не попали бы ни в один инцидент.
+    """
     now = now or utcnow()
-    profile = risk_service.profile_for_session(session)
+    profile = risk_service.instant_profile(risk_service.profile_for_session(session))
     engine = RiskEngine(profile)
     lookback = profile.window_seconds + profile.incident_merge_gap_seconds
     rows = await risk_service.window_events(db, session, now, lookback, exclude_rejected=True)
+    seen = {r.id for r in rows}
+    late = (await db.execute(select(ProctoringEvent).where(ProctoringEvent.session_id == session.id, ProctoringEvent.incident_id.is_(None)).order_by(ProctoringEvent.started_at))).scalars().all()
+    rows = sorted([*rows, *(r for r in late if r.id not in seen)], key=lambda r: r.started_at)
     if not rows:
         return []
     by_id = {r.id: r for r in rows}
@@ -73,7 +83,8 @@ async def process_session_incidents(db: AsyncSession, session: ExamSession, now:
         if incident is None and not unassigned:
             continue
         factors = {"event_types": g.factors, "co_occurring_families": g.co_occurring_families, "escalated": g.escalated, "base_severity": g.base_severity, "signals": sorted({event_index().get(t, {}).get("signal", t) for t in g.factors})}
-        contribution = engine.evaluate(risk_service.to_risk_events(evs), g.ended_at).raw_score if g.category != "technical" else 0.0
+        # вклад инцидента — формула OpenProctorAI по его событиям (ADR-022); технические в academic risk не входят
+        contribution = openproctor.evaluate(risk_service.scored(evs)).score if g.category != "technical" else 0.0
         if incident is None:
             incident = Incident(
                 organization_id=session.organization_id, session_id=session.id, exam_id=session.exam_id, incident_type=g.primary_type, family=g.family, status=IncidentStatus.NEW, severity=g.severity, base_severity=g.base_severity,
@@ -114,7 +125,7 @@ async def create_manual(db: AsyncSession, user: CurrentUser, session: ExamSessio
     ended = data.ended_at or started
     event = ProctoringEvent(
         organization_id=session.organization_id, session_id=session.id, event_type="PROCTOR_MANUAL", source="proctor", detector="manual", started_at=started, ended_at=ended, confidence=1.0, quality_score=1.0,
-        severity=data.severity, is_technical=False, payload_json={"comment": data.comment, "observed_type": data.observed_type}, client_event_id=f"manual-{user.id}-{int(now.timestamp() * 1000)}", sequence_no=session.last_event_seq, created_by=user.id,
+        severity=data.severity, severity_score=openproctor.severity_for("PROCTOR_MANUAL"), is_technical=False, payload_json={"comment": data.comment, "observed_type": data.observed_type}, client_event_id=f"manual-{user.id}-{int(now.timestamp() * 1000)}", sequence_no=session.last_event_seq, created_by=user.id,
     )
     db.add(event)
     await db.flush()
@@ -196,7 +207,12 @@ async def review(db: AsyncSession, user: CurrentUser, incident: Incident, *, dec
     await write_audit(db, action="incident.review", object_type="incident", object_id=incident.id, actor_id=user.id, actor_role=user.primary_role, organization_id=incident.organization_id, old_values={"status": previous, "severity": incident.base_severity}, new_values={"status": target.value, "decision": target.value, "comment": comment, "severity_override": severity_override}, ip=user.ip, user_agent=user.user_agent)
     await publish_event("incident.reviewed", {"incident_id": incident.id, "decision": target.value, "reviewer_id": user.id, "reviewer_role": user.primary_role, "comment": comment, "reviewed_at": iso(incident.last_reviewed_at)}, session_id=incident.session_id, exam_id=incident.exam_id)
     session = (await db.execute(select(ExamSession).where(ExamSession.id == incident.session_id))).scalar_one()
-    await risk_service.recompute_session_risk(db, session.id) if session.status in (SessionStatus.COMPLETED, SessionStatus.TERMINATED) else await risk_service.evaluate_session(db, session)
+    if session.status in (SessionStatus.COMPLETED, SessionStatus.TERMINATED):
+        await risk_service.recompute_session_risk(db, session.id)
+        # отклонённый инцидент выпадает из вердикта; решение человека (verdict_override) не перезаписывается
+        await verdict_service.recompute(db, session)
+    else:
+        await risk_service.evaluate_session(db, session)
     return incident
 
 

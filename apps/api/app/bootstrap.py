@@ -45,8 +45,11 @@ from .models import (
     User,
     UserRole,
 )
+from .services.policies import SENSITIVITY_DEFAULTS
 
 DEMO_PASSWORD = "Demo-Pass-123!"
+IDENTITY_THRESHOLD = 0.4  # confidence = 1 − евклидово расстояние face-api; 0.4 ⇔ distance < 0.6 (ADR-022)
+LEGACY_IDENTITY_THRESHOLD = 0.6  # дефолт шаблонов до ADR-022 (MobileFaceNet)
 
 
 def _profiles_doc() -> dict[str, Any]:
@@ -115,20 +118,23 @@ async def ensure_user(db: AsyncSession, org: Organization, *, email: str, full_n
 def _policy_config(mode: str) -> dict[str, Any]:
     detectors = {
         "face_presence": True, "multiple_faces": True, "identity_drift": mode != "MANUAL", "head_pose": mode != "MANUAL",
-        "gaze_proxy": False, "phone_object": mode != "MANUAL", "voice_activity": mode != "MANUAL", "multiple_speakers": False,
+        # взгляд (gaze_proxy) отслеживается по умолчанию, как в OpenProctorAI (ADR-022)
+        "gaze_proxy": mode != "MANUAL", "phone_object": mode != "MANUAL", "voice_activity": mode != "MANUAL", "multiple_speakers": False,
         "scene_quality": True, "browser_guard": True, "sensor_guard": True,
     }
     if mode == "MANUAL":
         detectors = {k: (k in {"browser_guard", "sensor_guard", "scene_quality"}) for k in detectors}
     return {
         "detectors": detectors,
-        "thresholds": {"face_missing_seconds": 3, "head_away_seconds": 4, "gaze_away_seconds": 6, "phone_confirmation_seconds": 2, "multiple_faces_seconds": 1.5, "voice_activity_seconds": 1, "identity_periodic_minutes": 10, "identity_threshold": 0.6},
-        "identity": {"face_verification": mode != "MANUAL", "liveness": "active", "threshold": 0.6, "periodic_minutes": 10, "store_biometric_template": False},
+        # identity threshold 0.4: confidence = 1 − расстояние face-api, т.е. distance < 0.6 как в OpenProctorAI (ADR-022)
+        "thresholds": {"face_missing_seconds": 3, "head_away_seconds": 4, "gaze_away_seconds": 6, "phone_confirmation_seconds": 2, "multiple_faces_seconds": 1.5, "voice_activity_seconds": 1, "identity_periodic_minutes": 10, "identity_threshold": IDENTITY_THRESHOLD},
+        "identity": {"face_verification": mode != "MANUAL", "liveness": "active", "threshold": IDENTITY_THRESHOLD, "periodic_minutes": 10, "store_biometric_template": False},
         "evidence": {"pre_seconds": 8, "post_seconds": 8, "retention_days": 90, "screen_clips": True, "audio": True},
         "offline": {"policy": "continue", "grace_seconds": 300, "heartbeat_seconds": 10},
         "browser": {"require_fullscreen": True, "require_screen_share": True, "block_copy_paste": True, "lockdown": "web"},
         "privacy": {"notice_version": "2026-09", "live_video_allowed": mode in {"MANUAL", "HYBRID"}, "screen_monitoring": mode in {"MANUAL", "HYBRID"}},
         "inference": {"min_fps": 2, "max_fps": 10, "backend_preference": ["webgpu", "wasm", "cpu"]},
+        "sensitivity": dict(SENSITIVITY_DEFAULTS),
     }
 
 
@@ -154,27 +160,66 @@ async def ensure_policies(db: AsyncSession, profiles: dict[str, AIProfile], admi
             row = ProctoringPolicy(organization_id=None, name=f"Шаблон: {title}", version="policy-1.0.0", is_template=True, is_default=(mode == "HYBRID"), mode=mode, ai_profile_id=profiles["balanced"].id, created_by=admin_id, **cfg)
             db.add(row)
             await db.flush()
+        elif not row.sensitivity:
+            # существующая БД: системный шаблон получает секцию чувствительности и порог identity под face-api (ADR-022).
+            # Шаблон только для чтения, активные сессии работают со своим snapshot (ADR-007) — меняются лишь будущие сессии
+            row.sensitivity = dict(SENSITIVITY_DEFAULTS)
+            if mode != "MANUAL" and (row.detectors or {}).get("gaze_proxy") is False:
+                row.detectors = {**row.detectors, "gaze_proxy": True}
+            for section, key in (("identity", "threshold"), ("thresholds", "identity_threshold")):
+                cfg_section = dict(getattr(row, section) or {})
+                if cfg_section.get(key) == LEGACY_IDENTITY_THRESHOLD:
+                    cfg_section[key] = IDENTITY_THRESHOLD
+                    setattr(row, section, cfg_section)
+            db.add(row)
+            await db.flush()
         out[mode] = row
     return out
 
 
+# модели эталона OpenProctorAI (ADR-022): face-api.js и COCO-SSD на TF.js, раздаются локально (on-prem, /models/...)
+AI_MODELS: list[dict[str, Any]] = [
+    {
+        "code": "face_api", "name": "face-api.js (TinyFaceDetector + FaceLandmark68 + FaceRecognitionNet)", "task": "face", "vendor": "face-api.js (justadudewhohacks), лицензия MIT", "runtime": "tfjs",
+        "version": "face_api-0.22.2", "backends": ["webgl", "cpu"], "license": "MIT",
+        "description": "Детекция лица, 68 landmarks (взгляд/поворот головы, blink-liveness) и дескриптор 128-d для сверки с эталонным фото (евклидово расстояние < 0.6).",
+        "limitations": "Чувствителен к освещению, маскам, очкам и углу камеры; TinyFaceDetector пропускает мелкие и повёрнутые лица (ложный FACE_MISSING). "
+        "Взгляд оценивается эвристикой по landmarks, а не eye-tracking. Сверка лиц не предназначена для классификации по расе, полу или возрасту; точность на разных группах не валидирована. "
+        "Единичный сигнал не является доказанным нарушением — решение принимает человек.",
+    },
+    {
+        "code": "coco_ssd", "name": "COCO-SSD (MobileNet v2)", "task": "object", "vendor": "TensorFlow.js models (Google), лицензия Apache-2.0", "runtime": "tfjs",
+        "version": "coco_ssd-mobilenet_v2-2.2.2", "backends": ["webgl", "cpu"], "license": "Apache-2.0",
+        "description": "Детекция объектов 80 классов COCO; используются cell phone, book, remote, mouse, keyboard, tv (4 прохода по кадру, окно наблюдений 6.5 с).",
+        "limitations": "Пульт, мышь, клавиатура и телевизор сопоставляются с телефоном, книга — с посторонним предметом: известный источник ложных срабатываний, перенесён из OpenProctorAI как есть. "
+        "Мелкие и частично закрытые предметы пропускаются; нет классов «наушники» и «шпаргалка».",
+    },
+    {"code": "voice_activity", "name": "WebAudio VAD", "task": "audio", "vendor": "internal", "runtime": "webaudio", "version": "vad-1.0", "backends": ["webgpu", "wasm", "cpu"], "license": None, "description": None,
+     "limitations": "Энергетический VAD (RMS); не распознаёт речь; multiple speakers — слабый эвристический сигнал."},
+    {"code": "scene_quality", "name": "Scene Quality", "task": "pose", "vendor": "internal", "runtime": "webaudio", "version": "scene-1.0", "backends": ["webgpu", "wasm", "cpu"], "license": None, "description": None,
+     "limitations": "Освещённость/blur/FPS; используется для снижения confidence."},
+]
+RETIRED_AI_MODELS = ("face_landmarker", "face_embedder", "object_detector")  # MediaPipe/ONNX до ADR-022: версии деактивируются, записи остаются для истории
+
+
 async def ensure_ai_models(db: AsyncSession) -> None:
-    models = [
-        ("face_landmarker", "MediaPipe Face Landmarker", "face", "Google MediaPipe", "mediapipe", "face_landmarker-v1.0", "Лицо, landmarks, head pose, blink; чувствителен к освещению и маскам."),
-        ("face_embedder", "Face Embedder (verification)", "identity", "ONNX", "onnxruntime-web", "face_embedder-1.0", "Сравнение с эталонным фото; порог настраивается; не для расовой/возрастной классификации."),
-        ("object_detector", "Object Detector (phone/book/device/headphones)", "object", "ONNX (YOLO-класс)", "onnxruntime-web", "object_detector-1.0", "Требует temporal confirmation; ложные срабатывания на схожие предметы."),
-        ("voice_activity", "WebAudio VAD", "audio", "internal", "webaudio", "vad-1.0", "Энергетический VAD; не распознаёт речь; multiple speakers — слабый эвристический сигнал."),
-        ("scene_quality", "Scene Quality", "pose", "internal", "webaudio", "scene-1.0", "Освещённость/blur/FPS; используется для снижения confidence."),
-    ]
-    for code, name, task, vendor, runtime, version, limitations in models:
+    for spec in AI_MODELS:
+        code, version = spec["code"], spec["version"]
         m = (await db.execute(select(AIModel).where(AIModel.code == code))).scalar_one_or_none()
         if m is None:
-            m = AIModel(code=code, name=name, task=task, vendor=vendor, runtime=runtime, limitations=limitations)
+            m = AIModel(code=code, name=spec["name"], task=spec["task"], vendor=spec["vendor"], runtime=spec["runtime"], description=spec["description"], limitations=spec["limitations"])
             db.add(m)
             await db.flush()
         v = (await db.execute(select(AIModelVersion).where(AIModelVersion.model_id == m.id, AIModelVersion.version == version))).scalar_one_or_none()
         if v is None:
-            db.add(AIModelVersion(model_id=m.id, version=version, is_active=True, supported_backends=["webgpu", "wasm", "cpu"], released_at=utcnow(), metrics={"precision": None, "recall": None, "f1": None, "fpr": None, "fnr": None}, artifact_url=f"/models/{code}/{version}"))
+            db.add(AIModelVersion(
+                model_id=m.id, version=version, is_active=True, supported_backends=spec["backends"], released_at=utcnow(), metrics={"precision": None, "recall": None, "f1": None, "fpr": None, "fnr": None},
+                artifact_url=f"/models/{code}/{version}", notes=f"Лицензия: {spec['license']}" if spec["license"] else None,
+            ))
+    retired = (await db.execute(select(AIModelVersion).join(AIModel, AIModel.id == AIModelVersion.model_id).where(AIModel.code.in_(RETIRED_AI_MODELS), AIModelVersion.is_active.is_(True)))).scalars().all()
+    for v in retired:
+        v.is_active = False  # иначе попадут в model_versions snapshot новых сессий
+        db.add(v)
     await db.flush()
 
 
