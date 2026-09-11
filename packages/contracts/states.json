@@ -1,0 +1,48 @@
+{
+  "version": "1.0.0",
+  "spec_section": "35",
+  "session": {
+    "states": ["CREATED", "SYSTEM_CHECK", "IDENTITY_CHECK", "READY", "IN_PROGRESS", "TEMP_OFFLINE", "SUBMITTING", "COMPLETED", "TERMINATED"],
+    "terminal": ["COMPLETED", "TERMINATED"],
+    "active": ["IN_PROGRESS", "TEMP_OFFLINE"],
+    "transitions": {
+      "CREATED": ["SYSTEM_CHECK", "TERMINATED"],
+      "SYSTEM_CHECK": ["SYSTEM_CHECK", "IDENTITY_CHECK", "READY", "TERMINATED"],
+      "IDENTITY_CHECK": ["IDENTITY_CHECK", "READY", "TERMINATED"],
+      "READY": ["IN_PROGRESS", "TERMINATED"],
+      "IN_PROGRESS": ["TEMP_OFFLINE", "SUBMITTING", "TERMINATED"],
+      "TEMP_OFFLINE": ["IN_PROGRESS", "SUBMITTING", "TERMINATED"],
+      "SUBMITTING": ["COMPLETED", "IN_PROGRESS", "TERMINATED"],
+      "COMPLETED": [],
+      "TERMINATED": []
+    }
+  },
+  "incident": {
+    "states": ["NEW", "AUTO_GROUPED", "NEEDS_REVIEW", "CONFIRMED", "REJECTED", "INCONCLUSIVE", "APPEALED", "RESOLVED"],
+    "terminal": ["RESOLVED"],
+    "decisions": ["CONFIRMED", "REJECTED", "INCONCLUSIVE"],
+    "transitions": {
+      "NEW": ["AUTO_GROUPED", "NEEDS_REVIEW"],
+      "AUTO_GROUPED": ["NEEDS_REVIEW"],
+      "NEEDS_REVIEW": ["CONFIRMED", "REJECTED", "INCONCLUSIVE"],
+      "CONFIRMED": ["APPEALED", "REJECTED", "INCONCLUSIVE", "RESOLVED"],
+      "REJECTED": ["APPEALED", "CONFIRMED", "INCONCLUSIVE", "RESOLVED"],
+      "INCONCLUSIVE": ["APPEALED", "CONFIRMED", "REJECTED", "RESOLVED"],
+      "APPEALED": ["RESOLVED"],
+      "RESOLVED": []
+    },
+    "notes_ru": "Переходы между решениями CONFIRMED/REJECTED/INCONCLUSIVE доступны только Exam Committee (пересмотр спорного случая, ТЗ §4) и аудируются."
+  },
+  "exam": {
+    "states": ["DRAFT", "PUBLISHED", "ARCHIVED"],
+    "transitions": {"DRAFT": ["PUBLISHED", "ARCHIVED"], "PUBLISHED": ["DRAFT", "ARCHIVED"], "ARCHIVED": []}
+  },
+  "appeal": {
+    "states": ["SUBMITTED", "UNDER_REVIEW", "ACCEPTED", "REJECTED"],
+    "transitions": {"SUBMITTED": ["UNDER_REVIEW", "ACCEPTED", "REJECTED"], "UNDER_REVIEW": ["ACCEPTED", "REJECTED"], "ACCEPTED": [], "REJECTED": []}
+  },
+  "media": {
+    "states": ["PENDING", "UPLOADED", "VERIFIED", "FAILED", "DELETED"],
+    "transitions": {"PENDING": ["UPLOADED", "FAILED"], "UPLOADED": ["VERIFIED", "FAILED"], "VERIFIED": ["DELETED"], "FAILED": ["PENDING", "DELETED"], "DELETED": []}
+  }
+}

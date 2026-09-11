@@ -1,0 +1,47 @@
+# Prometheus (ТЗ §25). Сбор только по внутренней сети compose; /metrics gateway наружу не публикует.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    env: pilot
+    app: proctoring
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+# alerting:
+#   alertmanagers:
+#     - static_configs: [{ targets: ["alertmanager:9093"] }]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
+
+  - job_name: api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8000"]
+        labels: { service: api }
+    # Medium/Large (несколько реплик): dns_sd_configs с именем сервиса compose/K8s ServiceMonitor
+
+  - job_name: mysql
+    static_configs: [{ targets: ["mysqld-exporter:9104"], labels: { service: mysql } }]
+
+  - job_name: redis
+    static_configs: [{ targets: ["redis-exporter:9121"], labels: { service: redis } }]
+
+  - job_name: minio
+    metrics_path: /minio/v2/metrics/cluster
+    scheme: http
+    static_configs: [{ targets: ["minio:9000"], labels: { service: minio } }]
+
+  - job_name: minio-bucket
+    metrics_path: /minio/v2/metrics/bucket
+    static_configs: [{ targets: ["minio:9000"], labels: { service: minio } }]
+
+  - job_name: node
+    static_configs: [{ targets: ["node-exporter:9100"], labels: { service: node } }]
+
+  - job_name: gateway
+    # nginx stub_status/exporter — опционально (nginx/nginx-prometheus-exporter)
+    static_configs: []

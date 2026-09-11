@@ -1,0 +1,417 @@
+# CI (ТЗ §26): lint → unit (api/web) → security (SAST/dependency/secrets) → migration test (MySQL 8.4) → build (SBOM, image scan).
+# e2e (Playwright) и load-smoke (k6) — по расписанию / вручную, т.к. поднимают полный compose-стек.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ["v*"]
+  schedule:
+    - cron: "0 2 * * *"        # nightly: e2e + security
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: "Запустить e2e (Playwright)"
+        type: boolean
+        default: false
+      run_load_smoke:
+        description: "Запустить k6 smoke"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "18"
+  UV_VERSION: "0.4.30"
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+
+jobs:
+  # ------------------------------------------------------------------ lint
+  lint:
+    name: Lint (ruff / eslint / tsc)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "${{ env.UV_VERSION }}"
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+      - name: uv sync (api)
+        working-directory: apps/api
+        run: uv sync --all-extras
+      - name: ruff check / format
+        working-directory: apps/api
+        run: |
+          uv run ruff check .
+          uv run ruff format --check . || echo "::warning::ruff format отличается (не блокирует)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+        continue-on-error: true
+      - name: npm ci
+        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: eslint
+        run: npm run lint --workspaces --if-present
+      - name: tsc
+        run: npm run typecheck --workspaces --if-present
+
+  # ------------------------------------------------------------------ unit
+  unit-api:
+    name: Unit API (pytest, SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "${{ env.UV_VERSION }}"
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+      - name: uv sync
+        working-directory: apps/api
+        run: uv sync --all-extras
+      - name: pytest + coverage
+        working-directory: apps/api
+        env:
+          APP_ENV: test
+        run: uv run pytest -q --cov=app --cov-report=xml --cov-report=term-missing:skip-covered --junitxml=pytest-report.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-coverage
+          path: |
+            apps/api/coverage.xml
+            apps/api/pytest-report.xml
+          retention-days: 14
+
+  unit-web:
+    name: Unit Web (vitest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+      - name: npm ci
+        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: vitest
+        run: npm test --workspaces --if-present -- --run
+      - name: vite build (проверка сборки SPA)
+        run: npm run build --workspace apps/web
+
+  # ------------------------------------------------------------------ security
+  security:
+    name: Security (pip-audit / npm audit / bandit / trivy fs / gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "${{ env.UV_VERSION }}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+      - name: uv sync
+        working-directory: apps/api
+        run: uv sync --all-extras
+      - name: pip-audit (зависимости API)
+        working-directory: apps/api
+        run: |
+          uv export --no-dev --no-hashes --format requirements-txt -o /tmp/requirements.txt 2>/dev/null || uv pip freeze > /tmp/requirements.txt
+          uv run pip-audit -r /tmp/requirements.txt --strict --desc on --ignore-vuln GHSA-0000-0000-0000 || (echo "::error::pip-audit нашёл уязвимости" && exit 1)
+      - name: bandit (SAST Python)
+        working-directory: apps/api
+        run: uv run bandit -q -r app ../worker/worker ../../services ../../packages/risk-engine/python -ll -ii --exclude tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+      - name: npm audit (high+)
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npm audit --audit-level=high
+      - name: semgrep (правила tests/security/semgrep)
+        uses: returntocorp/semgrep-action@v1
+        continue-on-error: true
+        with:
+          config: >-
+            p/owasp-top-ten
+            p/python
+            p/typescript
+            tests/security/semgrep
+      - name: trivy fs (deps + IaC + secrets)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: sarif
+          output: trivy-fs.sarif
+          skip-dirs: node_modules,.venv
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with: { sarif_file: trivy-fs.sarif }
+      - name: gitleaks (секреты в истории)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_SUMMARY: "true"
+
+  # ------------------------------------------------------------------ migrations
+  migration-test:
+    name: Migration test (MySQL 8.4 up/down/up)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: proctoring
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval 10s --health-timeout 5s --health-retries 12
+    env:
+      MIGRATION_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/proctoring
+      DATABASE_URL: mysql+aiomysql://root:root@127.0.0.1:3306/proctoring
+      APP_ENV: test
+      REDIS_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "${{ env.UV_VERSION }}"
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "${{ env.PYTHON_VERSION }}"
+      - name: uv sync
+        working-directory: apps/api
+        run: uv sync --all-extras
+      - name: utf8mb4 + binlog/GTID как в production
+        run: mysql -h 127.0.0.1 -uroot -proot -e "ALTER DATABASE proctoring CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; SELECT @@version, @@log_bin, @@gtid_mode;"
+      - name: alembic upgrade head → downgrade base → upgrade head
+        working-directory: apps/api
+        run: |
+          set -e
+          uv run alembic upgrade head
+          uv run alembic current
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic check || echo "::warning::alembic check: модели и миграции расходятся (autogenerate diff)"
+          mysql -h 127.0.0.1 -uroot -proot -N -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema='proctoring'"
+      - name: bootstrap на MySQL (роли/организация/демо-данные)
+        working-directory: apps/api
+        env:
+          BOOTSTRAP_ADMIN_EMAIL: admin@example.edu
+          BOOTSTRAP_ADMIN_PASSWORD: Admin-Pass-123!
+          SEED_DEMO_DATA: "true"
+        run: uv run python -m app.bootstrap
+
+  # ------------------------------------------------------------------ build
+  build:
+    name: Build ${{ matrix.image }} (buildx, SBOM, trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [lint, unit-api, unit-web]
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: api,    dockerfile: apps/api/Dockerfile }
+          - { image: worker, dockerfile: apps/worker/Dockerfile }
+          - { image: web,    dockerfile: apps/web/Dockerfile }
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Login GHCR (только push в main/tags)
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: "Метаданные (теги sha + версия; latest не создаётся)"
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}
+          flavor: latest=false
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=semver,pattern={{version}}
+            type=raw,value=0.1.0-${{ github.run_number }},enable=${{ !startsWith(github.ref, 'refs/tags/') }}
+      - name: Build (push только вне PR)
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max
+          provenance: true
+          sbom: false
+      - name: Образ для сканирования
+        id: ref
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "ref=$(echo '${{ steps.meta.outputs.tags }}' | head -n1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=${{ env.IMAGE_PREFIX }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: SBOM (SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.ref.outputs.ref }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.image }}.spdx.json
+          upload-artifact: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom-${{ matrix.image }}.spdx.json
+          retention-days: 90
+      - name: trivy image (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.ref.outputs.ref }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: sarif
+          output: trivy-${{ matrix.image }}.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: image-${{ matrix.image }}
+      - name: Digest → summary (для CD по digest)
+        if: github.event_name != 'pull_request'
+        run: |
+          echo "${{ matrix.image }} digest ${{ steps.build.outputs.digest }} (tags ${{ steps.meta.outputs.tags }})" >> "$GITHUB_STEP_SUMMARY"
+
+  helm-lint:
+    name: Helm lint / template
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - run: |
+          helm lint infra/helm/proctoring
+          helm lint infra/helm/proctoring -f infra/helm/proctoring/values-medium.yaml
+          helm lint infra/helm/proctoring -f infra/helm/proctoring/values-large.yaml
+          helm template proctoring infra/helm/proctoring -f infra/helm/proctoring/values-large.yaml > /tmp/rendered.yaml
+          ! helm template proctoring infra/helm/proctoring --set global.tag=latest >/dev/null 2>&1 || (echo "latest должен отклоняться" && exit 1)
+      - name: docker compose config
+        run: |
+          cp .env.example .env.ci
+          docker compose --env-file .env.ci -f infra/docker/compose.yml --profile monitoring --profile dev config -q
+          rm -f .env.ci
+
+  # ------------------------------------------------------------------ e2e (nightly / manual)
+  e2e:
+    name: E2E (Playwright, compose stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_e2e)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "${{ env.NODE_VERSION }}"
+      - name: Стек compose
+        run: |
+          cp .env.example .env
+          docker compose --env-file .env -f infra/docker/compose.yml up -d --build
+          for i in $(seq 1 60); do curl -fsS http://localhost:8080/api/v1/ready && break; sleep 5; done
+          curl -fsS http://localhost:8080/api/v1/ready
+      - name: Playwright
+        run: |
+          if [ ! -f tests/e2e/package.json ]; then echo "::warning::tests/e2e не содержит package.json — e2e пропущен"; exit 0; fi
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npx --workspace tests/e2e playwright install --with-deps chromium
+          BASE_URL=http://localhost:8080 npm test --workspace tests/e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report
+          if-no-files-found: ignore
+      - name: Логи стека при ошибке
+        if: failure()
+        run: docker compose --env-file .env -f infra/docker/compose.yml logs --tail=300
+      - name: Down
+        if: always()
+        run: docker compose --env-file .env -f infra/docker/compose.yml down -v
+
+  # ------------------------------------------------------------------ load smoke (manual)
+  load-smoke:
+    name: Load smoke (k6, 50 VU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    if: github.event_name == 'workflow_dispatch' && inputs.run_load_smoke
+    steps:
+      - uses: actions/checkout@v4
+      - name: Стек compose
+        run: |
+          cp .env.example .env
+          docker compose --env-file .env -f infra/docker/compose.yml up -d --build
+          for i in $(seq 1 60); do curl -fsS http://localhost:8080/api/v1/ready && break; sleep 5; done
+      - name: seed users
+        run: |
+          pip install httpx
+          python tests/load/seed_users.py --base-url http://localhost:8080 --count 60
+      - name: k6 exam-flow (smoke)
+        run: |
+          docker run --rm -i --network host -v "$PWD/tests/load/k6:/scripts:ro" grafana/k6:0.54.0 run \
+            -e BASE_URL=http://localhost:8080 -e PROFILE=smoke --summary-export=/scripts/../summary.json /scripts/exam-flow.js || true
+          docker run --rm -i --network host -v "$PWD/tests/load/k6:/scripts:ro" grafana/k6:0.54.0 run \
+            -e BASE_URL=http://localhost:8080 -e PROFILE=smoke /scripts/ws-load.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: k6-summary
+          path: tests/load/summary.json
+          if-no-files-found: ignore
+      - name: Down
+        if: always()
+        run: docker compose --env-file .env -f infra/docker/compose.yml down -v

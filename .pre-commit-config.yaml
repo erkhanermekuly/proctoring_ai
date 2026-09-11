@@ -1,0 +1,48 @@
+# pre-commit install && pre-commit run --all-files
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: ^infra/helm/
+      - id: check-json
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix, --config, apps/api/pyproject.toml]
+        files: ^(apps/api|apps/worker|services|packages/risk-engine/python|tests/load)/.*\.py$
+      - id: ruff-format
+        args: [--config, apps/api/pyproject.toml]
+        files: ^(apps/api|apps/worker|services|packages/risk-engine/python|tests/load)/.*\.py$
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+  - repo: local
+    hooks:
+      - id: eslint-web
+        name: eslint (apps/web)
+        entry: npm run lint --workspace apps/web --
+        language: system
+        pass_filenames: false
+        files: ^apps/web/.*\.(ts|tsx)$
+      - id: helm-lint
+        name: helm lint
+        entry: helm lint infra/helm/proctoring
+        language: system
+        pass_filenames: false
+        files: ^infra/helm/
+      - id: compose-config
+        name: docker compose config
+        entry: bash -c 'cp .env.example .env.ci && docker compose --env-file .env.ci -f infra/docker/compose.yml --profile monitoring --profile dev config -q; rc=$?; rm -f .env.ci; exit $rc'
+        language: system
+        pass_filenames: false
+        files: ^(infra/docker/|\.env\.example)

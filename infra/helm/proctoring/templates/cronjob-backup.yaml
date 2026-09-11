@@ -1,0 +1,102 @@
+{{- if .Values.backup.enabled }}
+{{- $fn := include "proctoring.fullname" . }}
+{{- $root := . }}
+{{- range $job := list (dict "name" "binlog" "schedule" .Values.backup.schedule "mode" "binlog") (dict "name" "full" "schedule" .Values.backup.fullSchedule "mode" "full") (dict "name" "restore-test" "schedule" .Values.backup.restoreTestSchedule "mode" "restore-test") }}
+---
+# Backup/PITR/restore-test (ТЗ §26, §28: RPO ≤ 15 мин). Скрипты — те же принципы, что infra/docker/backup/*.sh,
+# но mysqldump/mysqlbinlog выполняются по сети (без docker exec) и пишут на PVC; offsite — mc mirror.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fn }}-backup-{{ $job.name }}
+  labels: {{- include "proctoring.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ $job.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: {{ ternary 7200 1800 (ne $job.mode "binlog") }}
+      template:
+        metadata:
+          labels: {{- include "proctoring.selectorLabels" $root | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "proctoring.serviceAccountName" $root }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            fsGroup: 999
+          containers:
+            - name: backup
+              image: {{ $root.Values.backup.image }}
+              envFrom:
+                - secretRef:
+                    name: {{ $root.Values.secrets.existingSecret }}
+              env:
+                - { name: MYSQL_HOST, value: {{ $root.Values.config.mysqlHost | quote }} }
+                - { name: MYSQL_PORT, value: {{ $root.Values.config.mysqlPort | quote }} }
+                - { name: MYSQL_DATABASE, value: {{ $root.Values.config.mysqlDatabase | quote }} }
+                - { name: RETENTION_DAYS, value: {{ $root.Values.backup.retentionDays | quote }} }
+                - { name: MODE, value: {{ $job.mode | quote }} }
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  STAMP=$(date -u +%Y%m%dT%H%M%SZ); mkdir -p /backup/full /backup/binlog
+                  export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+                  case "$MODE" in
+                    full)
+                      mysqldump -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot --single-transaction --quick --routines --triggers --events \
+                        --set-gtid-purged=ON --source-data=2 --hex-blob --databases "$MYSQL_DATABASE" | gzip -6 > "/backup/full/proctoring-$STAMP.sql.gz"
+                      sha256sum "/backup/full/proctoring-$STAMP.sql.gz" > "/backup/full/proctoring-$STAMP.sql.gz.sha256"
+                      find /backup/full -type f -mtime +"$RETENTION_DAYS" -delete
+                      echo "full backup ok: proctoring-$STAMP.sql.gz" ;;
+                    binlog)
+                      mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot -e "FLUSH BINARY LOGS"
+                      # mysqlbinlog --read-from-remote-server: непрерывное копирование binlog (RPO ≤ 15 мин)
+                      cd /backup/binlog
+                      LAST=$(ls mysql-bin.* 2>/dev/null | sort -V | tail -n1 || true)
+                      FIRST=$(mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot -N -e "SHOW BINARY LOGS" | awk 'NR==1{print $1}')
+                      timeout 600 mysqlbinlog --read-from-remote-server --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user=root --raw --to-last-log "${LAST:-$FIRST}" || true
+                      find /backup/binlog -type f -mtime +7 -delete
+                      mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot -N -e "SELECT @@global.gtid_executed" > /backup/binlog/gtid_executed.txt
+                      echo "binlog backup ok" ;;
+                    restore-test)
+                      # Восстановление последнего дампа в отдельную схему <db>_restore_test и проверка числа таблиц (ТЗ §31)
+                      DUMP=$(ls -t /backup/full/*.sql.gz | head -n1)
+                      mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot -e "DROP DATABASE IF EXISTS ${MYSQL_DATABASE}_restore_test; CREATE DATABASE ${MYSQL_DATABASE}_restore_test"
+                      gunzip -c "$DUMP" | sed "s/\`${MYSQL_DATABASE}\`/\`${MYSQL_DATABASE}_restore_test\`/g" | grep -v -E '^(SET @@GLOBAL.GTID_PURGED|SET @@SESSION.SQL_LOG_BIN)' | mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot
+                      N=$(mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${MYSQL_DATABASE}_restore_test'")
+                      mysql -h"$MYSQL_HOST" -P"$MYSQL_PORT" -uroot -e "DROP DATABASE ${MYSQL_DATABASE}_restore_test"
+                      [ "$N" -ge 20 ] && echo "RESTORE TEST OK tables=$N dump=$(basename "$DUMP")" || { echo "RESTORE TEST FAILED tables=$N"; exit 1; } ;;
+                  esac
+              resources: {{- toYaml $root.Values.backup.resources | nindent 16 }}
+              volumeMounts:
+                - { name: backups, mountPath: /backup }
+            {{- if and (eq $job.mode "full") $root.Values.backup.offsiteTarget }}
+            - name: minio-mirror
+              image: {{ $root.Values.backup.mcImage }}
+              envFrom:
+                - secretRef:
+                    name: {{ $root.Values.secrets.existingSecret }}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  export MC_HOST_src="http://${MINIO_ACCESS_KEY}:${MINIO_SECRET_KEY}@{{ trimPrefix "http://" $root.Values.config.minioEndpoint }}"
+                  for b in evidence exports avatars; do mc mirror --overwrite --preserve "src/$b" "{{ $root.Values.backup.offsiteTarget }}/$b"; done
+                  echo "minio mirror ok"
+              resources: {{- toYaml $root.Values.backup.resources | nindent 16 }}
+            {{- end }}
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ $root.Values.backup.pvc.existingClaim }}
+{{- end }}
+{{- end }}

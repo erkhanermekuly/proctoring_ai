@@ -1,0 +1,445 @@
+# ---------------------------------------------------------------------------
+# Платформа онлайн-прокторинга — пилотный стек (ТЗ §6, §24 «Pilot», §25, §26).
+# Запуск:  cp .env.example .env && make up            (core: gateway/web/api/worker/mysql/redis/minio)
+#          make up-monitoring                          (профиль monitoring: prometheus/grafana/loki/promtail/exporters)
+#          docker compose --env-file .env -f infra/docker/compose.yml --profile dev up -d   (mailhog)
+# Версии образов закреплены (ТЗ §26: immutable, latest запрещён).
+# Порты хоста берутся из .env (нестандартные — 3000/3030/3306/8000/9000/9001/9090 заняты другими проектами).
+# ---------------------------------------------------------------------------
+name: proctoring
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+    labels: "com.proctoring.service"
+
+x-app-env: &app-env
+  env_file:
+    # .env в корне репозитория (cp .env.example .env); required:false — чтобы `compose config` работал без него
+    - path: ../../.env
+      required: false
+  environment:
+    APP_ENV: ${APP_ENV:-development}
+    APP_VERSION: ${APP_VERSION:-0.1.0}
+    DATABASE_URL: ${DATABASE_URL:-mysql+aiomysql://proctoring:change-me-proctoring@mysql:3306/proctoring}
+    MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:-mysql+pymysql://root:change-me-root@mysql:3306/proctoring}
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
+    CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+    MINIO_ENDPOINT: ${MINIO_ENDPOINT:-http://minio:9000}
+    # gateway — единственный доверенный прокси (X-Forwarded-For) внутри сети compose
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12}
+
+services:
+  # ------------------------------------------------------------------ data tier
+  mysql:
+    image: mysql:8.4
+    container_name: proctoring-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      # binlog + GTID для PITR (ТЗ §26, §28: RPO ≤ 15 мин)
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --binlog-expire-logs-seconds=604800
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --sync-binlog=1
+      - --innodb-flush-log-at-trx-commit=1
+      - --innodb-buffer-pool-size=${MYSQL_INNODB_BUFFER_POOL:-768M}
+      - --max-connections=${MYSQL_MAX_CONNECTIONS:-400}
+      - --transaction-isolation=READ-COMMITTED
+      - --slow-query-log=1
+      - --long-query-time=1
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-proctoring}
+      MYSQL_USER: ${MYSQL_USER:-proctoring}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me-proctoring}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me-root}
+      TZ: UTC
+    # dev-only: доступ с хоста для IDE/бэкапов; в production не публиковать
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    logging: *default-logging
+    networks: [backend]
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: proctoring-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-512mb}
+      - --maxmemory-policy
+      - volatile-lru
+      - --save
+      - ""
+    # dev-only
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    networks: [backend]
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: proctoring-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-proctoring}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-change-me-minio-secret}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_BROWSER_REDIRECT_URL: http://localhost:${MINIO_CONSOLE_PORT:-9011}
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+      MINIO_PROMETHEUS_URL: http://prometheus:9090
+    # MinIO не должен быть публично открыт (ТЗ §21). Порты ниже — только для пилота/dev:
+    # presigned URL из MINIO_PUBLIC_ENDPOINT (localhost:9010) и консоль администратора.
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9010}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9011}:9001"
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging: *default-logging
+    networks: [backend]
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    container_name: proctoring-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-proctoring}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-change-me-minio-secret}
+      BUCKET_EVIDENCE: ${MINIO_BUCKET_EVIDENCE:-evidence}
+      BUCKET_EXPORTS: ${MINIO_BUCKET_EXPORTS:-exports}
+      BUCKET_TEMP: ${MINIO_BUCKET_TEMP:-temp}
+      BUCKET_AVATARS: ${MINIO_BUCKET_AVATARS:-avatars}
+    entrypoint: ["/bin/sh", "/init/minio-init.sh"]
+    volumes:
+      - ./minio/minio-init.sh:/init/minio-init.sh:ro
+    restart: "no"
+    logging: *default-logging
+    networks: [backend]
+
+  # ------------------------------------------------------------------ application tier
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: ${IMAGE_REGISTRY:-ghcr.io/proctoring}/api:${IMAGE_TAG:-0.1.0}
+    container_name: proctoring-api
+    restart: unless-stopped
+    <<: *app-env
+    ports:
+      # dev-only: прямой доступ к API (Vite dev proxy → localhost:8010). Через gateway — ${GATEWAY_HTTP_PORT}/api/
+      - "127.0.0.1:${API_PORT:-8010}:8000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1024M
+    stop_grace_period: 60s
+    logging: *default-logging
+    networks: [backend]
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    image: ${IMAGE_REGISTRY:-ghcr.io/proctoring}/worker:${IMAGE_TAG:-0.1.0}
+    container_name: proctoring-worker
+    restart: unless-stopped
+    <<: *app-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A worker.celery_app:celery_app inspect ping -d celery@$$HOSTNAME --timeout 10 >/dev/null 2>&1 || exit 1"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+    stop_grace_period: 120s
+    logging: *default-logging
+    networks: [backend]
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_DEMO_LOGIN: ${VITE_DEMO_LOGIN:-false}
+        VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
+        VITE_DEMO_ADMIN_EMAIL: ${VITE_DEMO_ADMIN_EMAIL:-}
+        VITE_DEMO_ADMIN_PASSWORD: ${VITE_DEMO_ADMIN_PASSWORD:-}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+        VITE_WS_BASE_URL: ${VITE_WS_BASE_URL:-/api/v1/ws}
+        VITE_MODELS_BASE_URL: ${VITE_MODELS_BASE_URL:-/models}
+        APP_VERSION: ${APP_VERSION:-0.1.0}
+    image: ${IMAGE_REGISTRY:-ghcr.io/proctoring}/web:${IMAGE_TAG:-0.1.0}
+    container_name: proctoring-web
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    logging: *default-logging
+    networks: [backend]
+
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: proctoring-gateway
+    restart: unless-stopped
+    ports:
+      # Основной адрес стенда — HTTPS: проверка оборудования (getUserMedia) работает
+      # только в secure context. Сертификат самоподписанный, см. scripts/gen-dev-cert.sh.
+      # Обычный http-запрос на этот порт nginx редиректит на https (error_page 497).
+      - "${GATEWAY_HTTPS_PORT:-8088}:443"
+      # Тот же стенд без TLS — для e2e, healthcheck-утилит и отладки
+      - "${GATEWAY_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./nginx/gateway.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/tls-dev.conf:/etc/nginx/conf.d/tls-dev.conf:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      # Модели Client AI раздаются как /models/ (ТЗ §13). По умолчанию — прямо из репозитория:
+      # каталог заполняет packages/client-ai/scripts/fetch-models.sh, в git модели не коммитятся.
+      # MODELS_SOURCE=models переключает на именованный volume (для стендов без исходников).
+      - ${MODELS_SOURCE:-../../packages/client-ai/models}:/srv/models:ro
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+    logging: *default-logging
+    networks: [backend]
+
+  # ------------------------------------------------------------------ observability (profile: monitoring)
+  prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: proctoring-prometheus
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ../monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *default-logging
+    networks: [backend]
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: proctoring-grafana
+    profiles: [monitoring]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_SERVER_ROOT_URL: http://localhost:${GRAFANA_PORT:-3031}
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    ports:
+      - "${GRAFANA_PORT:-3031}:3000"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+      loki:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *default-logging
+    networks: [backend]
+
+  loki:
+    image: grafana/loki:2.9.8
+    container_name: proctoring-loki
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yml
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+    volumes:
+      - ../monitoring/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3100/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    logging: *default-logging
+    networks: [backend]
+
+  promtail:
+    image: grafana/promtail:2.9.8
+    container_name: proctoring-promtail
+    profiles: [monitoring]
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/promtail-config.yml
+    volumes:
+      - ../monitoring/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-data:/tmp
+    depends_on:
+      loki:
+        condition: service_started
+    logging: *default-logging
+    networks: [backend]
+
+  mysqld-exporter:
+    image: prom/mysqld-exporter:v0.15.1
+    container_name: proctoring-mysqld-exporter
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --mysqld.address=mysql:3306
+      - --mysqld.username=exporter
+      - --collect.info_schema.processlist
+      - --collect.info_schema.innodb_metrics
+      - --collect.global_status
+      - --collect.global_variables
+      - --collect.binlog_size
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQL_EXPORTER_PASSWORD:-change-me-exporter}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    logging: *default-logging
+    networks: [backend]
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    container_name: proctoring-redis-exporter
+    profiles: [monitoring]
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_EXPORTER_CHECK_KEYS: "celery,media,sync,notifications,risk"
+    depends_on:
+      redis:
+        condition: service_healthy
+    logging: *default-logging
+    networks: [backend]
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: proctoring-node-exporter
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    logging: *default-logging
+    networks: [backend]
+
+  # ------------------------------------------------------------------ dev only (profile: dev)
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: proctoring-mailhog
+    profiles: [dev]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILHOG_PORT:-8026}:8025"
+    logging: *default-logging
+    networks: [backend]
+
+volumes:
+  mysql-data:
+  redis-data:
+  minio-data:
+  models:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  promtail-data:
+
+networks:
+  backend:
+    driver: bridge

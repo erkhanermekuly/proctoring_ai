@@ -1,0 +1,21 @@
+[Unit]
+Description=Платформа онлайн-прокторинга (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+User={{ proctoring_user }}
+Group={{ proctoring_user }}
+WorkingDirectory={{ proctoring_dir }}
+Environment=COMPOSE_PROFILES={{ compose_profiles }}
+ExecStart=/usr/bin/docker compose --env-file {{ proctoring_dir }}/.env -f {{ proctoring_dir }}/infra/docker/compose.yml up -d --remove-orphans
+ExecReload=/usr/bin/docker compose --env-file {{ proctoring_dir }}/.env -f {{ proctoring_dir }}/infra/docker/compose.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file {{ proctoring_dir }}/.env -f {{ proctoring_dir }}/infra/docker/compose.yml stop -t 90
+TimeoutStartSec=600
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,225 @@
+---
+# ---------------------------------------------------------------------------
+# On-premise установка пилота (ТЗ §22 «on-premise», §26 IaC): Docker Engine + Compose v2, код платформы,
+# .env из Ansible Vault, systemd unit, cron бэкапов, firewall. Хост: Ubuntu 22.04/24.04 (4 CPU / 8 ГБ+).
+#   ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
+#   ansible-vault create group_vars/proctoring/vault.yml   # секреты (см. group_vars/proctoring/vault.yml.example)
+# ---------------------------------------------------------------------------
+- name: Proctoring pilot on-premise (docker compose)
+  hosts: proctoring
+  become: true
+  vars:
+    proctoring_user: proctoring
+    proctoring_dir: /opt/proctoring
+    proctoring_repo: "https://github.com/example/proctoring.git"
+    proctoring_version: "v0.1.0"            # тег/коммит; latest запрещён (ТЗ §26)
+    proctoring_registry: "ghcr.io/example/proctoring"
+    proctoring_image_tag: "0.1.0"
+    compose_profiles: "monitoring"          # "" — без мониторинга; "monitoring,dev" — с mailhog
+    backup_dir: /var/backups/proctoring
+    gateway_http_port: 80
+    gateway_https_port: 443
+    tls_enabled: false                      # true → certs в {{ proctoring_dir }}/infra/docker/nginx/certs
+    docker_compose_version: "v2.29.7"
+
+  pre_tasks:
+    - name: Проверка ОС
+      ansible.builtin.assert:
+        that: ansible_os_family == "Debian"
+        fail_msg: "Playbook рассчитан на Debian/Ubuntu"
+
+  tasks:
+    # ---------------------------------------------------------------- docker
+    - name: Пакеты-зависимости
+      ansible.builtin.apt:
+        name: [ca-certificates, curl, gnupg, git, python3-pip, ufw, chrony, jq]
+        state: present
+        update_cache: true
+
+    - name: Ключ репозитория Docker
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Репозиторий Docker
+      ansible.builtin.apt_repository:
+        repo: "deb [arch={{ 'amd64' if ansible_architecture == 'x86_64' else 'arm64' }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+        state: present
+
+    - name: Docker Engine + Compose plugin
+      ansible.builtin.apt:
+        name: [docker-ce, docker-ce-cli, containerd.io, docker-buildx-plugin, docker-compose-plugin]
+        state: present
+        update_cache: true
+
+    - name: Docker daemon.json (json-file логи с ротацией, live-restore для обновлений без остановки контейнеров)
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          {
+            "log-driver": "json-file",
+            "log-opts": { "max-size": "20m", "max-file": "5" },
+            "live-restore": true,
+            "default-address-pools": [{ "base": "172.30.0.0/16", "size": 24 }]
+          }
+        mode: "0644"
+      notify: restart docker
+
+    - name: Служба docker
+      ansible.builtin.systemd:
+        name: docker
+        enabled: true
+        state: started
+
+    # ---------------------------------------------------------------- пользователь и код
+    - name: Пользователь {{ proctoring_user }}
+      ansible.builtin.user:
+        name: "{{ proctoring_user }}"
+        groups: [docker]
+        shell: /bin/bash
+        create_home: true
+
+    - name: Каталоги
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ proctoring_user }}"
+        group: "{{ proctoring_user }}"
+        mode: "0750"
+      loop: ["{{ proctoring_dir }}", "{{ backup_dir }}", "{{ backup_dir }}/full", "{{ backup_dir }}/binlog", "{{ backup_dir }}/minio"]
+
+    - name: Код платформы (версионированный тег)
+      ansible.builtin.git:
+        repo: "{{ proctoring_repo }}"
+        dest: "{{ proctoring_dir }}"
+        version: "{{ proctoring_version }}"
+        force: true
+      become_user: "{{ proctoring_user }}"
+      notify: restart proctoring
+
+    # ---------------------------------------------------------------- секреты (.env из vault)
+    - name: .env из Ansible Vault
+      ansible.builtin.template:
+        src: templates/env.j2
+        dest: "{{ proctoring_dir }}/.env"
+        owner: "{{ proctoring_user }}"
+        group: "{{ proctoring_user }}"
+        mode: "0600"
+      no_log: true
+      notify: restart proctoring
+
+    - name: TLS-сертификаты (если включён TLS)
+      ansible.builtin.copy:
+        content: "{{ item.content }}"
+        dest: "{{ proctoring_dir }}/infra/docker/nginx/certs/{{ item.name }}"
+        owner: "{{ proctoring_user }}"
+        mode: "0600"
+      loop:
+        - { name: fullchain.pem, content: "{{ vault_tls_fullchain | default('') }}" }
+        - { name: privkey.pem, content: "{{ vault_tls_privkey | default('') }}" }
+      when: tls_enabled and vault_tls_privkey is defined
+      no_log: true
+      notify: restart proctoring
+
+    - name: Вход в registry образов (если задан)
+      community.docker.docker_login:
+        registry_url: "{{ proctoring_registry | regex_replace('/.*$', '') }}"
+        username: "{{ vault_registry_user }}"
+        password: "{{ vault_registry_password }}"
+      when: vault_registry_user is defined
+      become_user: "{{ proctoring_user }}"
+      no_log: true
+
+    - name: Pull образов релиза (immutable теги)
+      community.docker.docker_compose_v2_pull:
+        project_src: "{{ proctoring_dir }}/infra/docker"
+        files: [compose.yml]
+        env_files: ["{{ proctoring_dir }}/.env"]
+        profiles: "{{ compose_profiles.split(',') if compose_profiles else [] }}"
+      become_user: "{{ proctoring_user }}"
+      ignore_errors: true   # при отсутствии registry образы соберутся локально (make up --build)
+
+    # ---------------------------------------------------------------- systemd
+    - name: systemd unit proctoring.service
+      ansible.builtin.template:
+        src: templates/proctoring.service.j2
+        dest: /etc/systemd/system/proctoring.service
+        mode: "0644"
+      notify: [daemon-reload, restart proctoring]
+
+    - name: Служба proctoring
+      ansible.builtin.systemd:
+        name: proctoring
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    # ---------------------------------------------------------------- бэкапы (ТЗ §26, §28)
+    - name: Cron — binlog каждые 15 минут (RPO ≤ 15 мин)
+      ansible.builtin.cron:
+        name: proctoring-backup-binlog
+        user: "{{ proctoring_user }}"
+        minute: "*/15"
+        job: "BACKUP_MODE=binlog BACKUP_DIR={{ backup_dir }} {{ proctoring_dir }}/infra/docker/backup/backup.sh >> /var/log/proctoring/backup.log 2>&1"
+
+    - name: Cron — полный дамп ежедневно
+      ansible.builtin.cron:
+        name: proctoring-backup-full
+        user: "{{ proctoring_user }}"
+        minute: "30"
+        hour: "1"
+        job: "BACKUP_MODE=full BACKUP_DIR={{ backup_dir }} {{ proctoring_dir }}/infra/docker/backup/backup.sh >> /var/log/proctoring/backup.log 2>&1"
+
+    - name: Cron — restore test еженедельно (ТЗ §31)
+      ansible.builtin.cron:
+        name: proctoring-restore-test
+        user: "{{ proctoring_user }}"
+        minute: "0"
+        hour: "3"
+        weekday: "0"
+        job: "BACKUP_DIR={{ backup_dir }} {{ proctoring_dir }}/infra/docker/backup/restore-test.sh >> /var/log/proctoring/restore-test.log 2>&1"
+
+    - name: Каталог логов
+      ansible.builtin.file:
+        path: /var/log/proctoring
+        state: directory
+        owner: "{{ proctoring_user }}"
+        mode: "0750"
+
+    # ---------------------------------------------------------------- firewall
+    - name: UFW — только SSH и gateway (MySQL/Redis/MinIO/Grafana остаются на 127.0.0.1)
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop: ["22", "{{ gateway_http_port }}", "{{ gateway_https_port }}"]
+
+    - name: UFW включён
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
+
+    - name: Проверка готовности API
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ gateway_http_port }}/api/v1/ready"
+        status_code: 200
+      register: ready
+      retries: 30
+      delay: 10
+      until: ready.status == 200
+      changed_when: false
+
+  handlers:
+    - name: daemon-reload
+      ansible.builtin.systemd:
+        daemon_reload: true
+    - name: restart docker
+      ansible.builtin.systemd:
+        name: docker
+        state: restarted
+    - name: restart proctoring
+      ansible.builtin.systemd:
+        name: proctoring
+        state: restarted

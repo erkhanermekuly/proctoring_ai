@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/.venv
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/coverage
+**/playwright-report
+**/test-results
+.env
+.env.*
+!.env.example
+infra/docker/volumes
+*.pdf
+*.docx

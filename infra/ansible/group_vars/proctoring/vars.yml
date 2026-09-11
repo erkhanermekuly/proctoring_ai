@@ -1,0 +1,9 @@
+public_domain: exam.example.edu
+tls_enabled: false
+app_env: production
+organization_name: University
+organization_slug: university
+bootstrap_admin_email: admin@example.edu
+smtp_host: smtp.example.edu
+smtp_port: 587
+smtp_from: proctoring@example.edu

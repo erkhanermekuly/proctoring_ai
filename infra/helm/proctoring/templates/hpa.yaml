@@ -1,0 +1,54 @@
+{{- $root := . }}
+{{- /* Список целей: api, api-ws, worker (или пулы worker-<name> в Large) */}}
+{{- $targets := list }}
+{{- range $c := list "api" "apiWs" }}
+{{- $v := index $root.Values $c }}
+{{- if and $v.enabled $v.autoscaling.enabled }}
+{{- $targets = append $targets (dict "comp" (ternary "api-ws" $c (eq $c "apiWs")) "as" $v.autoscaling) }}
+{{- end }}
+{{- end }}
+{{- if and .Values.worker.enabled .Values.worker.autoscaling.enabled }}
+{{- if .Values.worker.queuePools }}
+{{- range .Values.worker.queuePools }}
+{{- $targets = append $targets (dict "comp" (printf "worker-%s" .name) "as" $root.Values.worker.autoscaling) }}
+{{- end }}
+{{- else }}
+{{- $targets = append $targets (dict "comp" "worker" "as" .Values.worker.autoscaling) }}
+{{- end }}
+{{- end }}
+{{- range $t := $targets }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "proctoring.fullname" $root }}-{{ $t.comp }}
+  labels: {{- include "proctoring.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $t.comp }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ include "proctoring.fullname" $root }}-{{ $t.comp }}
+  minReplicas: {{ $t.as.minReplicas }}
+  maxReplicas: {{ $t.as.maxReplicas }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 600     # не схлопываем реплики во время экзамена
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 120 }
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - { type: Percent, value: 100, periodSeconds: 60 }
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ $t.as.targetCPUUtilizationPercentage }} }
+    {{- if $t.as.targetMemoryUtilizationPercentage }}
+    - type: Resource
+      resource:
+        name: memory
+        target: { type: Utilization, averageUtilization: {{ $t.as.targetMemoryUtilizationPercentage }} }
+    {{- end }}
+{{- end }}

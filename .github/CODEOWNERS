@@ -1,0 +1,15 @@
+# Обязательное ревью владельцев (ТЗ §26: protected main, PR review)
+*                         @example/platform-team
+/apps/api/                @example/backend-team
+/apps/worker/             @example/backend-team
+/db/migrations/           @example/backend-team @example/platform-team
+/apps/web/                @example/frontend-team
+/packages/client-ai/      @example/ai-team @example/frontend-team
+/packages/risk-engine/    @example/ai-team @example/backend-team
+/packages/contracts/      @example/backend-team @example/frontend-team
+/infra/                   @example/platform-team
+/.github/                 @example/platform-team
+/tests/load/              @example/platform-team
+/tests/security/          @example/security-team @example/platform-team
+/docs/security/           @example/security-team
+/docs/operations/         @example/platform-team

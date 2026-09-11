@@ -1,0 +1,148 @@
+# Алерты (ТЗ §25, SLO §28). Имена метрик — apps/api/app/core/metrics.py.
+groups:
+  - name: proctoring-api
+    rules:
+      - alert: APILatencyP95High
+        expr: histogram_quantile(0.95, sum by (le) (rate(api_latency_seconds_bucket{route!~"/metrics|/api/v1/ws/.*"}[5m]))) > 0.5
+        for: 5m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "REST p95 > 500 мс (SLO §24/§28)"
+          description: "p95 латентность API за 5 мин = {{ $value | humanizeDuration }}."
+      - alert: AutosaveLatencyP95High
+        expr: histogram_quantile(0.95, sum by (le) (rate(autosave_latency_seconds_bucket[5m]))) > 0.8
+        for: 5m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Autosave p95 > 800 мс"
+      - alert: HTTP5xxRateHigh
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9) > 0.01
+        for: 5m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Доля 5xx > 1%"
+          description: "{{ $value | humanizePercentage }} ответов API — 5xx."
+      - alert: TargetDown
+        expr: up == 0
+        for: 2m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Цель {{ $labels.job }} ({{ $labels.instance }}) недоступна"
+      - alert: APIReadinessDegraded
+        expr: absent(up{job="api"} == 1)
+        for: 3m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Нет ни одной живой реплики API"
+
+  - name: proctoring-exams
+    rules:
+      - alert: ActiveSessionsDropped
+        expr: (active_exam_sessions offset 5m) > 50 and (active_exam_sessions / clamp_min(active_exam_sessions offset 5m, 1)) < 0.5
+        for: 2m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Число активных сессий упало более чем вдвое за 5 мин"
+          description: "Было {{ printf \"%.0f\" (query \"active_exam_sessions offset 5m\" | first | value) }}, стало {{ $value }} — возможен массовый разрыв экзаменов."
+      - alert: CameraLossRateHigh
+        expr: camera_loss_rate > 5 and active_exam_sessions > 20
+        for: 5m
+        labels: { severity: warning, team: proctoring }
+        annotations:
+          summary: "CAMERA_LOST > 5/мин"
+      - alert: ReconnectRateHigh
+        expr: reconnect_rate > 10 and active_exam_sessions > 20
+        for: 5m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Переподключений > 10/мин — проблемы сети/WS"
+      - alert: ClientAIFallbackRateHigh
+        expr: client_ai_fallback_rate > 0.5 and active_exam_sessions > 20
+        for: 10m
+        labels: { severity: info, team: ai }
+        annotations:
+          summary: "Более 50% активных сессий на WASM/CPU fallback"
+      - alert: EventIngestionStalled
+        expr: active_exam_sessions > 20 and events_per_second == 0
+        for: 3m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Активные сессии есть, событий нет — проверить ingestion/WS"
+
+  - name: proctoring-storage
+    rules:
+      - alert: EvidenceUploadFailures
+        expr: increase(evidence_upload_failures_total[10m]) > 5
+        for: 0m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "> 5 ошибок загрузки evidence за 10 мин"
+      - alert: EvidenceUploadFailureRatioHigh
+        expr: increase(evidence_upload_failures_total[15m]) / clamp_min(increase(evidence_uploads_total[15m]) + increase(evidence_upload_failures_total[15m]), 1) > 0.05
+        for: 5m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Доля неудачных загрузок evidence > 5%"
+      - alert: MinIOCapacityHigh
+        expr: (minio_cluster_capacity_usable_free_bytes / clamp_min(minio_cluster_capacity_usable_total_bytes, 1)) < 0.15
+        for: 10m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Свободно < 15% ёмкости MinIO"
+      - alert: MinIONodeOffline
+        expr: minio_cluster_nodes_offline_total > 0
+        for: 2m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Узел MinIO offline"
+      - alert: NodeDiskAlmostFull
+        expr: (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"}) < 0.10
+        for: 10m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Свободно < 10% на {{ $labels.mountpoint }}"
+
+  - name: proctoring-data-tier
+    rules:
+      - alert: MySQLConnectionsHigh
+        expr: mysql_global_status_threads_connected / mysql_global_variables_max_connections > 0.8
+        for: 5m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "MySQL использует > 80% max_connections"
+      - alert: MySQLPoolExhausted
+        expr: mysql_connections{state="checked_out"} >= mysql_connections{state="size"} * 0.9
+        for: 5m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Пул соединений API к MySQL почти исчерпан"
+      - alert: MySQLSlowQueries
+        expr: rate(mysql_global_status_slow_queries[5m]) > 1
+        for: 10m
+        labels: { severity: info, team: platform }
+        annotations:
+          summary: "Более 1 медленного запроса в секунду"
+      - alert: RedisMemoryHigh
+        expr: redis_memory_used_bytes / clamp_min(redis_memory_max_bytes, 1) > 0.85
+        for: 5m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Redis использует > 85% maxmemory"
+      - alert: CeleryQueueDepthHigh
+        expr: max by (queue) (celery_queue_depth) > 1000
+        for: 10m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Очередь Celery {{ $labels.queue }} > 1000 задач (ТЗ §29: неконтролируемый рост очередей)"
+      - alert: CeleryQueueGrowing
+        expr: max by (queue) (deriv(celery_queue_depth[15m])) > 1 and max by (queue) (celery_queue_depth) > 200
+        for: 15m
+        labels: { severity: warning, team: platform }
+        annotations:
+          summary: "Очередь {{ $labels.queue }} монотонно растёт 15 мин"
+      - alert: BinlogNotEnabled
+        expr: mysql_global_variables_log_bin == 0
+        for: 5m
+        labels: { severity: critical, team: platform }
+        annotations:
+          summary: "Binlog выключен — PITR (RPO ≤ 15 мин) невозможен"
