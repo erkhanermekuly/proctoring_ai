@@ -19,8 +19,9 @@ export type FaceVerifyCode = 'ok' | 'no_face' | 'face_mismatch' | 'verification_
 
 /** Операции над кадром. Реальная реализация — probes.ts (face-api.js + COCO-SSD), в тестах — фейки. */
 export interface MonitorProbes<S = unknown> {
-  objectsFromVideo(minScore: number): Promise<ScoredClass[]>;
-  objectsFromSnapshot(snapshot: S, minScore: number): Promise<ScoredClass[]>;
+  /** null — детектор ещё занят прошлым кадром (медленное устройство): ветка предметов в этой проверке пропускается. */
+  objectsFromVideo(minScore: number): Promise<ScoredClass[] | null>;
+  objectsFromSnapshot(snapshot: S, minScore: number): Promise<ScoredClass[] | null>;
   /** Снимок камеры (JPEG 0.9, ширина ≤ 960). Ошибка → «Не удалось проверить лицо». */
   snapshot(): Promise<S>;
   verifyFace(snapshot: S): Promise<{ verified: boolean; code: FaceVerifyCode; distance?: number }>;
@@ -156,21 +157,24 @@ export class OpenProctorMonitor<S = unknown> {
       if (this.toggles.objects && now - this.lastObjectCheckAt > OBJECT_CHECK_INTERVAL_MS) {
         this.lastObjectCheckAt = now;
         let detections = await p.objectsFromVideo(t.objectDetectionMinScore).catch(() => [] as ScoredClass[]);
-        if (detections.length === 0) detections = await p.objectsFromSnapshot(await ensureSnapshot(), t.objectDetectionMinScore).catch(() => [] as ScoredClass[]);
-        this.setHints(detections.slice(0, 3).map((d) => `${d.class} ${Math.round(d.score * 100)}%`));
+        if (detections !== null && detections.length === 0) detections = await p.objectsFromSnapshot(await ensureSnapshot(), t.objectDetectionMinScore).catch(() => [] as ScoredClass[]);
+        // null — воркер COCO-SSD ещё считает прошлый кадр (медленное устройство): предметы — в следующей проверке
+        if (detections !== null) {
+          this.setHints(detections.slice(0, 3).map((d) => `${d.class} ${Math.round(d.score * 100)}%`));
 
-        const { phoneLike, suspicious } = this.phoneWindow.observe(detections, this.rules, now);
-        if (phoneLike.length > 0) this.lastPhoneLikeSeen = { label: phoneLike[0]!.class, score: phoneLike[0]!.score, ts: now };
-        if (suspicious.length > 0) {
-          const top = suspicious[0]!;
-          const type = OBJECT_TYPE_MAP[top.class] ?? 'phone_detected';
-          this.setWarning(true, this.rules[top.class]?.code ?? 'unknown_object', this.opts.now() + 5500, this.rules[top.class]?.message ?? MSG_UNKNOWN_OBJECT);
-          this.phonePriorityUntil = this.opts.now() + 8000;
-          if (now - (this.lastObjectViolationAt[type] ?? 0) > t.objectViolationDebounceMs) {
-            this.lastObjectViolationAt[type] = now;
-            this.opts.onViolation({ type, atMs: now, confidence: round2(top.score), details: top.class, payload: { observations: top.count } });
+          const { phoneLike, suspicious } = this.phoneWindow.observe(detections, this.rules, now);
+          if (phoneLike.length > 0) this.lastPhoneLikeSeen = { label: phoneLike[0]!.class, score: phoneLike[0]!.score, ts: now };
+          if (suspicious.length > 0) {
+            const top = suspicious[0]!;
+            const type = OBJECT_TYPE_MAP[top.class] ?? 'phone_detected';
+            this.setWarning(true, this.rules[top.class]?.code ?? 'unknown_object', this.opts.now() + 5500, this.rules[top.class]?.message ?? MSG_UNKNOWN_OBJECT);
+            this.phonePriorityUntil = this.opts.now() + 8000;
+            if (now - (this.lastObjectViolationAt[type] ?? 0) > t.objectViolationDebounceMs) {
+              this.lastObjectViolationAt[type] = now;
+              this.opts.onViolation({ type, atMs: now, confidence: round2(top.score), details: top.class, payload: { observations: top.count } });
+            }
+            return;
           }
-          return;
         }
       }
 

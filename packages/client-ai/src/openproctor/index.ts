@@ -6,3 +6,4 @@ export * from './monitor';
 export * from './audio';
 export * from './models';
 export * from './probes';
+export * from './objects-client';

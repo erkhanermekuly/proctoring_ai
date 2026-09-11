@@ -50,9 +50,17 @@ async function faceVerify(title: string) {
       await page.getByText(/Уведомление о прокторинге/).waitFor({ timeout: 40_000 });
       for (const cb of await page.locator('.check input[type=checkbox]').all()) await cb.check();
       await page.getByRole('button', { name: /Подтверждаю/ }).click();
-      // кнопка становится «Проверить», когда модели лица и эмбеддера загружены
-      await page.getByRole('button', { name: /^Проверить$/ }).click({ timeout: 60_000 });
-      await page.locator('.alert').filter({ hasText: /Лицо подтверждено|не подтверждена/ }).first().waitFor({ timeout: 40_000 });
+      // порядок OpenProctorAI (ADR-022): сначала liveness (моргание/движение), затем сверка с эталоном;
+      // кнопка «Проверить» появляется, когда модели face-api загружены. До 4 попыток — liveness может не пройти с первого раза
+      const { ctx: proctor } = await apiLogin('proctor@example.edu');
+      const listChecks = async () => (await (await proctor.get(u(`/sessions/${session.id}/identity`))).json()) as { check_type: string }[];
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const before = (await listChecks()).length;
+        await page.getByRole('button', { name: /^Проверить$/ }).click({ timeout: 90_000 });
+        // ждём новую запись проверки на сервере (плашка прошлой попытки на экране остаётся)
+        await expect.poll(async () => (await listChecks()).length, { timeout: 60_000 }).toBeGreaterThan(before);
+        if ((await listChecks()).some((c) => c.check_type === 'face_verify')) break;
+      }
     } catch (e) {
       // браузер студента отдельный и в trace теста не попадает — сохраняем его экран и консоль
       const shot = test.info().outputPath('student.png');
@@ -74,13 +82,14 @@ test('тот же человек проходит сверку, другой —
   try {
     await setReference(page, `${FACES}/same.jpg`);
     const same = await faceVerify(`FV same ${Date.now()}`);
+    // confidence = 1 − расстояние дескрипторов face-api; порог 0.4 ⇔ расстояние < 0.6, как в OpenProctorAI (ADR-022)
     expect(same.result).toBe('passed');
-    expect(same.confidence!).toBeGreaterThanOrEqual(0.6);
+    expect(same.confidence!).toBeGreaterThanOrEqual(0.4);
 
     await setReference(page, `${FACES}/other.jpg`);
     const other = await faceVerify(`FV other ${Date.now()}`);
     expect(other.result).toBe('failed');
-    expect(other.confidence!).toBeLessThan(0.6);
+    expect(other.confidence!).toBeLessThan(0.4);
   } finally {
     // демо-учётка не должна остаться с чужим фото в качестве эталона
     await openStudentCard(page);

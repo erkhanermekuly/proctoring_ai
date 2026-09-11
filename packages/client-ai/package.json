@@ -32,8 +32,9 @@
     "@tensorflow-models/coco-ssd": "^2.2.3",
     "@tensorflow/tfjs": "^4.22.0",
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
-    "face-api.js": "0.22.2",
+    "@vladmandic/face-api": "1.7.15",
     "idb": "^8.0.0"
   },
   "devDependencies": {

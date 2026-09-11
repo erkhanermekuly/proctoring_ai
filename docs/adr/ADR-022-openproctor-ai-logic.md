@@ -37,9 +37,14 @@ OpenProctorAI не участвуют (мёртвый код) и **не** пер
 
 ### Клиент (`packages/client-ai/src/openproctor/`)
 
-Модели: **face-api.js 0.22.2** (TinyFaceDetector, 68 landmarks, FaceRecognitionNet) и **COCO-SSD mobilenet_v2**
-(TF.js 4, WebGL → CPU). Файлы раздаются локально `/models/face_api/<версия>/`, `/models/coco_ssd/<версия>/`
-(`scripts/fetch-models.sh`); в отличие от OpenProctorAI, COCO-SSD не загружается с CDN Google.
+Модели: **face-api** (TinyFaceDetector, 68 landmarks, FaceRecognitionNet — веса face-api.js 0.22.2) и **COCO-SSD
+mobilenet_v2** на одном движке TF.js 4.22 (WebGL → CPU). Файлы раздаются локально `/models/face_api/<версия>/`,
+`/models/coco_ssd/<версия>/` (`scripts/fetch-models.sh`); в отличие от OpenProctorAI, COCO-SSD не загружается с CDN Google.
+
+Библиотека face-api — форк **@vladmandic/face-api 1.7.15** (тот же API, сети и файлы весов, что у face-api.js 0.22.2).
+Оригинальный face-api.js несёт свой tfjs-core 1.7, а оба tfjs-core хранят движок в одном глобальном слоте
+(`_tfengine`): кто загрузился первым, тот и занимает движок, и вторая модель ломается — на стенде COCO-SSD падал с
+«t.incRef is not a function», телефон не детектировался. Форк работает на общем TF.js 4.22 с COCO-SSD.
 
 `OpenProctorMonitor` — цикл раз в секунду без наложения проверок, порядок веток как в SD:1696-1888:
 
@@ -106,8 +111,8 @@ presigned URL остаются (ADR-017): это надёжнее single-flight 
 
 | ТЗ | Требование | Как теперь |
 |---|---|---|
-| §6.1 | Client AI: ONNX Runtime Web, MediaPipe, WebGPU | face-api.js + TF.js COCO-SSD, WebGL → CPU |
-| §13 | Worker pool, адаптивные 2–10 FPS | основной поток, фиксированно 1 с / 2 с / 0.5 с |
+| §6.1 | Client AI: ONNX Runtime Web, MediaPipe, WebGPU | face-api (@vladmandic) + COCO-SSD на TF.js 4, WebGL → CPU |
+| §13 | Worker pool, адаптивные 2–10 FPS | face-api — основной поток, COCO-SSD — Web Worker; фиксированно 1 с / 2 с / 0.5 с |
 | §13 | Телефон не подтверждается по одному кадру | один кадр с score ≥ trigger засчитывается сразу |
 | §13 | Gaze proxy — только слабый вспомогательный сигнал, индивидуальная калибровка | взгляд — полноценное нарушение, без калибровки |
 | §15 | R(t) с qᵢ и γᵢⱼ, профили Low/Balanced/Strict, «risk не простая сумма» | формула count·20 / Σseverity·5; профили R(t) не применяются |
@@ -125,6 +130,13 @@ presigned URL остаются (ADR-017): это надёжнее single-flight 
   GAZE_AWAY только при включённом `gaze_proxy`, поэтому accommodation, отключающая его, убирает и проверку, и предупреждения.
 
 ## Последствия
+
+- **Производительность (проверено на стенде, 4 ядра CPU, без GPU).** В основном потоке, как в OpenProctorAI,
+  4 прохода COCO-SSD на CPU (без WebGL) блокировали страницу на 50–64 с — ввод и автосохранение стояли (ТЗ §13
+  требует обратного). Поэтому COCO-SSD вынесен в Web Worker (`objects-worker.ts`) с той же логикой проходов; если
+  воркер не успевает за 1.5 с, проверка лица не ждёт, а результат по предметам обрабатывается следующей проверкой
+  (на устройствах с WebGL — поведение 1:1). После этого без WebGL задержка отклика страницы p50 1.2 с, максимум
+  2.0 с — это face-api в основном потоке; с WebGL заметно меньше. Следующий шаг при необходимости — face-api в воркер.
 
 - Больше ложных срабатываний, чем при temporal confirmation (например, клавиатура в кадре = «телефон») —
   это поведение OpenProctorAI, перенесённое сознательно; review проктора и override вердикта остаются.

@@ -7,14 +7,15 @@
 Предыдущие модели (`face_landmarker` MediaPipe, `object_detector` YOLOv8n ONNX, `face_embedder` MobileFaceNet)
 деактивированы: строки `ai_model_versions` сохранены для истории сессий, прошедших до ADR-022.
 
-## 1. `face_api` — face-api.js 0.22.2
+## 1. `face_api` — face-api (веса face-api.js 0.22.2)
 
 | Поле | Значение |
 |---|---|
 | Версия | `face_api-0.22.2` |
 | Сети | TinyFaceDetector, FaceLandmark68Net, FaceRecognitionNet (дескриптор 128) |
-| Рантайм | face-api.js (встроенный tfjs-core), WebGL → CPU, основной поток |
+| Рантайм | @vladmandic/face-api 1.7.15 (API и веса face-api.js 0.22.2) на общем TF.js 4.22 с COCO-SSD, WebGL → CPU, основной поток |
 | Лицензия | MIT |
+| Замер на стенде | сверка e2e: тот же человек — уверенность 0.608 (расстояние 0.39), другой — 0.129 (0.87) |
 | Размер | 6.8 МБ |
 | Назначение | лицо на снимке, несколько лиц, отведение взгляда (68 точек), сверка с эталоном (евклидово расстояние < 0.6), blink-liveness (EAR < 0.28) |
 | Параметры | снимок: TinyFaceDetector inputSize 160, score 0.4; эталон: 160 / 0.5; несколько лиц: 224 / порог слайдера 0.45 → 0.20 |
@@ -25,7 +26,7 @@
 | Поле | Значение |
 |---|---|
 | Версия | `coco_ssd-mobilenet_v2-2.2.2` |
-| Рантайм | @tensorflow/tfjs 4 + @tensorflow-models/coco-ssd 2.2, WebGL → CPU |
+| Рантайм | @tensorflow/tfjs 4 + @tensorflow-models/coco-ssd 2.2 в Web Worker (OffscreenCanvas), WebGL → CPU |
 | Лицензия | Apache-2.0 |
 | Размер | 65 МБ (model.json + 17 шардов) |
 | Назначение | телефон и «смарт-устройства» (`cell phone`, `remote`, `mouse`, `keyboard`, `tv`), книга |

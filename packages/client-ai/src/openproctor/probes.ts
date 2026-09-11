@@ -3,6 +3,7 @@
  * (captureSnapshot, detectObjectsFromVideo, detectObjects, verifyFaceClient, detectMultipleFaces, detectGazeAway; ADR-022).
  */
 import type { MonitorProbes } from './monitor';
+import type { ObjectsWorkerClient } from './objects-client';
 import type { ImageInput, OpenProctorModels } from './models';
 import { mergePasses, OBJECT_MAX_BOXES, passCrops, type CocoDetection, type ScoredClass } from './objects';
 import { euclideanDistance, FACE_MATCH_DISTANCE, measureGaze, newBlinkState, blinkStep } from './face';
@@ -13,6 +14,25 @@ export const SNAPSHOT_JPEG_QUALITY = 0.9;
 export const FACE_CHECK_OPTIONS = { inputSize: 160, scoreThreshold: 0.4 } as const;
 export const REFERENCE_FACE_OPTIONS = { inputSize: 160, scoreThreshold: 0.5 } as const;
 export const MULTI_FACE_INPUT_SIZE = 224;
+/**
+ * Сколько проверка цикла ждёт ответ воркера COCO-SSD. На устройстве с WebGL 4 прохода укладываются — поведение 1:1;
+ * на медленном проверка лица не ждёт, а результат по предметам обрабатывается следующей проверкой, когда придёт.
+ */
+export const OBJECT_WAIT_BUDGET_MS = 1500;
+
+const sleep = (ms: number): Promise<null> => new Promise((r) => setTimeout(() => r(null), ms));
+
+/** Кадр в воркер COCO-SSD; null — ответа ещё нет (проверка предметов в этом цикле пропускается). */
+export async function detectViaWorker(client: ObjectsWorkerClient, source: ImageBitmapSource, minScore: number, budgetMs: number): Promise<ScoredClass[] | null> {
+  if (client.busy) return client.takeLatest();
+  const late = client.takeLatest();
+  if (late) return late; // пришёл после прошлой проверки — обрабатываем его
+  const bitmap = await createImageBitmap(source);
+  const request = client.detect(bitmap, minScore).catch(() => [] as ScoredClass[]);
+  const result = await Promise.race([request, sleep(budgetMs)]);
+  if (result !== null) client.takeLatest(); // получен вовремя — повторно не отдаём
+  return result;
+}
 
 export interface BrowserProbesOptions {
   models: OpenProctorModels;
@@ -20,6 +40,7 @@ export interface BrowserProbesOptions {
   /** Эталонный дескриптор (фото профиля / face_verify); без него — только проверка наличия лица. */
   reference: () => Float32Array | null;
   document?: Document | null;
+  objectWaitBudgetMs?: number;
 }
 
 function loadImage(doc: Document, src: string): Promise<HTMLImageElement> {
@@ -83,6 +104,7 @@ export function createBrowserProbes(opts: BrowserProbesOptions): MonitorProbes<H
     async objectsFromVideo(minScore) {
       const video = opts.video();
       if (!m.objectsReady || !video || video.readyState < 2) return [];
+      if (m.objectsWorker) return detectViaWorker(m.objectsWorker, video, minScore, opts.objectWaitBudgetMs ?? OBJECT_WAIT_BUDGET_MS).catch(() => []);
       try {
         return await detectObjectsMultiPass(m, video, video.videoWidth || 640, video.videoHeight || 480, minScore, needDoc(), true);
       } catch {
@@ -91,6 +113,7 @@ export function createBrowserProbes(opts: BrowserProbesOptions): MonitorProbes<H
     },
     async objectsFromSnapshot(img, minScore) {
       if (!m.objectsReady) return [];
+      if (m.objectsWorker) return detectViaWorker(m.objectsWorker, img, minScore, opts.objectWaitBudgetMs ?? OBJECT_WAIT_BUDGET_MS).catch(() => []);
       try {
         return await detectObjectsMultiPass(m, img, img.naturalWidth || img.width || 640, img.naturalHeight || img.height || 480, minScore, needDoc(), false);
       } catch {

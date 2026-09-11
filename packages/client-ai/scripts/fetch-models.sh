@@ -41,7 +41,7 @@ for f in "${FACE_API_FILES[@]}"; do
   fi
 done
 cat > "$dst/manifest.json" <<JSON
-{"code": "face_api", "version": "$FACE_API_VERSION", "runtime": "face-api.js 0.22.2 (tfjs-core)", "nets": ["tiny_face_detector", "face_landmark_68", "face_recognition"], "license": "MIT"}
+{"code": "face_api", "version": "$FACE_API_VERSION", "runtime": "@vladmandic/face-api 1.7.15 (веса face-api.js 0.22.2), tfjs 4.22", "nets": ["tiny_face_detector", "face_landmark_68", "face_recognition"], "license": "MIT"}
 JSON
 log "face_api → $dst"
 
