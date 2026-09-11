@@ -180,7 +180,7 @@ async def ensure_policies(db: AsyncSession, profiles: dict[str, AIProfile], admi
 # модели эталона OpenProctorAI (ADR-022): face-api.js и COCO-SSD на TF.js, раздаются локально (on-prem, /models/...)
 AI_MODELS: list[dict[str, Any]] = [
     {
-        "code": "face_api", "name": "face-api.js (TinyFaceDetector + FaceLandmark68 + FaceRecognitionNet)", "task": "face", "vendor": "face-api.js (justadudewhohacks), лицензия MIT", "runtime": "tfjs",
+        "code": "face_api", "name": "face-api.js (TinyFaceDetector + FaceLandmark68 + FaceRecognitionNet)", "task": "face", "vendor": "face-api.js (justadudewhohacks), рантайм — форк @vladmandic/face-api 1.7.15 на TF.js 4.22, лицензия MIT", "runtime": "tfjs",
         "version": "face_api-0.22.2", "backends": ["webgl", "cpu"], "license": "MIT",
         "description": "Детекция лица, 68 landmarks (взгляд/поворот головы, blink-liveness) и дескриптор 128-d для сверки с эталонным фото (евклидово расстояние < 0.6).",
         "limitations": "Чувствителен к освещению, маскам, очкам и углу камеры; TinyFaceDetector пропускает мелкие и повёрнутые лица (ложный FACE_MISSING). "

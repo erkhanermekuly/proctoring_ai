@@ -62,11 +62,16 @@ test.describe('Полный цикл экзамена (ТЗ §29: system check �
     expect(results.annulled).toBe(false);
     expect(results.verdict).toBeUndefined(); // AI-вердикт студенту не раскрывается (ADR-022)
 
-    // AI-вердикт OpenProctorAI у преподавателя: TAB_HIDDEN (2) + PHONE_DETECTED (4) = 6 → warning (ADR-022)
+    // AI-вердикт OpenProctorAI у преподавателя (ADR-022). Кроме двух событий выше локальный ИИ мог сам прислать
+    // нарушения (фейковая камера Chromium — без лица), поэтому вердикт сверяется с формулой ExamAnalyzer по ai_summary.
     const { ctx: teacher } = await apiLogin('teacher@example.edu');
     const staffView = await (await teacher.get(u(`/sessions/${sessionId}`))).json();
-    expect(staffView.verdict).toBe('warning');
-    expect(staffView.ai_summary).toMatchObject({ total_violations: 2, total_severity: 6 });
+    const s = staffView.ai_summary;
+    expect(s.type_counts.PHONE_DETECTED).toBeGreaterThanOrEqual(1);
+    expect(s.type_counts.TAB_HIDDEN).toBeGreaterThanOrEqual(1);
+    expect(s.total_severity).toBeGreaterThanOrEqual(6); // TAB_HIDDEN (2) + PHONE_DETECTED (4)
+    const effective = s.total_severity > 0 ? s.total_severity : s.total_violations * 2;
+    expect(staffView.verdict).toBe(effective <= 5 ? 'suspicious' : effective <= 10 ? 'warning' : 'violation');
     // решение человека: «Засчитать» с причиной; пересчёт его не затирает
     const ov = await teacher.patch(u(`/sessions/${sessionId}/verdict-override`), { data: { action: 'passed', reason: 'E2E: ложное срабатывание' } });
     expect(ov.ok()).toBeTruthy();

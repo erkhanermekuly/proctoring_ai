@@ -8,7 +8,7 @@
 
 ```
 models/
-├── face_api/face_api-0.22.2/                       # face-api.js (MIT)
+├── face_api/face_api-0.22.2/                       # веса face-api.js 0.22.2 (MIT), рантайм @vladmandic/face-api
 │   ├── tiny_face_detector_model-weights_manifest.json + -shard1
 │   ├── face_landmark_68_model-weights_manifest.json + -shard1
 │   ├── face_recognition_model-weights_manifest.json + -shard1, -shard2
@@ -24,7 +24,7 @@ models/
 
 | code | version | Рантайм | Размер |
 | --- | --- | --- | --- |
-| `face_api` | `face_api-0.22.2` | face-api.js (встроенный tfjs-core) | 6.8 МБ |
+| `face_api` | `face_api-0.22.2` | @vladmandic/face-api 1.7.15 на TF.js 4.22 | 6.8 МБ |
 | `coco_ssd` | `coco_ssd-mobilenet_v2-2.2.2` | @tensorflow/tfjs 4 + coco-ssd 2.2, WebGL → CPU | 65 МБ |
 
 Встроенная «модель» без файлов: `audio_rms-1.0` (VOICE_ACTIVITY).

@@ -17,9 +17,10 @@ apps/web (proctoringAdapter.ts) ── createProctoringEngine(config) ── Pro
    │  on('warning')  → плашка «AI-мониторинг» / предупреждение у превью камеры
    │  on('sensor')   → heartbeat / SensorBar;  on('backend'), on('error')
 ProctoringEngine (engine.ts)
- ├─ openproctor/models.ts      face-api.js (TinyFaceDetector, 68 landmarks, FaceRecognitionNet) + COCO-SSD mobilenet_v2 (TF.js, WebGL → CPU)
+ ├─ openproctor/models.ts      face-api (@vladmandic, веса face-api.js 0.22.2) + COCO-SSD mobilenet_v2 на одном TF.js 4.22 (WebGL → CPU)
  ├─ openproctor/monitor.ts     OpenProctorMonitor — цикл 1 с: предметы (раз в 2 с) → снимок → сверка лица → несколько лиц → взгляд
  ├─ openproctor/probes.ts      снимок (≤ 960, JPEG 0.9), 4 прохода COCO-SSD, сверка дескрипторов, blink-liveness
+ ├─ openproctor/objects-worker.ts  COCO-SSD в Web Worker (4 прохода вне основного потока) + objects-client.ts
  ├─ openproctor/objects.ts     PHONE_RULES (наблюдение/срабатывание), окно 6.5 с, dedup IoU 0.4
  ├─ openproctor/face.ts        geometry: EAR, headOffset/eyeOffset, евклидово расстояние
  ├─ openproctor/sensitivity.ts слайдеры 0–100 → пороги и дебаунсы (deriveRuntimeSensitivityThresholds)
@@ -91,8 +92,11 @@ SHA-256. Загрузку выполняет приложение.
 - Web-режим не гарантирует блокировку ОС (ТЗ §14).
 - COCO-SSD путает похожие предметы; `remote/mouse/keyboard/tv` засчитываются как телефон — поведение OpenProctorAI.
 - Без эталонного фото сверка во время экзамена сводится к проверке наличия лица.
-- Модели и цикл работают в основном потоке (как в OpenProctorAI); на слабых устройствах проверка может занимать
-  больше секунды — следующая начинается только после окончания предыдущей.
+- COCO-SSD работает в Web Worker (`openproctor/objects-worker.ts`, при недоступности — основной поток); если ответ
+  не пришёл за 1.5 с, проверка лица не ждёт, предметы обрабатываются следующей проверкой. face-api — в основном
+  потоке: без WebGL отклик страницы до ~2 с (замер ADR-022, «Последствия»).
+- face-api.js 0.22.2 заменён форком @vladmandic/face-api: оригинал несёт tfjs-core 1.7 и конфликтует с COCO-SSD
+  (общий глобальный движок TF.js) — одна из моделей не загружается.
 
 ## Скрипты
 

@@ -8,7 +8,8 @@ AI-логика прокторинга перенесена из OpenProctorAI �
 в [ADR-022](docs/adr/ADR-022-openproctor-ai-logic.md).
 
 ### Изменено
-- **Client AI** (`packages/client-ai`): face-api.js 0.22.2 + COCO-SSD mobilenet_v2 (TF.js, WebGL → CPU) вместо
+- **Client AI** (`packages/client-ai`): face-api (@vladmandic/face-api — API и веса face-api.js 0.22.2) + COCO-SSD
+  mobilenet_v2 на одном движке TF.js 4.22 (WebGL → CPU) вместо
   MediaPipe / YOLO ONNX / MobileFaceNet. Проверка раз в секунду в порядке OpenProctorAI: предметы (4 прохода раз
   в 2 с, правило телефона с окном 6.5 с) → снимок → сверка лица → несколько лиц → взгляд; шум — RMS каждые 0.5 с.
   Нарушение — мгновенное событие с дебаунсом (`payload.op_type`), сразу в очередь проктора.
@@ -19,6 +20,9 @@ AI-логика прокторинга перенесена из OpenProctorAI �
   порог политики по умолчанию 0.4 (`confidence = 1 − расстояние`).
 - **Риск сессии**: `max(min(100, n·20), min(100, Σseverity·5))`; `severity_score` события считает сервер
   (как `calculate_severity`). Инциденты создаются сразу, без temporal confirmation.
+- COCO-SSD выполняется в Web Worker: без WebGL 4 прохода на CPU иначе замораживали страницу экзамена на ~минуту
+  (замер на стенде: было 50–64 с, стало ≤ 2 с отклика). face-api.js заменён совместимым форком @vladmandic/face-api:
+  оригинал с tfjs-core 1.7 делил с COCO-SSD глобальный движок TF.js, и детекция предметов не загружалась.
 - Мониторинг нарушений включается только на экране экзамена: события с шагов system check и идентификации
   больше не отправляются (раньше ответ 409 закрывал отправку событий на всю сессию).
 
