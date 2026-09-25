@@ -1,36 +1,23 @@
 /**
- * Мастер создания экзамена (ТЗ §8): четыре коротких шага вместо длинной формы в окне.
- * Справа — живая сводка выбранного и что будет после создания: вопросы → студенты → публикация.
+ * Создание экзамена (ТЗ §8): один экран — чтобы создать черновик, достаточно ввести название.
+ * Остальные поля имеют рабочие значения по умолчанию и свёрнуты в «Настроить подробнее»;
+ * изменить их можно и позже, на вкладке «Настройки» экзамена.
  * Черновик сохраняется в браузере и восстанавливается, если вкладку закрыли на полпути.
  */
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { teacherApi } from '../api';
+import { teacherApi, type Course } from '../api';
 import { ErrorAlert, fromLocalInput } from '../common';
 import { DraftBanner, UnsavedHint } from '../ui';
-import { examToForm, formToPayload, useExamForm, validateExam, type ExamFormValues } from './ExamForm';
+import { examToForm, formToPayload, useExamForm, validateExam } from './ExamForm';
 import { BasicSection, MaterialsSection, OfflineSection, ProctoringAdvanced, ProctoringModeCards, RequirementsSection, ResultsSection, TimingSection } from './examSections';
 import { useApi } from '@/shared/hooks/useApi';
 import { Card, PageHeader } from '@/shared/ui/Card';
 import { Button } from '@/shared/ui/Button';
-import { Icon, type IconName } from '@/shared/ui/Icon';
+import { Icon } from '@/shared/ui/Icon';
 import { useToast } from '@/shared/ui/Toast';
 import { fmtDateTime } from '@/shared/utils/format';
-
-interface WizardStep {
-  key: 'basic' | 'timing' | 'proctoring' | 'results';
-  icon: IconName;
-  /** Поля, которые проверяются перед переходом дальше. */
-  fields: readonly (keyof ExamFormValues)[];
-}
-
-const STEPS: readonly WizardStep[] = [
-  { key: 'basic', icon: 'exam', fields: ['title'] },
-  { key: 'timing', icon: 'clock', fields: ['duration_minutes', 'max_attempts', 'window_end'] },
-  { key: 'proctoring', icon: 'proctor', fields: [] },
-  { key: 'results', icon: 'results', fields: [] },
-];
 
 const REQ_KEYS = ['require_camera', 'require_mic', 'require_screen_share', 'require_fullscreen', 'require_identity', 'block_copy_paste'] as const;
 
@@ -43,32 +30,21 @@ export function ExamCreatePage() {
   const { data: profiles } = useApi(() => teacherApi.aiProfiles().catch(() => null), []);
   const form = useExamForm({ initial: examToForm(null), draftKey: 'exam-new' });
   const { v, set, err, draft } = form;
-  const [step, setStep] = useState(0);
-  const [reached, setReached] = useState(0);
+  /** Курсы, созданные прямо здесь: список из useApi перезапрашивать ради этого не нужно. */
+  const [added, setAdded] = useState<Course[]>([]);
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const top = useRef<HTMLDivElement>(null);
-  const last = step === STEPS.length - 1;
-  const current = STEPS[step]!;
-
-  function go(to: number) {
-    setStep(to);
-    setReached((r) => Math.max(r, to));
-    top.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-  }
-
-  function next() {
-    if (!form.validate(current.fields)) return;
-    go(step + 1);
-  }
 
   async function create() {
     // ошибки считаем сразу: состояние формы обновится только на следующем рендере
     const errs = Object.keys(validateExam(v));
     if (errs.length) {
       form.validate();
-      const bad = STEPS.findIndex((s) => s.fields.some((f) => errs.includes(f)));
-      if (bad >= 0) go(bad);
+      // поле с ошибкой может быть в свёрнутом блоке — раскрываем, иначе ошибка не видна
+      if (errs.some((k) => k !== 'title')) setMore(true);
+      top.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       return;
     }
     setBusy(true);
@@ -77,7 +53,8 @@ export function ExamCreatePage() {
       const exam = await teacherApi.createExam(formToPayload(v));
       draft.clear();
       toast.success(t('wizard.created'), exam.title);
-      navigate(`/teacher/exams/${exam.id}?tab=questions`, { replace: true });
+      // сразу открываем редактор первого вопроса — следующий обязательный шаг
+      navigate(`/teacher/exams/${exam.id}?tab=questions&add=1`, { replace: true });
     } catch (e) {
       setError(e);
     } finally {
@@ -87,12 +64,11 @@ export function ExamCreatePage() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    // Enter в поле ведёт на следующий шаг, а не создаёт экзамен раньше времени
-    if (last) void create();
-    else next();
+    void create();
   }
 
-  const courseName = courses?.items.find((c) => c.id === v.course_id)?.title;
+  const courseList = [...(courses?.items.filter((c) => !c.is_archived) ?? []), ...added];
+  const courseName = courseList.find((c) => c.id === v.course_id)?.title;
   const reqOn = REQ_KEYS.filter((k) => v[k]);
   const windowText = v.window_start || v.window_end
     ? `${v.window_start ? fmtDateTime(fromLocalInput(v.window_start)) : '…'} — ${v.window_end ? fmtDateTime(fromLocalInput(v.window_end)) : '…'}`
@@ -109,84 +85,54 @@ export function ExamCreatePage() {
           </>
         }
         title={t('wizard.title')}
-        subtitle={t('wizard.subtitle', { n: step + 1, total: STEPS.length, step: t(`wizard.steps.${current.key}`) })}
+        subtitle={t('wizard.lead')}
       />
-
-      <ol className="wizard-steps" aria-label={t('wizard.title')}>
-        {STEPS.map((s, i) => {
-          const state = i < step ? 'done' : i === step ? 'current' : 'todo';
-          const canJump = i <= reached && i !== step;
-          const body = (
-            <>
-              <span className="wizard-steps__mark">{state === 'done' ? <Icon name="check" size={15} /> : i + 1}</span>
-              <span className="wizard-steps__text">
-                <span className="wizard-steps__label">{t(`wizard.steps.${s.key}`)}</span>
-                <span className="wizard-steps__hint">{t(`wizard.stepHints.${s.key}`)}</span>
-              </span>
-            </>
-          );
-          return (
-            <li key={s.key} className={`wizard-steps__item wizard-steps__item--${state}`} aria-current={state === 'current' ? 'step' : undefined}>
-              {canJump ? (
-                <button type="button" className="wizard-steps__btn" onClick={() => go(i)}>
-                  {body}
-                </button>
-              ) : (
-                <span className="wizard-steps__btn">{body}</span>
-              )}
-            </li>
-          );
-        })}
-      </ol>
 
       <div className="wizard">
         <form className="wizard__main stack" onSubmit={onSubmit} noValidate aria-label={t('examForm.aria')}>
           {form.showDraft && draft.pending && <DraftBanner savedAt={draft.pending.savedAt} onRestore={form.restoreDraft} onDiscard={draft.clear} />}
           <fieldset disabled={busy} className="wizard__fieldset">
-            <Card title={t(`wizard.steps.${current.key}`)} icon={current.icon}>
-              {current.key === 'basic' && <BasicSection v={v} set={set} err={err} courses={courses?.items.filter((c) => !c.is_archived) ?? []} />}
-              {current.key === 'timing' && <TimingSection v={v} set={set} err={err} />}
-              {current.key === 'proctoring' && (
-                <div className="stack">
-                  <ProctoringModeCards v={v} set={set} />
-                  <RequirementsSection v={v} set={set} />
-                  <ProctoringAdvanced v={v} set={set} policies={policies ?? null} profiles={profiles ?? null} />
-                </div>
-              )}
-              {current.key === 'results' && (
-                <div className="stack">
-                  <ResultsSection v={v} set={set} />
-                  <h3 className="wizard__subhead">{t('examForm.sections.offline')}</h3>
-                  <OfflineSection v={v} set={set} />
-                  <h3 className="wizard__subhead">{t('examForm.sections.materials')}</h3>
-                  <MaterialsSection v={v} set={set} />
-                </div>
-              )}
+            <Card title={t('wizard.main')} icon="exam">
+              <BasicSection v={v} set={set} err={err} courses={courseList} onCourseCreated={(c) => setAdded((p) => [...p, c])} />
             </Card>
+
+            <details className="advanced" open={more} onToggle={(e) => setMore((e.target as HTMLDetailsElement).open)}>
+              <summary>
+                <Icon name="settings" size={15} /> {t('wizard.more')}
+                <span className="xs muted">{t('wizard.moreHint')}</span>
+              </summary>
+              <div className="stack advanced__body">
+                <Card title={t('examForm.sections.window')} icon="clock">
+                  <TimingSection v={v} set={set} err={err} />
+                </Card>
+                <Card title={t('examForm.sections.proctoring')} icon="proctor">
+                  <div className="stack">
+                    <ProctoringModeCards v={v} set={set} />
+                    <RequirementsSection v={v} set={set} />
+                    <ProctoringAdvanced v={v} set={set} policies={policies ?? null} profiles={profiles ?? null} />
+                  </div>
+                </Card>
+                <Card title={t('examForm.sections.results')} icon="results">
+                  <div className="stack">
+                    <ResultsSection v={v} set={set} />
+                    <h3 className="wizard__subhead">{t('examForm.sections.offline')}</h3>
+                    <OfflineSection v={v} set={set} />
+                    <h3 className="wizard__subhead">{t('examForm.sections.materials')}</h3>
+                    <MaterialsSection v={v} set={set} />
+                  </div>
+                </Card>
+              </div>
+            </details>
           </fieldset>
           <ErrorAlert error={error} onClose={() => setError(null)} />
           <div className="wizard__nav">
-            <span>
-              {step > 0 ? (
-                <Button type="button" icon="chevron-left" onClick={() => go(step - 1)} disabled={busy}>
-                  {t('wizard.back')}
-                </Button>
-              ) : (
-                <Button type="button" variant="ghost" onClick={() => navigate('/teacher')}>
-                  {t('common:common.cancel')}
-                </Button>
-              )}
-            </span>
+            <Button type="button" variant="ghost" onClick={() => navigate('/teacher')} disabled={busy}>
+              {t('common:common.cancel')}
+            </Button>
             <UnsavedHint dirty={form.dirty} savedAt={draft.savedAt} />
-            {last ? (
-              <Button type="submit" variant="primary" icon="check" loading={busy}>
-                {t('wizard.create')}
-              </Button>
-            ) : (
-              <Button type="submit" variant="primary" iconRight="chevron-right">
-                {t('wizard.next')}
-              </Button>
-            )}
+            <Button type="submit" variant="primary" icon="check" loading={busy}>
+              {t('wizard.create')}
+            </Button>
           </div>
         </form>
 

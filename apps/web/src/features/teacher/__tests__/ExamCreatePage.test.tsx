@@ -16,7 +16,7 @@ import { api } from '@/shared/api/client';
 
 registerBundle('teacher', { ru, kk, en });
 
-function renderWizard() {
+function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/teacher/exams/new']}>
       <Routes>
@@ -27,9 +27,9 @@ function renderWizard() {
   );
 }
 
-const next = () => fireEvent.click(screen.getByRole('button', { name: /^Далее/ }));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: /Создать экзамен/ }));
 
-describe('Мастер создания экзамена (ТЗ §8)', () => {
+describe('Создание экзамена (ТЗ §8)', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.mocked(api.get).mockReset();
@@ -41,49 +41,66 @@ describe('Мастер создания экзамена (ТЗ §8)', () => {
     useAuth.setState({ me: { permissions: ['exams:read', 'exams:write'], roles: ['teacher'] } as never, status: 'authenticated' });
   });
 
-  it('без названия дальше не пускает; сводка показывает введённое', async () => {
-    renderWizard();
-    expect(screen.getByText('Шаг 1 из 4: Основное')).toBeInTheDocument();
-    next();
-    expect(await screen.findByText('Обязательное поле')).toBeInTheDocument();
-    expect(screen.getByText('Шаг 1 из 4: Основное')).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/Название/), { target: { value: 'Итоговый тест' } });
-    // исправленное поле перестаёт подсвечиваться сразу
-    expect(screen.queryByText('Обязательное поле')).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Сводка' })).toHaveTextContent('Итоговый тест');
-    next();
-    expect(screen.getByText('Шаг 2 из 4: Время и попытки')).toBeInTheDocument();
-  });
-
-  it('проходит все шаги, создаёт экзамен и ведёт к добавлению вопросов', async () => {
+  it('для создания достаточно названия; остальное свёрнуто и имеет значения по умолчанию', async () => {
     vi.mocked(api.post).mockResolvedValue({ id: 'e42', title: 'Итоговый тест' });
-    renderWizard();
+    renderPage();
+    // настройки времени и прокторинга свёрнуты в «Настроить подробнее» и не мешают на старте
+    expect(screen.getByText(/Настроить подробнее/).closest('details')).not.toHaveAttribute('open');
+
     fireEvent.change(screen.getByLabelText(/Название/), { target: { value: 'Итоговый тест' } });
-    next();
-    fireEvent.change(screen.getByLabelText(/Длительность/), { target: { value: '45' } });
-    next();
-    // режим прокторинга — карточками, Hybrid рекомендован и выбран по умолчанию
-    expect(screen.getByRole('radio', { name: /Hybrid|Гибрид/ })).toBeChecked();
-    fireEvent.click(screen.getByRole('radio', { name: /Manual|Ручной/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Демонстрация экрана/ }));
-    next();
-    fireEvent.click(screen.getByRole('button', { name: /Создать экзамен/ }));
+    expect(screen.getByRole('complementary', { name: 'Сводка' })).toHaveTextContent('Итоговый тест');
+    submit();
 
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     const [path, body] = vi.mocked(api.post).mock.calls[0]!;
     expect(path).toBe('/exams');
-    expect(body).toMatchObject({ title: 'Итоговый тест', duration_minutes: 45, proctoring_mode: 'MANUAL', require_screen_share: false });
+    // значения по умолчанию подставляются без участия преподавателя (ТЗ §5: Hybrid по умолчанию)
+    expect(body).toMatchObject({ title: 'Итоговый тест', duration_minutes: 60, max_attempts: 1, proctoring_mode: 'HYBRID' });
     expect(await screen.findByText('страница экзамена')).toBeInTheDocument();
   });
 
-  it('с последнего шага можно вернуться к пройденному, но не перепрыгнуть вперёд', () => {
-    renderWizard();
+  it('без названия не создаёт и показывает ошибку', async () => {
+    renderPage();
+    submit();
+    expect(await screen.findByText('Обязательное поле')).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+
+    // исправленное поле перестаёт подсвечиваться сразу
     fireEvent.change(screen.getByLabelText(/Название/), { target: { value: 'Тест' } });
-    next();
-    // шаг 3 ещё не пройден — это не кнопка
-    expect(screen.queryByRole('button', { name: /Прокторинг/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Основное/ }));
-    expect(screen.getByText('Шаг 1 из 4: Основное')).toBeInTheDocument();
+    expect(screen.queryByText('Обязательное поле')).not.toBeInTheDocument();
+  });
+
+  it('подробные настройки раскрываются и попадают в запрос', async () => {
+    vi.mocked(api.post).mockResolvedValue({ id: 'e43', title: 'Тест' });
+    renderPage();
+    fireEvent.change(screen.getByLabelText(/Название/), { target: { value: 'Тест' } });
+    fireEvent.click(screen.getByText(/Настроить подробнее/));
+
+    fireEvent.change(screen.getByLabelText(/Длительность/), { target: { value: '45' } });
+    expect(screen.getByRole('radio', { name: /Hybrid|Гибрид/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: /Manual|Ручной/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Демонстрация экрана/ }));
+    submit();
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const [, body] = vi.mocked(api.post).mock.calls[0]!;
+    expect(body).toMatchObject({ duration_minutes: 45, proctoring_mode: 'MANUAL', require_screen_share: false });
+  });
+
+  it('курс создаётся прямо в форме экзамена — достаточно названия', async () => {
+    vi.mocked(api.post).mockImplementation((path: string) =>
+      path === '/courses' ? Promise.resolve({ id: 'c9', code: 'BAZY-DANNYH', title: 'Базы данных', is_archived: false }) : Promise.resolve({ id: 'e44', title: 'Тест' }),
+    );
+    renderPage();
+    await screen.findByRole('option', { name: /Архитектура ИС/ });
+
+    fireEvent.change(screen.getByLabelText(/^Курс/), { target: { value: '__new__' } });
+    fireEvent.change(screen.getByLabelText(/Новый курс/), { target: { value: 'Базы данных' } });
+    fireEvent.click(screen.getByRole('button', { name: /Добавить/ }));
+
+    // код курса не спрашивается — его генерирует сервер
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/courses', { title: 'Базы данных' }));
+    // созданный курс сразу выбран
+    await waitFor(() => expect(screen.getByLabelText(/^Курс/)).toHaveValue('c9'));
   });
 });

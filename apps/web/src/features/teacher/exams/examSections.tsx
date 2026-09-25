@@ -4,13 +4,17 @@
  */
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type AIProfile, type Course, type Policy, DETECTORS, OFFLINE_POLICIES, PROCTORING_MODES, RESULTS_VISIBILITY, type ProctoringMode } from '../api';
-import { Checkbox } from '../common';
+import { teacherApi, type AIProfile, type Course, type Policy, DETECTORS, OFFLINE_POLICIES, PROCTORING_MODES, RESULTS_VISIBILITY, type ProctoringMode } from '../api';
+import { Checkbox, ErrorAlert } from '../common';
 import type { ExamFormValues } from './ExamForm';
+import { Button } from '@/shared/ui/Button';
 import { Field } from '@/shared/ui/Field';
 import { Icon, type IconName } from '@/shared/ui/Icon';
 
 export type SetField = <K extends keyof ExamFormValues>(k: K, val: ExamFormValues[K]) => void;
+
+/** Служебное значение в списке курсов: «создать новый прямо здесь». */
+const NEW_COURSE = '__new__';
 
 export interface SectionProps {
   v: ExamFormValues;
@@ -18,24 +22,72 @@ export interface SectionProps {
   err: (k: string) => string | null;
 }
 
-export function BasicSection({ v, set, err, courses }: SectionProps & { courses: Course[] }) {
+/**
+ * Основное. Курс можно завести прямо здесь (`onCourseCreated`), не уходя на страницу курсов:
+ * достаточно названия — код курса сервер генерирует сам (services/courses.py::code_from_title).
+ */
+export function BasicSection({ v, set, err, courses, onCourseCreated }: SectionProps & { courses: Course[]; onCourseCreated?: (c: Course) => void }) {
   const { t } = useTranslation(['teacher', 'common']);
+  const [newCourse, setNewCourse] = useState<string | null>(null);
+  const [courseBusy, setCourseBusy] = useState(false);
+  const [courseError, setCourseError] = useState<unknown>(null);
+
+  async function createCourse() {
+    const title = (newCourse ?? '').trim();
+    if (!title || !onCourseCreated) return;
+    setCourseBusy(true);
+    setCourseError(null);
+    try {
+      const course = await teacherApi.createCourse({ title });
+      onCourseCreated(course);
+      set('course_id', course.id);
+      setNewCourse(null);
+    } catch (e) {
+      setCourseError(e);
+    } finally {
+      setCourseBusy(false);
+    }
+  }
+
   return (
     <div className="stack">
       <Field label={t('examForm.title')} htmlFor="ex-title" required error={err('title')}>
         <input id="ex-title" value={v.title} onChange={(e) => set('title', e.target.value)} maxLength={255} placeholder={t('examForm.titlePlaceholder')} />
       </Field>
       <div className="grid grid--2">
-        <Field label={t('examForm.course')} htmlFor="ex-course">
-          <select id="ex-course" value={v.course_id} onChange={(e) => set('course_id', e.target.value)}>
-            <option value="">{t('examForm.noCourse')}</option>
-            {courses.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.code} — {c.title}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {newCourse !== null ? (
+          <Field label={t('examForm.newCourse')} htmlFor="ex-course-new" hint={t('examForm.newCourseHint')}>
+            <span className="row gap">
+              <input id="ex-course-new" value={newCourse} autoFocus onChange={(e) => setNewCourse(e.target.value)} maxLength={255} placeholder={t('examForm.newCoursePlaceholder')} />
+              <Button type="button" size="sm" variant="primary" icon="check" loading={courseBusy} onClick={() => void createCourse()}>
+                {t('common:common.add')}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setNewCourse(null)} disabled={courseBusy}>
+                {t('common:common.cancel')}
+              </Button>
+            </span>
+            <ErrorAlert error={courseError} onClose={() => setCourseError(null)} />
+          </Field>
+        ) : (
+          <Field label={t('examForm.course')} htmlFor="ex-course">
+            <select
+              id="ex-course"
+              value={v.course_id}
+              onChange={(e) => {
+                if (e.target.value === NEW_COURSE) setNewCourse('');
+                else set('course_id', e.target.value);
+              }}
+            >
+              <option value="">{t('examForm.noCourse')}</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.code} — {c.title}
+                </option>
+              ))}
+              {onCourseCreated && <option value={NEW_COURSE}>{t('examForm.newCourse')}</option>}
+            </select>
+          </Field>
+        )}
         <Field label={t('examForm.externalId')} htmlFor="ex-ext" hint={t('examForm.externalIdHint')}>
           <input id="ex-ext" value={v.external_id} onChange={(e) => set('external_id', e.target.value)} />
         </Field>

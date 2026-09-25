@@ -172,13 +172,13 @@ function CourseDialog({ course, onClose, onSaved }: { course: Course | null; onC
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const errs: Record<string, string> = {};
-    if (!v.code?.trim()) errs.code = t('common:common.required');
     if (!v.title?.trim()) errs.title = t('common:common.required');
     setErrors(errs);
     if (Object.keys(errs).length) return;
     setBusy(true);
     setError(null);
-    const body: CourseInput = { code: v.code?.trim(), title: v.title?.trim(), description: v.description?.trim() || null, external_id: v.external_id?.trim() || null };
+    // код не заполнен — сервер сгенерирует его из названия, поле в запрос не уходит
+    const body: CourseInput = { code: v.code?.trim() || undefined, title: v.title?.trim(), description: v.description?.trim() || null, external_id: v.external_id?.trim() || null };
     try {
       onSaved(course ? await teacherApi.updateCourse(course.id, body) : await teacherApi.createCourse(body));
     } catch (ex) {
@@ -190,11 +190,11 @@ function CourseDialog({ course, onClose, onSaved }: { course: Course | null; onC
   return (
     <Modal open title={course ? t('courses.edit') : t('courses.create')} onClose={onClose}>
       <form onSubmit={save} className="stack">
-        <Field label={t('courses.code')} htmlFor="c-code" required error={errors.code}>
-          <input id="c-code" value={v.code ?? ''} onChange={(e) => setV({ ...v, code: e.target.value })} maxLength={64} />
-        </Field>
         <Field label={t('common:common.name')} htmlFor="c-title" required error={errors.title}>
           <input id="c-title" value={v.title ?? ''} onChange={(e) => setV({ ...v, title: e.target.value })} maxLength={255} />
+        </Field>
+        <Field label={t('courses.code')} htmlFor="c-code" hint={t('courses.codeHint')} error={errors.code}>
+          <input id="c-code" value={v.code ?? ''} onChange={(e) => setV({ ...v, code: e.target.value })} maxLength={64} placeholder={t('courses.codeAuto')} />
         </Field>
         <Field label={t('common:common.description')} htmlFor="c-desc">
           <textarea id="c-desc" rows={3} value={v.description ?? ''} onChange={(e) => setV({ ...v, description: e.target.value })} />
