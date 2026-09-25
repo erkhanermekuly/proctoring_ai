@@ -24,6 +24,7 @@
 | 14 | Rate limiting: admin API | 300/60 | `core/ratelimit.py`; админ-роутеры | Частично |
 | 15 | Secrets через Vault/K8s Secrets | все секреты только из env (`Settings`), `secret_ref` для интеграций, `.env.example` — заглушки | `core/config.py`, `models/admin.py::IntegrationConnection.secret_ref` | Реализовано (интеграция с Vault — deployment) |
 | 16 | Audit: actor, action, object, old/new, IP/device, timestamp | `write_audit` + hash-chain; `correlation_id`, `user_agent`, `device` | `core/audit.py`, `models/admin.py::AuditLog` | Реализовано |
+| 14a | Тайм-аут сеанса по бездействию | клиент выходит через 30 мин без действий; сервер не продлевает вход, если обновления токена не было дольше `SESSION_IDLE_MINUTES` — страхует случай «вкладку закрыли и вернулись позже» | `app/auth/useIdleLogout.ts`, `services/auth.py::refresh` | Реализовано |
 | 15a | Секреты по умолчанию запрещены в production | старт прерывается, если `JWT_SECRET` или `MINIO_SECRET_KEY` совпадают со значениями из репозитория | `main.py::check_production_secrets` | Реализовано |
 | 16a | Проверка загружаемых доказательств | размер ≤ `MAX_UPLOAD_BYTES` (64 МБ), формат по сигнатуре файла, а не по клиентскому Content-Type | `services/media.py::detect_media_format`, `api/v1/media.py` | Реализовано |
 | 17 | Раздельные права на результаты и evidence/биометрию | `results:*`, `evidence:read/download`, `biometrics:read` — независимые permissions | `core/rbac.py`, [rbac-matrix.md](rbac-matrix.md) | Реализовано |

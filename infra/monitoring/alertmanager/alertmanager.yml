@@ -1,0 +1,35 @@
+# Alertmanager (ТЗ §25): маршрутизация алертов Prometheus.
+#
+# По умолчанию уведомления никуда не уходят — приёмник `null` только гасит их, чтобы стенд
+# работал без внешних сервисов (on-premise, ТЗ §22). Чтобы включить доставку, задайте webhook
+# или SMTP в приёмнике `ops` и переключите на него маршрут по умолчанию.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: "null"
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    # критические — отдельной группой, чтобы не тонули в общем потоке и повторялись чаще
+    - matchers: ['severity="critical"']
+      receiver: "null"
+      group_wait: 10s
+      repeat_interval: 1h
+
+receivers:
+  - name: "null"
+
+  # Пример доставки: раскомментируйте и укажите свой адрес, затем переключите route.receiver на "ops"
+  # - name: "ops"
+  #   webhook_configs:
+  #     - url: "http://alert-relay.example.edu/hook"
+  #       send_resolved: true
+
+inhibit_rules:
+  # пока горит critical по тому же алерту, warning не дублируем
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: ["alertname"]

@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     minio_bucket_avatars: str = "avatars"
     minio_sse_enabled: bool = False
     presign_upload_ttl_seconds: int = 900
+    # Загрузка, начатая (presign), но не завершённая за это время, признаётся несостоявшейся:
+    # иначе записи висят в PENDING вечно и создают иллюзию, что доказательство доставлено
+    pending_upload_timeout_minutes: int = 60
     presign_download_ttl_seconds: int = 120
 
     jwt_secret: str = "dev-only-secret-change-me-please-32-bytes!!"
@@ -47,6 +50,10 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 7
     mfa_token_minutes: int = 5
+    # Простой сессии: сервер не продлевает вход, если обновления токена не было дольше этого времени.
+    # Держим вровень с клиентским автовыходом (useIdleLogout): клиент выходит сам, сервер страхует
+    # случай «вкладку закрыли и вернулись позже» — refresh-токен живёт 7 дней и иначе пустил бы обратно.
+    session_idle_minutes: int = 30
     mfa_required_for_admin: bool = True
     cookie_secure: bool = False
     cookie_domain: str | None = None

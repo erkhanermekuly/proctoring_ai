@@ -9,9 +9,11 @@ global:
 rule_files:
   - /etc/prometheus/alerts.yml
 
-# alerting:
-#   alertmanagers:
-#     - static_configs: [{ targets: ["alertmanager:9093"] }]
+# Alertmanager поднимается профилем monitoring (docker compose --profile monitoring).
+# Без него правила из alerts.yml вычислялись бы «в никуда».
+alerting:
+  alertmanagers:
+    - static_configs: [{ targets: ["alertmanager:9093"] }]
 
 scrape_configs:
   - job_name: prometheus

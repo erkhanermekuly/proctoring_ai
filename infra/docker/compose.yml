@@ -303,6 +303,24 @@ services:
     logging: *default-logging
     networks: [backend]
 
+  # Alertmanager (ТЗ §25): без него 22 правила в alerts.yml вычисляются, но уведомлять некому.
+  # По умолчанию приёмник гасит алерты — доставку настраивают в alertmanager.yml.
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: proctoring-alertmanager
+    profiles: [monitoring]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - ../monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    logging: *default-logging
+    networks: [backend]
+
   grafana:
     image: grafana/grafana:10.4.0
     container_name: proctoring-grafana
@@ -431,6 +449,7 @@ services:
     networks: [backend]
 
 volumes:
+  alertmanager_data:
   mysql-data:
   redis-data:
   minio-data:
