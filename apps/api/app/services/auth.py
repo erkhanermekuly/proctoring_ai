@@ -149,6 +149,15 @@ async def refresh(db: AsyncSession, *, raw_token: str, ip: str | None, user_agen
         raise Unauthorized("Refresh token отозван", code="refresh_reused")
     if rt.expires_at < now:
         raise Unauthorized("Срок действия refresh token истёк", code="refresh_expired")
+    # Простой сеанса (ТЗ §22). Токен ротируется при каждом обновлении, поэтому created_at
+    # действующего токена — это момент последней активности. Отдельное поле и миграция не нужны.
+    # Клиентский автовыход (useIdleLogout) срабатывает первым; эта проверка страхует случай,
+    # когда вкладку закрыли и вернулись позже: refresh-токен живёт 7 дней и иначе пустил бы обратно.
+    if settings.session_idle_minutes > 0 and now - rt.created_at > timedelta(minutes=settings.session_idle_minutes):
+        await db.execute(update(RefreshToken).where(RefreshToken.family_id == rt.family_id, RefreshToken.revoked_at.is_(None)).values(revoked_at=now))
+        await write_audit(db, action="auth.session_idle_expired", object_type="user", object_id=rt.user_id, actor_id=rt.user_id, organization_id=None, ip=ip, user_agent=user_agent, details={"idle_minutes": settings.session_idle_minutes})
+        await db.commit()
+        raise Unauthorized("Сеанс завершён из-за бездействия", code="session_idle")
     user = (await db.execute(select(User).options(selectinload(User.roles).selectinload(UserRole.role)).where(User.id == rt.user_id))).scalar_one_or_none()
     if user is None or not user.is_active:
         raise Unauthorized("Пользователь деактивирован", code="user_inactive")

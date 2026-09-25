@@ -34,10 +34,24 @@ def verify_pending_uploads() -> dict:
 
     async def _run(db):  # noqa: ANN001, ANN202
         rows = (await db.execute(select(MediaFile).where(MediaFile.status == MediaStatus.UPLOADED).limit(200))).scalars().all()
-        out = {"checked": len(rows), "verified": 0, "failed": 0}
+        out = {"checked": len(rows), "verified": 0, "failed": 0, "expired": 0}
         for m in rows:
             m = await _verify(db, m)
             out["verified" if m.status == MediaStatus.VERIFIED else "failed"] += 1 if m.status in (MediaStatus.VERIFIED, MediaStatus.FAILED) else 0
+
+        # Загрузка была начата (presign), но не завершена: клип не доехал. Раньше такие записи
+        # висели в PENDING бесконечно и выглядели как доставленное доказательство (ADR-017).
+        from datetime import timedelta
+
+        from app.core.config import settings
+        from app.core.time import utcnow
+
+        deadline = utcnow() - timedelta(minutes=settings.pending_upload_timeout_minutes)
+        stale = (await db.execute(select(MediaFile).where(MediaFile.status == MediaStatus.PENDING, MediaFile.created_at < deadline).limit(500))).scalars().all()
+        for m in stale:
+            m.status = MediaStatus.FAILED
+            db.add(m)
+            out["expired"] += 1
         return out
 
     return run_with_db(_run)
