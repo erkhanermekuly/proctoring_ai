@@ -1,9 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Ботагөз және қошқар мүйіз">
-  <rect width="64" height="64" rx="14" fill="#0e6f8c"/>
-  <g fill="none" stroke="#e9c069" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M32 7 57 32 32 57 7 32Z" stroke-width="4"/>
-    <g transform="translate(32 49) scale(0.295) translate(-50 -84)">
-      <path d="M50 98V58M50 58C50 38 37 25 20 25 8 25 0 34 0 46c0 10 8 18 18 18 8 0 14-6 14-13 0-6-5-11-11-11M50 58c0-20 13-33 30-33 12 0 20 9 20 21 0 10-8 18-18 18-8 0-14-6-14-13 0-6 5-11 11-11" stroke-width="17"/>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Proctoring AI">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#b)"/>
+  <path d="M32 12 50 18v14c0 11-7 19-18 23-11-4-18-12-18-23V18Z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="32" cy="31" r="5.6" fill="#fff"/>
+  <path d="M22 48c0-6 4-9 10-9s10 3 10 9Z" fill="#fff"/>
 </svg>

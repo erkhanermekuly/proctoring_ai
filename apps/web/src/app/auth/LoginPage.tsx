@@ -8,7 +8,8 @@ import { Field } from '@/shared/ui/Field';
 import { Alert } from '@/shared/ui/Alert';
 import { LanguageSwitcher } from '@/shared/ui/LanguageSwitcher';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
-import { KazMark, KazRosette, OrnamentFrieze } from '@/shared/ui/Ornament';
+import { KazRosette, OrnamentFrieze } from '@/shared/ui/Ornament';
+import { BrandMark } from '@/shared/ui/BrandMark';
 import { Icon } from '@/shared/ui/Icon';
 
 /**
@@ -139,7 +140,7 @@ export function LoginPage() {
         <div className="auth-card">
           <div className="auth-card__head">
             <span className="brand">
-              <KazMark size={34} className="brand__mark" />
+              <BrandMark size={34} className="brand__mark" />
               <span className="brand__text">
                 <span>{t('app.short')}</span>
                 <span className="brand__sub">{t('auth.login')}</span>

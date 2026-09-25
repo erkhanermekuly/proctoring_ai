@@ -1,8 +1,9 @@
 /**
  * Дизайн-токены платформы онлайн-прокторинга (@proctoring/ui).
  *
- * Визуальный язык: казахстанская айдентика — көк (небесная синева флага), алтын (золото солнца и орнамента),
- * дала (степные тёплые нейтрали). Орнаментальные акценты — ою-өрнек (қошқар мүйіз, шаңырақ, ботагөз, су).
+ * Визуальный язык: синий бренда Proctoring AI (цвет щита на знаке платформы) как основной,
+ * алтын (золото) — вспомогательный акцент, дала (степные тёплые нейтрали) — нейтрали.
+ * Орнаментальные элементы ою-өрнек (қошқар мүйіз, шаңырақ, ботагөз, су) остаются точечным декором.
  * Контраст текста и интерактивных элементов соответствует WCAG 2.1 AA (ТЗ §27): ≥ 4.5:1 для текста,
  * ≥ 3:1 для границ ииндикаторов состояния. Тема переключается через [data-theme] либо prefers-color-scheme.
  */
@@ -24,14 +25,14 @@
   --border: #d3dee7;
   --border-strong: #b6c6d3;
 
-  /* --- Бренд: көк (небо) --- */
-  --primary: #0e6f8c;
-  --primary-hover: #0a5972;
-  --primary-active: #084658;
+  /* --- Бренд: синий со знака Proctoring AI (щит) --- */
+  --primary: #1d4ed8;
+  --primary-hover: #1a3fae;
+  --primary-active: #16358f;
   --primary-contrast: #ffffff;
-  --primary-soft: #e0f1f7;
-  --primary-soft-2: #c7e5ef;
-  --primary-line: #7fc4d9;
+  --primary-soft: #e8efff;
+  --primary-soft-2: #cfe0ff;
+  --primary-line: #93b4f7;
 
   /* --- Акцент: алтын (золото орнамента) --- */
   --gold: #c58b1a;
@@ -43,11 +44,11 @@
   --ornament-opacity: 0.14;
   --ornament-opacity-strong: 0.3;
 
-  /* --- Hero-панель: глубокий градиент көк, текст всегда светлый (белый на #0b5f7a — 6.3:1, AA) --- */
-  --hero-from: #0b5f7a;
-  --hero-to: #083d52;
+  /* --- Hero-панель: глубокий градиент бренда, текст всегда светлый (белый на #1d4ed8 — 6.7:1, AA) --- */
+  --hero-from: #1d4ed8;
+  --hero-to: #142f80;
   --hero-text: #ffffff;
-  --hero-glow: #56c5e3;
+  --hero-glow: #60a5fa;
 
   /* --- Семантика --- */
   --success: #157a4a;
@@ -56,8 +57,8 @@
   --warning-soft: #fdf1dc;
   --danger: #b02a2a;
   --danger-soft: #fdeaea;
-  --info: #0e6f8c;
-  --info-soft: #e0f1f7;
+  --info: #1d4ed8;
+  --info-soft: #e8efff;
   --technical: #5b4b9a;
   --technical-soft: #efeafb;
   --focus: #b45309;
@@ -140,13 +141,13 @@
     --muted-2: #7d93a6;
     --border: #26405a;
     --border-strong: #365a7a;
-    --primary: #56c5e3;
-    --primary-hover: #7ad4ec;
-    --primary-active: #9ce0f4;
-    --primary-contrast: #04141d;
-    --primary-soft: #10303f;
-    --primary-soft-2: #16465c;
-    --primary-line: #2b6d88;
+    --primary: #8ab4ff;
+    --primary-hover: #a6c7ff;
+    --primary-active: #c2dbff;
+    --primary-contrast: #06122b;
+    --primary-soft: #14284a;
+    --primary-soft-2: #1c3a68;
+    --primary-line: #3d63a8;
     --gold: #e9c069;
     --gold-text: #f0cd85;
     --gold-soft: #2a2110;
@@ -155,18 +156,18 @@
     --ornament-strong: #f3d79a;
     --ornament-opacity: 0.16;
     --ornament-opacity-strong: 0.34;
-    --hero-from: #0f3d52;
-    --hero-to: #0a2330;
-    --hero-text: #eaf6fb;
-    --hero-glow: #56c5e3;
+    --hero-from: #16305e;
+    --hero-to: #0b1a36;
+    --hero-text: #eaf1ff;
+    --hero-glow: #60a5fa;
     --success: #56cd8f;
     --success-soft: #0e2a1e;
     --warning: #f0b74a;
     --warning-soft: #2c2110;
     --danger: #ff8781;
     --danger-soft: #2e1414;
-    --info: #56c5e3;
-    --info-soft: #10303f;
+    --info: #8ab4ff;
+    --info-soft: #14284a;
     --technical: #b8a6f0;
     --technical-soft: #1e1b33;
     --focus: #ffc14d;
@@ -196,13 +197,13 @@
   --muted-2: #7d93a6;
   --border: #26405a;
   --border-strong: #365a7a;
-  --primary: #56c5e3;
-  --primary-hover: #7ad4ec;
-  --primary-active: #9ce0f4;
-  --primary-contrast: #04141d;
-  --primary-soft: #10303f;
-  --primary-soft-2: #16465c;
-  --primary-line: #2b6d88;
+  --primary: #8ab4ff;
+  --primary-hover: #a6c7ff;
+  --primary-active: #c2dbff;
+  --primary-contrast: #06122b;
+  --primary-soft: #14284a;
+  --primary-soft-2: #1c3a68;
+  --primary-line: #3d63a8;
   --gold: #e9c069;
   --gold-text: #f0cd85;
   --gold-soft: #2a2110;
@@ -211,18 +212,18 @@
   --ornament-strong: #f3d79a;
   --ornament-opacity: 0.16;
   --ornament-opacity-strong: 0.34;
-  --hero-from: #0f3d52;
-  --hero-to: #0a2330;
-  --hero-text: #eaf6fb;
-  --hero-glow: #56c5e3;
+  --hero-from: #16305e;
+  --hero-to: #0b1a36;
+  --hero-text: #eaf1ff;
+  --hero-glow: #60a5fa;
   --success: #56cd8f;
   --success-soft: #0e2a1e;
   --warning: #f0b74a;
   --warning-soft: #2c2110;
   --danger: #ff8781;
   --danger-soft: #2e1414;
-  --info: #56c5e3;
-  --info-soft: #10303f;
+  --info: #8ab4ff;
+  --info-soft: #14284a;
   --technical: #b8a6f0;
   --technical-soft: #1e1b33;
   --focus: #ffc14d;
@@ -252,14 +253,14 @@
   --muted-2: #333333;
   --border: #000000;
   --border-strong: #000000;
-  --primary: #00405a;
-  --primary-hover: #002c3e;
+  --primary: #00307a;
+  --primary-hover: #001f52;
   --primary-contrast: #ffffff;
-  --primary-soft: #e6f2f7;
+  --primary-soft: #e6edff;
   --gold-text: #5a3f00;
   --ornament-opacity: 0.05;
-  --hero-from: #00405a;
-  --hero-to: #00405a;
+  --hero-from: #00307a;
+  --hero-to: #00307a;
   --hero-text: #ffffff;
   --hero-glow: transparent;
   --success: #005c30;
