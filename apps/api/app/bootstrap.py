@@ -128,7 +128,8 @@ def _policy_config(mode: str) -> dict[str, Any]:
         "detectors": detectors,
         # identity threshold 0.4: confidence = 1 − расстояние face-api, т.е. distance < 0.6 как в OpenProctorAI (ADR-022)
         "thresholds": {"face_missing_seconds": 3, "head_away_seconds": 4, "gaze_away_seconds": 6, "phone_confirmation_seconds": 2, "multiple_faces_seconds": 1.5, "voice_activity_seconds": 1, "identity_periodic_minutes": 10, "identity_threshold": IDENTITY_THRESHOLD},
-        "identity": {"face_verification": mode != "MANUAL", "liveness": "active", "threshold": IDENTITY_THRESHOLD, "periodic_minutes": 10, "store_biometric_template": False},
+        # liveness "passive": живое лицо в кадре, без задания «моргните» — проверка одним снимком (ADR-024)
+        "identity": {"face_verification": mode != "MANUAL", "liveness": "passive", "threshold": IDENTITY_THRESHOLD, "periodic_minutes": 10, "store_biometric_template": False},
         "evidence": {"pre_seconds": 8, "post_seconds": 8, "retention_days": 90, "screen_clips": True, "audio": True},
         "offline": {"policy": "continue", "grace_seconds": 300, "heartbeat_seconds": 10},
         "browser": {"require_fullscreen": True, "require_screen_share": True, "block_copy_paste": True, "lockdown": "web"},
@@ -171,6 +172,12 @@ async def ensure_policies(db: AsyncSession, profiles: dict[str, AIProfile], admi
                 if cfg_section.get(key) == LEGACY_IDENTITY_THRESHOLD:
                     cfg_section[key] = IDENTITY_THRESHOLD
                     setattr(row, section, cfg_section)
+            db.add(row)
+            await db.flush()
+        if (row.identity or {}).get("liveness") == "active":
+            # системный шаблон: активный liveness (задание «моргните») заменён пассивным — лицо в кадре (ADR-024).
+            # Политики организаций не трогаем, активные сессии работают со своим snapshot (ADR-007)
+            row.identity = {**row.identity, "liveness": "passive"}
             db.add(row)
             await db.flush()
         out[mode] = row

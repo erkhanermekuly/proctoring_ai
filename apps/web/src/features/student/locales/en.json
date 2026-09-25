@@ -152,7 +152,7 @@
   },
   "identity": {
     "title": "Identity verification",
-    "hint": "Place your face in the frame in good lighting. If frame quality is low, the check will ask you to retry — this is not a violation.",
+    "hint": "Look at the camera in good lighting — nothing to press, the snapshot is taken automatically. If the frame is poor, the check will ask you to retry: this is not a violation.",
     "faceVerify": "Comparison with reference photo",
     "liveness": "Presence check (liveness)",
     "challenge": {
@@ -171,7 +171,10 @@
     "waiting": "Waiting for proctor confirmation…",
     "quality": "Frame quality",
     "confidence": "Match",
-    "privacy": "The frame is used only for identity verification and stored per the organization's policy."
+    "privacy": "The frame is used only for identity verification and stored per the organization's policy.",
+    "auto": "Look at the camera — the check starts by itself in a second",
+    "running": "Checking…",
+    "retry": "Retry"
   },
   "start": {
     "title": "All set",

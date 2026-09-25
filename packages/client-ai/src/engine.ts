@@ -381,8 +381,18 @@ export class ProctoringEngine {
     const base = { confidence: 0, quality_score: 0, model_version: modelVersion, challenge: null, timestamp: toIso(this.clock.nowMs()) };
     if (!this.running || !this.video) return { ...base, result: 'retry', reason: 'no_video' };
     const models = this.models;
-    if (!models?.faceReady) return { ...base, result: 'retry', reason: 'model_unavailable', challenge: kind === 'face_verify' ? null : { kind: 'blink' } };
-    if (kind !== 'face_verify') {
+    if (!models?.faceReady) return { ...base, result: 'retry', reason: 'model_unavailable', challenge: kind === 'liveness_active' ? { kind: 'blink' } : null };
+    if (kind === 'liveness_passive') {
+      // присутствие одним снимком (ADR-024): живое лицо в кадре — пройдено, без задания и ожидания
+      const doc = this.doc();
+      if (!doc) return { ...base, result: 'retry', reason: 'no_document' };
+      const snap = await captureSnapshot(this.video, doc);
+      const face = await models.detectSingleFace(snap, { ...FACE_CHECK_OPTIONS, landmarks: true });
+      if (!face) return { ...base, result: 'retry', reason: 'no_face' };
+      const score = Math.round(clamp01(face.score) * 1000) / 1000;
+      return { result: 'passed', confidence: score, quality_score: score, model_version: modelVersion, challenge: null, reason: null, timestamp: toIso(this.clock.nowMs()) };
+    }
+    if (kind === 'liveness_active') {
       const outcome = await verifyLivenessBlink(models, this.video, opts.timeoutMs ?? 4500);
       return {
         result: outcome.passed ? 'passed' : 'failed',
