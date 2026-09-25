@@ -130,7 +130,8 @@ def _policy_config(mode: str) -> dict[str, Any]:
         "thresholds": {"face_missing_seconds": 3, "head_away_seconds": 4, "gaze_away_seconds": 6, "phone_confirmation_seconds": 2, "multiple_faces_seconds": 1.5, "voice_activity_seconds": 1, "identity_periodic_minutes": 10, "identity_threshold": IDENTITY_THRESHOLD},
         # liveness "passive": живое лицо в кадре, без задания «моргните» — проверка одним снимком (ADR-024)
         "identity": {"face_verification": mode != "MANUAL", "liveness": "passive", "threshold": IDENTITY_THRESHOLD, "periodic_minutes": 10, "store_biometric_template": False},
-        "evidence": {"pre_seconds": 8, "post_seconds": 8, "retention_days": 90, "screen_clips": True, "audio": True},
+        # 10 с до нарушения и 8 после (ТЗ §16 допускает 5–10); окно доезжает до движка студента (ADR-025)
+        "evidence": {"pre_seconds": 10, "post_seconds": 8, "retention_days": 90, "screen_clips": True, "audio": True},
         "offline": {"policy": "continue", "grace_seconds": 300, "heartbeat_seconds": 10},
         "browser": {"require_fullscreen": True, "require_screen_share": True, "block_copy_paste": True, "lockdown": "web"},
         "privacy": {"notice_version": "2026-09", "live_video_allowed": mode in {"MANUAL", "HYBRID"}, "screen_monitoring": mode in {"MANUAL", "HYBRID"}},
@@ -178,6 +179,13 @@ async def ensure_policies(db: AsyncSession, profiles: dict[str, AIProfile], admi
             # системный шаблон: активный liveness (задание «моргните») заменён пассивным — лицо в кадре (ADR-024).
             # Политики организаций не трогаем, активные сессии работают со своим snapshot (ADR-007)
             row.identity = {**row.identity, "liveness": "passive"}
+            db.add(row)
+            await db.flush()
+        ev = row.evidence or {}
+        if ev.get("pre_seconds") == 8 and ev.get("post_seconds") == 8:
+            # системный шаблон со старым окном: пишем 10 с до нарушения — верхняя граница ТЗ §16 (ADR-025).
+            # Меняем только нетронутый дефолт 8/8; осознанно выставленные значения сохраняются
+            row.evidence = {**ev, "pre_seconds": 10, "post_seconds": 8}
             db.add(row)
             await db.flush()
         out[mode] = row

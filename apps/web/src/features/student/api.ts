@@ -52,9 +52,11 @@ export const studentApi = {
   events: (id: string, events: unknown[]) => api.post<{ accepted: number; duplicates: number; rejected: unknown[]; acked_event_seq: number; server_time: string }>(`/sessions/${id}/events`, { events, client_time: new Date().toISOString() }),
   presign: (body: Record<string, unknown>) => api.post<{ media_id: string; upload_mode: 'presigned' | 'backend_stream'; upload: { url: string | null; method: string; headers: Record<string, string> }; stream_upload_path: string }>('/media/presign', body),
   complete: (mediaId: string, body: Record<string, unknown>) => api.post(`/media/${mediaId}/complete`, body),
-  streamUpload: (path: string, blob: Blob, filename: string) => {
+  streamUpload: (path: string, blob: Blob, filename: string, clientEventIds?: string[]) => {
     const fd = new FormData();
     fd.append('file', blob, filename);
+    // по этим id сервер связывает клип с инцидентом — так же, как при presigned-загрузке
+    if (clientEventIds?.length) fd.append('client_event_ids', clientEventIds.join(','));
     return api.post(path, fd);
   },
   messages: (id: string) => api.get<{ id: string; kind: string; text: string; created_at: string; read_at: string | null }[]>(`/proctor/sessions/${id}/messages`),

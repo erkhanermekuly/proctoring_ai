@@ -152,11 +152,17 @@ export class EvidenceUploader {
           started_at: clip.startedAt, ended_at: clip.endedAt, trigger_at: clip.triggerAt, pre_seconds: clip.preSeconds, post_seconds: clip.postSeconds, size_bytes: clip.blob.size, sha256: clip.sha256, codec: clip.codec, duration_ms: clip.durationMs,
         });
         if (pres.upload_mode === 'presigned' && pres.upload.url) {
-          const r = await fetch(pres.upload.url, { method: 'PUT', headers: pres.upload.headers, body: clip.blob });
-          if (!r.ok) throw new Error(`put ${r.status}`);
-          await studentApi.complete(pres.media_id, { sha256: clip.sha256, size_bytes: clip.blob.size, duration_ms: clip.durationMs, codec: clip.codec, etag: r.headers.get('etag') ?? undefined, client_event_ids: clip.clientEventIds });
+          try {
+            const r = await fetch(pres.upload.url, { method: 'PUT', headers: pres.upload.headers, body: clip.blob });
+            if (!r.ok) throw new Error(`put ${r.status}`);
+            await studentApi.complete(pres.media_id, { sha256: clip.sha256, size_bytes: clip.blob.size, duration_ms: clip.durationMs, codec: clip.codec, etag: r.headers.get('etag') ?? undefined, client_event_ids: clip.clientEventIds });
+          } catch {
+            // хранилище недоступно браузеру напрямую (смешанное содержимое https→http, firewall, CORS):
+            // отдаём клип через backend streaming (ADR-017), иначе доказательство не доедет вообще
+            await studentApi.streamUpload(pres.stream_upload_path, clip.blob, `${pres.media_id}.${ext}`, clip.clientEventIds);
+          }
         } else {
-          await studentApi.streamUpload(pres.stream_upload_path, clip.blob, `${pres.media_id}.${ext}`);
+          await studentApi.streamUpload(pres.stream_upload_path, clip.blob, `${pres.media_id}.${ext}`, clip.clientEventIds);
         }
         this.queue.shift();
         this.onQueue?.(this.queue.length);
@@ -203,12 +209,16 @@ export async function startEngine(
   const req = session.requirements;
   const sender = new EventSender(session.id);
   const uploader = new EvidenceUploader(session.id, cb.onUploadQueue);
-  // Окно evidence (15 с до / 5 с после) и частота проверок (1 с, предметы — 2 с) заданы логикой OpenProctorAI в движке.
+  // Окно evidence берётся из политики, зафиксированной на старте сессии (ADR-007, ADR-025):
+  // администратор задаёт «сколько секунд до и после нарушения записывать», ТЗ §16 — 5–10 с.
+  const ev = (req.evidence ?? {}) as { pre_seconds?: number; post_seconds?: number };
+  // Частота проверок (1 с, предметы — 2 с) задана логикой OpenProctorAI в движке.
   const config = {
     modelsBaseUrl: import.meta.env.VITE_MODELS_BASE_URL ?? '/models',
     sessionId: session.id,
     detectors: req.detectors ?? {},
     sensitivity: req.sensitivity ?? {},
+    evidence: { preSeconds: Number(ev.pre_seconds), postSeconds: Number(ev.post_seconds) },
     monitoring: opts.monitoring ?? true,
     clockOffsetMs: getClockOffsetMs(),
     modelVersions: req.model_versions ?? {},

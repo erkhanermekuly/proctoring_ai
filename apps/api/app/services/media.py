@@ -98,6 +98,23 @@ def _link_incident_by_events(db: AsyncSession, media: MediaFile, event_ids: list
     pass
 
 
+async def _link_incident(db: AsyncSession, media: MediaFile, *, incident_id: str | None, client_event_ids: list[str] | None) -> None:
+    """Привязка клипа к инциденту: явный incident_id, иначе — инцидент событий, из-за которых клип снят.
+
+    На момент presign инцидента обычно ещё нет: события группируются в инцидент на сервере уже после
+    того, как клиент начал загрузку. Поэтому связь устанавливается при завершении загрузки — любым
+    из двух путей (presigned complete или backend streaming), иначе evidence останется «ничьим».
+    """
+    if incident_id and not media.incident_id:
+        inc = (await db.execute(select(Incident).where(Incident.id == incident_id, Incident.session_id == media.session_id))).scalar_one_or_none()
+        if inc:
+            media.incident_id = inc.id
+    if not media.incident_id and client_event_ids:
+        inc_id = (await db.execute(select(ProctoringEvent.incident_id).where(ProctoringEvent.session_id == media.session_id, ProctoringEvent.client_event_id.in_(client_event_ids), ProctoringEvent.incident_id.is_not(None)).limit(1))).scalar_one_or_none()
+        if inc_id:
+            media.incident_id = inc_id
+
+
 async def complete_upload(db: AsyncSession, user: CurrentUser, media: MediaFile, data: CompleteIn) -> MediaFile:
     if media.owner_id != user.id:
         raise Forbidden("Нет доступа")
@@ -117,16 +134,7 @@ async def complete_upload(db: AsyncSession, user: CurrentUser, media: MediaFile,
     if data.client_event_ids:
         meta["client_event_ids"] = data.client_event_ids
     media.meta = meta or None
-    if data.incident_id and not media.incident_id:
-        inc = (await db.execute(select(Incident).where(Incident.id == data.incident_id, Incident.session_id == media.session_id))).scalar_one_or_none()
-        if inc:
-            media.incident_id = inc.id
-    if not media.incident_id:
-        ids = list(meta.get("client_event_ids") or [])
-        if ids:
-            inc_id = (await db.execute(select(ProctoringEvent.incident_id).where(ProctoringEvent.session_id == media.session_id, ProctoringEvent.client_event_id.in_(ids), ProctoringEvent.incident_id.is_not(None)).limit(1))).scalar_one_or_none()
-            if inc_id:
-                media.incident_id = inc_id
+    await _link_incident(db, media, incident_id=data.incident_id, client_event_ids=list(meta.get("client_event_ids") or []))
     db.add(media)
     await db.flush()
     metrics.evidence_uploads_total.inc()
@@ -143,8 +151,12 @@ async def complete_upload(db: AsyncSession, user: CurrentUser, media: MediaFile,
     return media
 
 
-async def stream_upload(db: AsyncSession, user: CurrentUser, media: MediaFile, content: bytes, content_type: str | None) -> MediaFile:
-    """Fallback: загрузка через backend (ТЗ §16), файл сохраняется в MinIO сервером."""
+async def stream_upload(db: AsyncSession, user: CurrentUser, media: MediaFile, content: bytes, content_type: str | None, client_event_ids: list[str] | None = None) -> MediaFile:
+    """Fallback: загрузка через backend (ТЗ §16), файл сохраняется в MinIO сервером.
+
+    Клип привязывается к инциденту так же, как при presigned-загрузке: иначе evidence, доставленное
+    запасным путём, оставалось бы не связанным с нарушением и не попадало бы в карточку инцидента.
+    """
     if media.owner_id != user.id:
         raise Forbidden("Нет доступа")
     sha = hashlib.sha256(content).hexdigest()
@@ -166,6 +178,9 @@ async def stream_upload(db: AsyncSession, user: CurrentUser, media: MediaFile, c
     media.upload_attempts += 1
     media.status = MediaStatus.VERIFIED if (stored or settings.is_test) else MediaStatus.FAILED
     media.sha256_verified = stored or settings.is_test
+    if client_event_ids:
+        media.meta = {**(media.meta or {}), "client_event_ids": client_event_ids}
+    await _link_incident(db, media, incident_id=None, client_event_ids=client_event_ids or list((media.meta or {}).get("client_event_ids") or []))
     if not (stored or settings.is_test):
         metrics.evidence_upload_failures.inc()
     else:

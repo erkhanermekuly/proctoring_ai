@@ -72,7 +72,9 @@ class Settings(BaseSettings):
     webrtc_ice_servers: list[dict[str, Any]] = Field(default_factory=list)
     live_frame_max_bytes: int = 350_000
 
-    evidence_pre_seconds_default: int = 8
+    # ТЗ §16: 5–10 с до и после события. 10 с до — верхняя граница: чем больше контекста
+    # перед нарушением видит проктор, тем обоснованнее решение (ADR-025)
+    evidence_pre_seconds_default: int = 10
     evidence_post_seconds_default: int = 8
     evidence_retention_days_default: int = 90
     audit_retention_days_default: int = 730
