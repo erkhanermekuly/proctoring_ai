@@ -17,12 +17,17 @@
 | 9 | frame-ancestors | CSP `frame-ancestors 'none'` + `X-Frame-Options: DENY` | `core/middleware.py` | Реализовано |
 | 10 | X-Content-Type-Options | `nosniff`; также `Referrer-Policy`, `Permissions-Policy`, COOP, `Cache-Control: no-store` | `core/middleware.py` | Реализовано |
 | 11 | Rate limiting: auth | 10/60 на IP и на email; отдельно mfa/refresh | `core/ratelimit.py`, `api/v1/auth.py` | Реализовано |
-| 12 | Rate limiting: upload | 60/60 (`check_rate_limit("upload")` в presign/complete) | `core/ratelimit.py`; `api/v1/media.py` | Частично (media.py) |
-| 13 | Rate limiting: event ingestion | 600/60 на сессию | `core/ratelimit.py`; `api/v1/sessions.py` | Частично (sessions.py) |
+| 12 | Rate limiting: upload | 60/60 (`check_rate_limit("upload")` в presign/complete/stream) | `core/ratelimit.py`; `api/v1/media.py` | Реализовано |
+| 13 | Rate limiting: event ingestion | 600/60 на сессию | `core/ratelimit.py`; `api/v1/incidents.py` | Реализовано |
+| 13a | Rate limiting: ход сессии | 240/60 — создание, system-check, согласие, старт, автосохранение, heartbeat, сдача | `core/ratelimit.py`; `api/v1/sessions.py` | Реализовано |
+| 13b | Rate limiting: идентификация | 30/60 — сверка лица и выдача эталонного фото | `core/ratelimit.py`; `api/v1/identity.py` | Реализовано |
 | 14 | Rate limiting: admin API | 300/60 | `core/ratelimit.py`; админ-роутеры | Частично |
 | 15 | Secrets через Vault/K8s Secrets | все секреты только из env (`Settings`), `secret_ref` для интеграций, `.env.example` — заглушки | `core/config.py`, `models/admin.py::IntegrationConnection.secret_ref` | Реализовано (интеграция с Vault — deployment) |
 | 16 | Audit: actor, action, object, old/new, IP/device, timestamp | `write_audit` + hash-chain; `correlation_id`, `user_agent`, `device` | `core/audit.py`, `models/admin.py::AuditLog` | Реализовано |
+| 15a | Секреты по умолчанию запрещены в production | старт прерывается, если `JWT_SECRET` или `MINIO_SECRET_KEY` совпадают со значениями из репозитория | `main.py::check_production_secrets` | Реализовано |
+| 16a | Проверка загружаемых доказательств | размер ≤ `MAX_UPLOAD_BYTES` (64 МБ), формат по сигнатуре файла, а не по клиентскому Content-Type | `services/media.py::detect_media_format`, `api/v1/media.py` | Реализовано |
 | 17 | Раздельные права на результаты и evidence/биометрию | `results:*`, `evidence:read/download`, `biometrics:read` — независимые permissions | `core/rbac.py`, [rbac-matrix.md](rbac-matrix.md) | Реализовано |
+| 17a | Настройки прокторинга закрыты от студента | `policies:read` и `ai:read` отделены от `*:manage`; пороги детекторов и чувствительность видны только сотрудникам | `core/rbac.py`, `api/v1/policies.py`, `api/v1/ai.py` | Реализовано |
 | 18 | Privacy by design: минимизация, purpose limitation, retention, аудит доступа | события вместо видео, event-based evidence, retention rules, аудит просмотра evidence | ADR-001/002/017, `models/admin.py::RetentionRule`, [data-flow-privacy.md](../architecture/data-flow-privacy.md) | Реализовано (retention worker — `worker/tasks/retention.py`, Планируется) |
 | 19 | On-premise: все данные в инфраструктуре заказчика | Docker Compose/K8s, MySQL/Redis/MinIO/модели локально, внешние вызовы только к системам вуза | `infra/`, ADR-016 | Реализовано |
 | 20 | AI-модель и policy version фиксируются при старте сессии | `policy_snapshot`, `ai_profile_snapshot`, `model_versions`, `*_version` | `models/exam.py::ExamSession`, ADR-014 | Реализовано (модель) / Частично (заполнение — sessions.py) |
