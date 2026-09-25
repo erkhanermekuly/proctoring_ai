@@ -23,7 +23,7 @@ import { useToast } from '@/shared/ui/Toast';
 import { fmtDateTime } from '@/shared/utils/format';
 
 const TABS = ['settings', 'questions', 'assignments', 'sessions', 'results', 'stats'] as const;
-type Action = 'publish' | 'unpublish' | 'archive';
+type Action = 'publish' | 'unpublish' | 'archive' | 'delete';
 
 export function ExamDetailPage() {
   const { t } = useTranslation(['teacher', 'common']);
@@ -50,6 +50,12 @@ export function ExamDetailPage() {
   const archived = exam.status === 'ARCHIVED';
   const update = (e: Exam) => setData(e);
   async function doAction(kind: Action) {
+    if (kind === 'delete') {
+      await teacherApi.deleteExam(examId);
+      toast.success(t('examDetail.toast.deleted'));
+      navigate('/teacher');
+      return;
+    }
     const fn = kind === 'publish' ? teacherApi.publish : kind === 'unpublish' ? teacherApi.unpublish : teacherApi.archive;
     update(await fn(examId));
     toast.success(t(`examDetail.toast.${kind === 'publish' ? 'published' : kind === 'unpublish' ? 'unpublished' : 'archived'}`));
@@ -105,8 +111,14 @@ export function ExamDetailPage() {
               </Button>
             )}
             {!archived && has('exams:write') && (
-              <Button variant="danger" icon="trash" onClick={() => setConfirm('archive')}>
+              <Button icon="audit" onClick={() => setConfirm('archive')}>
                 {t('examDetail.archive')}
+              </Button>
+            )}
+            {/* удаление — только пока по экзамену никто не сдавал: иначе пропали бы результаты */}
+            {has('exams:write') && sessionCount === 0 && (
+              <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>
+                {t('examDetail.delete')}
               </Button>
             )}
           </>
@@ -148,7 +160,7 @@ export function ExamDetailPage() {
         open={confirm !== null}
         title={confirm ? t(`examDetail.confirm.${confirm}.title`) : ''}
         text={confirm ? t(`examDetail.confirm.${confirm}.text`) : undefined}
-        danger={confirm === 'archive'}
+        danger={confirm === 'archive' || confirm === 'delete'}
         onClose={() => setConfirm(null)}
         onConfirm={async () => {
           if (confirm) await doAction(confirm);

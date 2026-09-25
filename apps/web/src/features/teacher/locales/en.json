@@ -113,8 +113,13 @@
       "unpublish": {
         "text": "Students will not be able to start new sessions until it is published again.",
         "title": "Unpublish the exam?"
+      },
+      "delete": {
+        "title": "Delete the exam permanently?",
+        "text": "The exam, its sections, own-bank questions and assignments will be deleted irreversibly. Deletion is available while nobody has taken the exam."
       }
     },
+    "delete": "Delete",
     "duplicate": "Duplicate",
     "noQuestionsHint": "Add at least one question on the “Questions” tab before publishing",
     "publish": "Publish",
@@ -124,7 +129,8 @@
       "failed": "Action was not completed",
       "published": "Exam published",
       "saved": "Exam settings saved",
-      "unpublished": "Exam unpublished"
+      "unpublished": "Exam unpublished",
+      "deleted": "Exam deleted"
     },
     "unpublish": "Unpublish",
     "version": "version {{v}}"
@@ -236,6 +242,10 @@
     "course": "Course",
     "create": "New exam",
     "createTitle": "Create exam",
+    "delete": "Delete",
+    "deleteText": "The exam cannot be restored. If it has already been taken, use the archive instead.",
+    "deleteTitle": "Delete the exam permanently?",
+    "deleted": "Exam deleted",
     "duplicate": "Duplicate",
     "duplicateSuffix": "{{title}} (copy)",
     "duplicateText": "A draft with the same settings and sections will be created. Assignments, sessions and results are not copied.",

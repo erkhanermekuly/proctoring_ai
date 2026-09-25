@@ -174,6 +174,8 @@ export const teacherApi = {
   publish: (id: string) => api.post<Exam>(`/exams/${id}/publish`),
   unpublish: (id: string) => api.post<Exam>(`/exams/${id}/unpublish`),
   archive: (id: string) => api.post<Exam>(`/exams/${id}/archive`),
+  // полное удаление: доступно, пока по экзамену нет сессий (иначе только архив)
+  deleteExam: (id: string) => api.delete<{ ok: boolean }>(`/exams/${id}`),
   addSection: (examId: string, body: SectionInput) => api.post<Exam>(`/exams/${examId}/sections`, body),
   updateSection: (examId: string, sectionId: string, body: SectionInput) => api.patch<Exam>(`/exams/${examId}/sections/${sectionId}`, body),
   deleteSection: (examId: string, sectionId: string) => api.delete<Exam>(`/exams/${examId}/sections/${sectionId}`),

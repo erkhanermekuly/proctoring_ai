@@ -144,9 +144,17 @@ async def delete_question(db: AsyncSession, user: CurrentUser, question_id: str)
     bank = await get_bank(db, user, q.bank_id)
     if not _can_edit(user, bank):
         raise Forbidden("Удалять вопросы может только владелец банка или администратор")
-    q.is_active = False
-    db.add(q)
-    await write_audit(db, action="question.deactivate", object_type="question", object_id=q.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, ip=user.ip)
+    # ответы студентов держатся на вопросе с ON DELETE CASCADE: удалить отвеченный вопрос —
+    # значит стереть ответы из уже проведённых экзаменов, поэтому он только деактивируется
+    answered = (await db.execute(select(func.count()).select_from(StudentAnswer).where(StudentAnswer.question_id == q.id))).scalar_one()
+    if answered:
+        q.is_active = False
+        db.add(q)
+        await write_audit(db, action="question.deactivate", object_type="question", object_id=q.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, new_values={"reason": "has_answers", "answers": int(answered)}, ip=user.ip)
+        return
+    await write_audit(db, action="question.delete", object_type="question", object_id=q.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, old_values={"text": q.text[:200]}, ip=user.ip)
+    await db.delete(q)
+    await db.flush()
 
 
 # ----------------------------------------------------------- import / export
