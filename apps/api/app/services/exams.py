@@ -140,6 +140,36 @@ async def set_status(db: AsyncSession, user: CurrentUser, exam_id: str, target: 
     return exam
 
 
+async def delete_exam(db: AsyncSession, user: CurrentUser, exam_id: str) -> None:
+    """Полное удаление экзамена (ТЗ §8).
+
+    Удалить можно только экзамен, по которому никто не сдавал: вместе с ним каскадом уходят
+    назначения и секции, а собственный банк вопросов удаляется явно — он держится на exam_id
+    с ON DELETE SET NULL и иначе остался бы сиротой.
+
+    Если по экзамену есть сессии, удаление уничтожило бы результаты, инциденты и доказательства,
+    поэтому такой экзамен только отправляют в архив (ADR-010: история неизменна).
+    """
+    exam = await get_exam(db, user, exam_id)
+    if not can_edit(user, exam):
+        raise Forbidden("Удалить экзамен может только владелец или администратор")
+    sessions = (await db.execute(select(func.count()).select_from(ExamSession).where(ExamSession.exam_id == exam.id))).scalar_one()
+    if sessions:
+        raise ValidationFailed(
+            "По экзамену есть сессии: удаление уничтожило бы результаты и доказательства. Отправьте экзамен в архив",
+            details={"sessions": int(sessions)},
+        )
+    bank = (await db.execute(select(QuestionBank).where(QuestionBank.exam_id == exam.id))).scalars().first()
+    await write_audit(
+        db, action="exam.delete", object_type="exam", object_id=exam.id, actor_id=user.id, actor_role=user.primary_role,
+        organization_id=user.organization_id, old_values={"title": exam.title, "status": exam.status.value}, ip=user.ip, user_agent=user.user_agent,
+    )
+    if bank is not None:
+        await db.delete(bank)
+    await db.delete(exam)
+    await db.flush()
+
+
 # ---------------------------------------------------------------- sections
 async def _check_questions(db: AsyncSession, user: CurrentUser, question_ids: list[str]) -> None:
     if not question_ids:

@@ -94,6 +94,13 @@ async def archive(exam_id: str, user: CurrentUser = Depends(require(Perm.EXAMS_W
     return _exam_out(await svc.get_exam(db, user, exam_id))
 
 
+@router.delete("/{exam_id}", response_model=OkResponse)
+async def delete_exam(exam_id: str, user: CurrentUser = Depends(require(Perm.EXAMS_WRITE)), db: AsyncSession = Depends(get_db, scope="function")) -> OkResponse:
+    """Удалить экзамен полностью. Доступно, пока по нему нет сессий; иначе — только архив."""
+    await svc.delete_exam(db, user, exam_id)
+    return OkResponse(message="Экзамен удалён")
+
+
 @router.post("/{exam_id}/sections", response_model=ExamOut, status_code=201)
 async def add_section(exam_id: str, body: SectionCreate, user: CurrentUser = Depends(require(Perm.EXAMS_WRITE)), db: AsyncSession = Depends(get_db, scope="function")) -> ExamOut:
     return _exam_out(await svc.add_section(db, user, exam_id, body))
