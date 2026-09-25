@@ -106,8 +106,13 @@
 
 .pr-queue { display: flex; flex-direction: column; gap: var(--s-3); }
 .pr-queue__item { display: flex; gap: var(--s-3); align-items: flex-start; }
-.pr-queue__item--active { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: var(--r-md); }
-.pr-queue__check { padding-top: var(--s-4); }
+
+/* Активная строка подсвечивает саму карточку, а не обводит всю строку рамкой:
+   вокруг карточки уже есть своя граница, и внешний outline читался как лишняя вторая рамка. */
+.pr-queue__item--active > .flex-1 > .card { border-color: var(--primary-line); box-shadow: 0 0 0 1px var(--primary-line), var(--shadow-sm); }
+
+/* Чекбокс выбора — без рамки и фона (класс .check): в списке он лишь помечает строку */
+.pr-queue__check { display: flex; align-items: flex-start; padding-top: var(--s-5); }
 
 /* ── Панель массового review ───────────────────────────────────────────── */
 .pr-bulk {
