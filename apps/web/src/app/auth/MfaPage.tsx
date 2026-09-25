@@ -8,7 +8,8 @@ import { Field } from '@/shared/ui/Field';
 import { Alert } from '@/shared/ui/Alert';
 import { Card, PageHeader } from '@/shared/ui/Card';
 import { Icon } from '@/shared/ui/Icon';
-import { KazMark, OrnamentDivider } from '@/shared/ui/Ornament';
+import { OrnamentDivider } from '@/shared/ui/Ornament';
+import { BrandMark } from '@/shared/ui/BrandMark';
 import { useToast } from '@/shared/ui/Toast';
 import { Spinner } from '@/shared/ui/Spinner';
 
@@ -45,7 +46,7 @@ export function MfaVerifyPage() {
     <main className="auth-layout" id="main">
       <form className="auth-card stack" onSubmit={onSubmit} noValidate>
         <div className="auth-card__head">
-          <KazMark size={46} style={{ color: 'var(--primary)' }} />
+          <BrandMark size={46} gradient style={{ color: 'var(--primary)' }} />
           <h1 style={{ marginTop: 'var(--s-3)' }}>{t('auth.mfaTitle')}</h1>
           <p className="muted small">{t('auth.mfaHint')}</p>
         </div>
@@ -248,7 +249,7 @@ export function LdapLoginPage() {
     <main className="auth-layout" id="main">
       <form className="auth-card stack" onSubmit={onSubmit} noValidate>
         <div className="auth-card__head">
-          <KazMark size={42} style={{ color: 'var(--primary)' }} />
+          <BrandMark size={42} gradient style={{ color: 'var(--primary)' }} />
           <h1 style={{ marginTop: 'var(--s-3)' }}>{t('auth.ldap')}</h1>
         </div>
         <Field label={t('auth.email')} htmlFor="ldap-user" required>

@@ -12,7 +12,7 @@ import { LanguageSwitcher } from '@/shared/ui/LanguageSwitcher';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { Button } from '@/shared/ui/Button';
 import { Icon, type IconName } from '@/shared/ui/Icon';
-import { KazMark } from '@/shared/ui/Ornament';
+import { BrandMark } from '@/shared/ui/BrandMark';
 import { CommandPalette, useCommandPalette, type Command } from '@/shared/ui/CommandPalette';
 import { serverNow } from '@/shared/api/client';
 import { fmtTime } from '@/shared/utils/format';
@@ -147,7 +147,7 @@ export function AppShell({ focus, children }: { focus?: boolean; children?: Reac
             </button>
           )}
           <Link to="/" className="brand">
-            <KazMark size={30} className="brand__mark" />
+            <BrandMark size={30} className="brand__mark" />
             <span className="brand__text">
               <span>{productName}</span>
               <span className="brand__sub">{me?.organization.name ?? t('shell.productSub')}</span>
