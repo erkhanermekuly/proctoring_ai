@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/app/auth/store';
+import { useIdleLogout } from '@/app/auth/useIdleLogout';
 import { LanguageSwitcher } from '@/shared/ui/LanguageSwitcher';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { Button } from '@/shared/ui/Button';
@@ -130,6 +131,9 @@ export function AppShell({ focus, children }: { focus?: boolean; children?: Reac
     list.push({ id: 'logout', label: t('nav.logout'), group: t('cmdk.hint'), icon: 'logout', run: () => void logout().then(() => navigate('/login')) });
     return list;
   }, [nav, navigate, t, logout]);
+
+  // автовыход по бездействию; на экзамене (focus) отключён — там время держит дедлайн сессии
+  useIdleLogout({ disabled: focus });
 
   const productName = String(me?.organization.branding?.product_name ?? t('shell.product'));
 

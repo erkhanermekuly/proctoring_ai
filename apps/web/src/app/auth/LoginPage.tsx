@@ -44,7 +44,8 @@ const demoAccounts: DemoAccount[] =
 export function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { from?: string } };
+  // reason — причина возврата на вход: 'idle' ставит автовыход по бездействию (useIdleLogout)
+  const location = useLocation() as { state?: { from?: string; reason?: string } };
   const login = useAuth((s) => s.login);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -165,6 +166,8 @@ export function LoginPage() {
               <OrnamentFrieze height={22} className="auth-card__rule" />
             </section>
           )}
+
+          {location.state?.reason === 'idle' && <Alert kind="info" title={t('auth.sessionIdle')} />}
 
           <form onSubmit={onSubmit} className="stack" noValidate>
             <Field label={t('auth.email')} htmlFor="login-email" required>

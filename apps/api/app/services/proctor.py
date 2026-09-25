@@ -86,7 +86,10 @@ async def live(db: AsyncSession, user: CurrentUser, exam_id: str, *, status: str
     if status:
         stmt = stmt.where(ExamSession.status == status)
     elif not include_completed:
-        stmt = stmt.where(ExamSession.status.not_in([SessionStatus.COMPLETED, SessionStatus.TERMINATED]))
+        # По умолчанию в живой очереди только те, кто сейчас сдаёт: IN_PROGRESS и TEMP_OFFLINE.
+        # Назначенные, но не начавшие (CREATED / SYSTEM_CHECK / IDENTITY_CHECK / READY) наблюдения не требуют
+        # и раньше забивали список; их по-прежнему видно по явному фильтру статуса.
+        stmt = stmt.where(ExamSession.status.in_(ACTIVE))
     if min_level:
         levels = {"low": ["low", "medium", "high"], "medium": ["medium", "high"], "high": ["high"]}[min_level]
         stmt = stmt.where(ExamSession.risk_level.in_(levels))
