@@ -27,7 +27,8 @@ export function ExamListPage() {
   const status = filters.status as StatusFilter;
   const [search, setSearch] = useState(filters.q);
   const [duplicating, setDuplicating] = useState<Exam | null>(null);
-  const { data, loading, error } = useApi(() => teacherApi.exams({ status: status || undefined, search: filters.q || undefined }), [status, filters.q]);
+  const [deleting, setDeleting] = useState<Exam | null>(null);
+  const { data, loading, error, reload } = useApi(() => teacherApi.exams({ status: status || undefined, search: filters.q || undefined }), [status, filters.q]);
   const { data: summary } = useApi(() => teacherApi.exams({}), []);
   const { data: courses } = useApi(() => teacherApi.courses({ include_archived: true }), []);
   const courseName = (id: string | null) => courses?.items.find((c) => c.id === id)?.title ?? null;
@@ -135,6 +136,11 @@ export function ExamListPage() {
                           {t('exams.duplicate')}
                         </Button>
                       )}
+                      {canWrite && (
+                        <Button size="sm" variant="danger" icon="trash" onClick={() => setDeleting(e)}>
+                          {t('exams.delete')}
+                        </Button>
+                      )}
                       <Link className="btn btn--primary btn--sm" to={`/teacher/exams/${e.id}`}>
                         {t('exams.open')}
                       </Link>
@@ -168,6 +174,25 @@ export function ExamListPage() {
       )}
 
 
+      <ConfirmDialog
+        open={!!deleting}
+        title={t('exams.deleteTitle')}
+        text={deleting ? `${deleting.title} — ${t('exams.deleteText')}` : undefined}
+        danger
+        onClose={() => setDeleting(null)}
+        onConfirm={async () => {
+          if (!deleting) return;
+          try {
+            await teacherApi.deleteExam(deleting.id);
+          } catch (err) {
+            // экзамен с сессиями удалить нельзя: показываем объяснение сервера, список не трогаем
+            toast.error(t('exams.delete'), err instanceof Error ? err.message : String(err));
+            return;
+          }
+          toast.success(t('exams.deleted'), deleting.title);
+          void reload();
+        }}
+      />
       <ConfirmDialog
         open={!!duplicating}
         title={t('exams.duplicateTitle')}
