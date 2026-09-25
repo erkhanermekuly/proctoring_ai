@@ -10,8 +10,12 @@ async def test_policies_versioning_and_validation(client, admin_headers, teacher
     r = await client.get("/api/v1/policies", headers=teacher_headers)
     assert r.status_code == 200 and {p["mode"] for p in r.json()} >= {"MANUAL", "HYBRID", "FULL_AI", "RECORDED_REVIEW"}
     template = next(p for p in r.json() if p["mode"] == "HYBRID" and p["is_template"])
-    r = await client.get("/api/v1/policies/defaults", headers=student_headers)
+    r = await client.get("/api/v1/policies/defaults", headers=teacher_headers)
     assert r.status_code == 200 and r.json()["default_mode"] == "HYBRID" and r.json()["defaults"]["HYBRID"]["id"] == template["id"]
+    # пороги детекторов и чувствительность показывают, при каких значениях сработает слежение,
+    # поэтому студенту политики недоступны (ТЗ §22, право policies:read)
+    assert (await client.get("/api/v1/policies/defaults", headers=student_headers)).status_code == 403
+    assert (await client.get("/api/v1/policies", headers=student_headers)).status_code == 403
 
     # RBAC и защита системного шаблона
     assert (await client.post("/api/v1/policies", json={"name": "x", "template_id": template["id"]}, headers=teacher_headers)).status_code == 403

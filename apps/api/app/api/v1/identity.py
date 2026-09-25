@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.db import get_db
 from ...core.errors import Forbidden
+from ...core.ratelimit import check_rate_limit
 from ...core.rbac import Perm
 from ...schemas.identity import IdentityCheckIn, IdentityCheckOut, IdentityResult
 from ...services import identity as svc
@@ -25,6 +26,7 @@ class ManualOverrideIn(BaseModel):
 
 @router.post("/{session_id}/identity", response_model=IdentityResult)
 async def identity_check(session_id: str, body: IdentityCheckIn, user: CurrentUser = Depends(require(Perm.SESSIONS_TAKE)), db: AsyncSession = Depends(get_db, scope="function")) -> IdentityResult:
+    await check_rate_limit("identity", user.id)
     session = await session_service.get_session_for_user(db, session_id, user, staff_ok=False)
     res = await svc.record_check(db, user, session, body)
     return IdentityResult(check=IdentityCheckOut.model_validate(res.pop("check")), **res)
@@ -33,6 +35,7 @@ async def identity_check(session_id: str, body: IdentityCheckIn, user: CurrentUs
 @router.get("/{session_id}/identity/reference", response_class=Response)
 async def identity_reference(session_id: str, user: CurrentUser = Depends(require(Perm.SESSIONS_TAKE)), db: AsyncSession = Depends(get_db, scope="function")) -> Response:
     """Эталонное фото для сверки в браузере (ТЗ §12, §13): только владельцу сессии, с аудитом, без кэша."""
+    await check_rate_limit("identity", user.id)
     session = await session_service.get_session_for_user(db, session_id, user, staff_ok=False)
     content, content_type = await reference_photo.read_for_session(db, user, session)
     return Response(content=content, media_type=content_type, headers={"Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff"})

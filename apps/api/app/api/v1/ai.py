@@ -22,7 +22,7 @@ from ...schemas.ai import (
 )
 from ...schemas.risk import RiskPreviewOut
 from ...services import ai_profiles as svc
-from ..deps import CurrentUser, get_current_user, require
+from ..deps import CurrentUser, require
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -33,18 +33,18 @@ async def _profile_out(db: AsyncSession, user: CurrentUser, p) -> AIProfileOut: 
 
 # ------------------------------------------------------------------ models
 @router.get("/models", response_model=list[AIModelOut])
-async def list_models(user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> list[AIModelOut]:  # noqa: ARG001
+async def list_models(user: CurrentUser = Depends(require(Perm.AI_READ)), db: AsyncSession = Depends(get_db, scope="function")) -> list[AIModelOut]:  # noqa: ARG001
     return [AIModelOut(**svc.model_out(m)) for m in await svc.list_models(db)]
 
 
 @router.get("/models/active", response_model=dict[str, str])
-async def active_versions(user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> dict[str, str]:  # noqa: ARG001
+async def active_versions(user: CurrentUser = Depends(require(Perm.AI_READ)), db: AsyncSession = Depends(get_db, scope="function")) -> dict[str, str]:  # noqa: ARG001
     """Активные версии моделей — фиксируются клиентом при старте сессии (ТЗ §22)."""
     return await svc.active_versions(db)
 
 
 @router.get("/models/{model_id}", response_model=AIModelOut)
-async def get_model(model_id: str, user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> AIModelOut:  # noqa: ARG001
+async def get_model(model_id: str, user: CurrentUser = Depends(require(Perm.AI_READ)), db: AsyncSession = Depends(get_db, scope="function")) -> AIModelOut:  # noqa: ARG001
     return AIModelOut(**svc.model_out(await svc.get_model(db, model_id)))
 
 
@@ -66,7 +66,7 @@ async def activate_version(model_id: str, version_id: str, user: CurrentUser = D
 
 # ------------------------------------------------------------------ profiles
 @router.get("/profiles", response_model=list[AIProfileOut])
-async def list_profiles(include_inactive: bool = False, kind: str | None = None, user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> list[AIProfileOut]:
+async def list_profiles(include_inactive: bool = False, kind: str | None = None, user: CurrentUser = Depends(require(Perm.AI_READ)), db: AsyncSession = Depends(get_db, scope="function")) -> list[AIProfileOut]:
     return [AIProfileOut(**p) for p in await svc.list_profiles(db, user, include_inactive=include_inactive, kind=kind)]
 
 
@@ -77,12 +77,12 @@ async def create_profile(body: AIProfileCreate, user: CurrentUser = Depends(requ
 
 
 @router.get("/catalog", response_model=AICatalog)
-async def catalog(user: CurrentUser = Depends(get_current_user)) -> AICatalog:  # noqa: ARG001
+async def catalog(user: CurrentUser = Depends(require(Perm.AI_READ))) -> AICatalog:  # noqa: ARG001
     return AICatalog(**svc.catalog())
 
 
 @router.get("/profiles/{profile_id}", response_model=AIProfileOut)
-async def get_profile(profile_id: str, user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db, scope="function")) -> AIProfileOut:
+async def get_profile(profile_id: str, user: CurrentUser = Depends(require(Perm.AI_READ)), db: AsyncSession = Depends(get_db, scope="function")) -> AIProfileOut:
     return await _profile_out(db, user, await svc.get_profile(db, user, profile_id))
 
 

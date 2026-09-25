@@ -25,6 +25,25 @@ from ..schemas.media import EVIDENCE_KINDS, CompleteIn, PresignIn
 
 CONTENT_TYPES = {"mp4": "video/mp4", "webm": "video/webm", "ogg": "audio/ogg", "wav": "audio/wav", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "pdf": "application/pdf"}
 
+#: Сигнатуры форматов, допустимых как доказательство. Тип определяется по содержимому файла,
+#: а не по заявленному клиентом Content-Type: клиент — не граница доверия (ТЗ §22).
+_SIGNATURES: tuple[tuple[bytes, int, str], ...] = (
+    (b"\x1a\x45\xdf\xa3", 0, "webm"),  # EBML: WebM и Matroska
+    (b"ftyp", 4, "mp4"),
+    (b"OggS", 0, "ogg"),
+    (b"RIFF", 0, "riff"),  # WAV (RIFF....WAVE)
+    (b"\xff\xd8\xff", 0, "jpg"),
+    (b"\x89PNG\r\n\x1a\n", 0, "png"),
+)
+
+
+def detect_media_format(content: bytes) -> str | None:
+    """Формат по сигнатуре или None, если содержимое не похоже ни на один допустимый."""
+    for magic, offset, name in _SIGNATURES:
+        if content[offset : offset + len(magic)] == magic:
+            return name
+    return None
+
 
 def _bucket_for(kind: str) -> str:
     if kind in EVIDENCE_KINDS or kind in ("identity_capture", "reference_photo"):
@@ -159,6 +178,13 @@ async def stream_upload(db: AsyncSession, user: CurrentUser, media: MediaFile, c
     """
     if media.owner_id != user.id:
         raise Forbidden("Нет доступа")
+    if not content:
+        raise ValidationFailed("Файл пустой")
+    if len(content) > settings.max_upload_bytes:
+        raise ValidationFailed(f"Файл слишком большой (максимум {settings.max_upload_bytes // (1024 * 1024)} МБ)")
+    if detect_media_format(content) is None:
+        # заявленный Content-Type сюда не годится: его задаёт клиент, а он не граница доверия
+        raise ValidationFailed("Формат файла не распознан: ожидается WebM, MP4, Ogg, WAV, JPEG или PNG")
     sha = hashlib.sha256(content).hexdigest()
     if media.sha256 and media.sha256 != sha:
         media.status = MediaStatus.FAILED

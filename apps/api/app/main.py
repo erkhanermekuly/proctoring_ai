@@ -78,6 +78,20 @@ async def _metrics_poller() -> None:
             log.debug("metrics_poller_error", error=str(exc))
 
 
+#: Значения секретов из репозитория. Годятся для стенда, но в production означают,
+#: что подписать токен и войти под любым пользователем сможет каждый, кто видел исходники.
+_DEFAULT_SECRETS = frozenset({"dev-only-secret-change-me-please-32-bytes!!", "change-me-minio-secret"})
+
+
+def check_production_secrets() -> None:
+    """В production не стартуем с секретами по умолчанию (ТЗ §22). Вынесено из lifespan ради тестируемости."""
+    if not settings.is_production:
+        return
+    weak = [name for name, value in (("JWT_SECRET", settings.jwt_secret), ("MINIO_SECRET_KEY", settings.minio_secret_key)) if value in _DEFAULT_SECRETS]
+    if weak:
+        raise RuntimeError(f"Секреты по умолчанию недопустимы в production: {', '.join(weak)}. Задайте собственные значения перед запуском.")
+
+
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     configure_logging(settings.log_level, json_output=not settings.is_test)
@@ -88,6 +102,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             from .core.otel import setup_otel
 
             setup_otel(app)
+    check_production_secrets()
     log.info("app_started", env=settings.app_env, version=settings.app_version)
     try:
         yield
