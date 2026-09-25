@@ -249,7 +249,7 @@ export function IncidentsQueuePage({ committee, embedded }: { committee?: boolea
         {items.map((i: Incident) => (
           <div key={i.id} className={`pr-queue__item ${activeId === i.id ? 'pr-queue__item--active' : ''}`} onFocus={() => setActiveId(i.id)}>
             {has('incidents:review') && (
-              <label className="check pr-queue__check">
+              <label className="pr-queue__check">
                 <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggleSelected(i.id)} aria-label={t('incident.bulkSelect', { type: t(`common:events.${i.incident_type}`, { defaultValue: i.incident_type }) })} />
               </label>
             )}
