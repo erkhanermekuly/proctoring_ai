@@ -277,7 +277,7 @@
     "identityVerify": "Face check at sign-in",
     "identityVerifyHint": "Comparison with a document or reference photo before the exam",
     "liveness": "Liveness check",
-    "livenessHint": "An active check asks the student to act (turn the head, blink)",
+    "livenessHint": "Passive — a live face in the frame, no action from the student (recommended). Active asks for a task: blink or turn the head.",
     "livenessOpt": {
       "none": "Not performed",
       "passive": "Passive",

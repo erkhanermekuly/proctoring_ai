@@ -82,7 +82,7 @@ async def record_check(db: AsyncSession, user: CurrentUser, session: ExamSession
                 pass
     else:
         policy_identity = (session.policy_snapshot or {}).get("identity") or {}
-        needs_liveness = str(policy_identity.get("liveness", "active")) != "none"
+        needs_liveness = str(policy_identity.get("liveness", "passive")) != "none"
         if result == "passed":
             if data.check_type == "face_verify" and needs_liveness:
                 # ждём liveness, если он ещё не пройден
