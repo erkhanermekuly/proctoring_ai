@@ -59,6 +59,11 @@ class Settings(BaseSettings):
     rate_limit_upload: str = "60/60"
     rate_limit_events: str = "600/60"
     rate_limit_admin: str = "300/60"
+    # ход сессии: автосохранение ответов (раз в ~5 с) и heartbeat (раз в 10 с) дают ~20 запросов в минуту;
+    # 240 оставляет запас на ретраи после разрыва связи, но отсекает автоматический перебор
+    rate_limit_session: str = "240/60"
+    # сверка лица дорогая: ограничиваем частоту, попыток идентификации всё равно не больше пяти
+    rate_limit_identity: str = "30/60"
     rate_limit_default: str = "1200/60"
 
     heartbeat_interval_seconds: int = 10
@@ -74,6 +79,10 @@ class Settings(BaseSettings):
 
     # ТЗ §16: 5–10 с до и после события. 10 с до — верхняя граница: чем больше контекста
     # перед нарушением видит проктор, тем обоснованнее решение (ADR-025)
+    # верхняя граница одной загрузки evidence через backend streaming: клип камеры ~1–3 МБ,
+    # запись экрана крупнее; больше 64 МБ — признак ошибки или злоупотребления, а не доказательства
+    max_upload_bytes: int = 64 * 1024 * 1024
+
     evidence_pre_seconds_default: int = 10
     evidence_post_seconds_default: int = 8
     evidence_retention_days_default: int = 90

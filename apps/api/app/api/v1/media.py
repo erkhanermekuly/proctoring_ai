@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...core.config import settings
 from ...core.db import get_db
 from ...core.errors import Forbidden
 from ...core.ratelimit import check_rate_limit
@@ -40,7 +41,8 @@ async def stream_upload(
 ) -> MediaOut:
     await check_rate_limit("upload", user.id)
     media = await svc.get_media(db, user, media_id)
-    content = await file.read()
+    # читаем на байт больше лимита: так превышение видно, но лишнее в память не попадает
+    content = await file.read(settings.max_upload_bytes + 1)
     ids = [x for x in (client_event_ids or "").split(",") if x]
     return MediaOut.model_validate(await svc.stream_upload(db, user, media, content, file.content_type, ids or None))
 

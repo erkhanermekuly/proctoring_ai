@@ -62,7 +62,11 @@ class Perm(StrEnum):
     APPEALS_DECIDE = "appeals:decide"
     # администрирование
     POLICIES_MANAGE = "policies:manage"
+    # чтение политик и AI-настроек отделено от управления: пороги детекторов и чувствительность
+    # показывают, при каких значениях сработает слежение, поэтому студенту они недоступны (ТЗ §22)
+    POLICIES_READ = "policies:read"
     AI_MANAGE = "ai:manage"
+    AI_READ = "ai:read"
     SETTINGS_MANAGE = "settings:manage"
     INTEGRATIONS_MANAGE = "integrations:manage"
     RETENTION_MANAGE = "retention:manage"
@@ -76,6 +80,8 @@ class Perm(StrEnum):
 
 
 PERMISSION_DESCRIPTIONS: dict[str, str] = {
+    Perm.POLICIES_READ: "Чтение политик прокторинга: пороги детекторов и чувствительность недоступны студенту (ТЗ §22)",
+    Perm.AI_READ: "Чтение AI-моделей, профилей риска и каталога событий — отдельно от права на их изменение (ТЗ §22)",
     Perm.RESULTS_OVERRIDE: "Изменение ответа после финальной отправки — только административная процедура с аудитом (ТЗ §11)",
     Perm.EVIDENCE_READ: "Просмотр evidence — аудируется (ТЗ §16)",
     Perm.BIOMETRICS_READ: "Доступ к биометрическим данным — раздельное право (ТЗ §22)",
@@ -90,16 +96,22 @@ _TEACHER = {
     Perm.SESSIONS_READ, Perm.RESULTS_READ, Perm.RESULTS_GRADE, Perm.RESULTS_EXPORT,
     Perm.INCIDENTS_READ, Perm.INCIDENTS_REVIEW, Perm.INCIDENTS_ESCALATE, Perm.EVIDENCE_READ, Perm.RISK_READ,
     Perm.REPORTS_READ, Perm.REPORTS_EXPORT, Perm.APPEALS_READ, Perm.USERS_READ,
+    # преподаватель выбирает политику и AI-профиль при создании экзамена
+    Perm.POLICIES_READ, Perm.AI_READ,
 }
 _PROCTOR = {
     Perm.EXAMS_READ, Perm.SESSIONS_READ, Perm.PROCTOR_LIVE, Perm.PROCTOR_MESSAGE, Perm.PROCTOR_TERMINATE,
     Perm.INCIDENTS_READ, Perm.INCIDENTS_REVIEW, Perm.INCIDENTS_CREATE_MANUAL, Perm.INCIDENTS_ESCALATE,
     Perm.EVIDENCE_READ, Perm.RISK_READ, Perm.USERS_READ,
+    # консоль проктора показывает каталог типов событий (GET /ai/catalog)
+    Perm.AI_READ,
 }
 _COMMITTEE = {
     Perm.EXAMS_READ, Perm.SESSIONS_READ, Perm.RESULTS_READ, Perm.INCIDENTS_READ, Perm.INCIDENTS_REVIEW,
     Perm.INCIDENTS_FINAL, Perm.EVIDENCE_READ, Perm.EVIDENCE_DOWNLOAD, Perm.RISK_READ, Perm.REPORTS_READ,
     Perm.APPEALS_READ, Perm.APPEALS_DECIDE, Perm.USERS_READ,
+    # комиссия разбирает спорные случаи и должна видеть, по какому профилю считался риск
+    Perm.POLICIES_READ, Perm.AI_READ,
 }
 _ADMIN = {p for p in Perm if p not in {Perm.TENANTS_MANAGE, Perm.BRANDING_MANAGE}}
 _SUPER_ADMIN = set(Perm)
