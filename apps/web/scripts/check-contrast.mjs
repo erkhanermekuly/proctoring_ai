@@ -44,6 +44,9 @@ const CHECKS = [
   ['warning', 'surface', 4.5],
   ['danger', 'surface', 4.5],
   ['border-strong', 'surface', 1.5],
+  // Hero-панель: светлый текст на обоих концах градиента
+  ['hero-text', 'hero-from', 4.5],
+  ['hero-text', 'hero-to', 4.5],
 ];
 
 let failures = 0;
