@@ -10,7 +10,9 @@ from .common import ORMModel
 
 
 class CourseCreate(BaseModel):
-    code: str = Field(..., min_length=1, max_length=64)
+    """Обязательно только название: код генерируется из него, если не задан явно."""
+
+    code: str | None = Field(None, min_length=1, max_length=64)
     title: str = Field(..., min_length=1, max_length=255)
     description: str | None = None
     department_id: str | None = None

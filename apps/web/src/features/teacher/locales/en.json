@@ -52,6 +52,8 @@
     "archive": "Archive",
     "archived": "Course archived",
     "code": "Code",
+    "codeAuto": "generated automatically",
+    "codeHint": "Leave empty — the code will be generated from the title",
     "create": "New course",
     "deleteTitle": "Delete the course?",
     "deleted": "Course deleted",
@@ -128,6 +130,8 @@
     "version": "version {{v}}"
   },
   "examForm": {
+    "advanced": "Advanced settings",
+    "advancedHint": "policy, AI profile, browser mode, detectors",
     "aiProfile": "Risk Engine profile",
     "aiProfileHint": "Low, Balanced, Strict or Custom — weights and smoothing",
     "appealWindow": "Appeal window, h",
@@ -144,6 +148,7 @@
       "window": "Window end must be after the start"
     },
     "externalId": "External ID (LMS)",
+    "externalIdHint": "Exam code in the LMS or Platonus, if any",
     "instructions": "Instructions for students",
     "instructionsHint": "Shown before the start: what is allowed and what is not",
     "linesHint": "One item per line",
@@ -154,6 +159,10 @@
     "materials": "Allowed materials",
     "maxAttempts": "Max attempts",
     "mode": "Proctoring mode",
+    "modeNote": "In every mode a single AI signal is not a violation — a person makes the decision.",
+    "newCourse": "New course",
+    "newCourseHint": "The course code is generated from the title",
+    "newCoursePlaceholder": "For example: Databases",
     "noCourse": "No course",
     "offline": {
       "continue": "Continue (answers stored locally)",
@@ -169,6 +178,7 @@
     "passScoreHint": "Empty — no threshold",
     "policy": "Proctoring policy",
     "policyHint": "Detector set, thresholds, identity, evidence, offline",
+    "recommended": "recommended",
     "req": {
       "block_copy_paste": "Block copy/paste",
       "require_camera": "Camera",
@@ -176,6 +186,14 @@
       "require_identity": "Identity check (face verification + liveness)",
       "require_mic": "Microphone",
       "require_screen_share": "Screen sharing"
+    },
+    "reqShort": {
+      "require_camera": "Camera",
+      "require_mic": "Microphone",
+      "require_screen_share": "Screen",
+      "require_fullscreen": "Full screen",
+      "require_identity": "Identity check",
+      "block_copy_paste": "No copy/paste"
     },
     "resultsVisibility": "Results visibility",
     "rules": "Exam rules",
@@ -192,6 +210,7 @@
     "shuffleQuestions": "Shuffle questions",
     "shuffleQuestionsHint": "Random question order per student (random order, spec §11)",
     "title": "Title",
+    "titlePlaceholder": "For example: IS Architecture — final test",
     "urls": "Allowed URLs",
     "visibility": {
       "after_review": "After review and release by the teacher",
@@ -200,22 +219,8 @@
       "immediately": "Immediately after completion"
     },
     "windowEnd": "Window end",
-    "windowStart": "Window start",
-    "titlePlaceholder": "For example: IS Architecture — final test",
-    "externalIdHint": "Exam code in the LMS or Platonus, if any",
     "windowHint": "Empty — the exam can be started any time after publishing",
-    "recommended": "recommended",
-    "modeNote": "In every mode a single AI signal is not a violation — a person makes the decision.",
-    "advanced": "Advanced settings",
-    "advancedHint": "policy, AI profile, browser mode, detectors",
-    "reqShort": {
-      "require_camera": "Camera",
-      "require_mic": "Microphone",
-      "require_screen_share": "Screen",
-      "require_fullscreen": "Full screen",
-      "require_identity": "Identity check",
-      "block_copy_paste": "No copy/paste"
-    }
+    "windowStart": "Window start"
   },
   "examTabs": {
     "assignments": "Assignments",
@@ -747,24 +752,19 @@
     "terminated": "Terminated"
   },
   "wizard": {
-    "title": "New exam",
-    "subtitle": "Step {{n}} of {{total}}: {{step}}",
-    "steps": {
-      "basic": "Basics",
-      "timing": "Time and attempts",
-      "proctoring": "Proctoring",
-      "results": "Results"
-    },
-    "stepHints": {
-      "basic": "title, course, rules",
-      "timing": "duration, window, attempts",
-      "proctoring": "mode and requirements",
-      "results": "visibility, appeals"
-    },
-    "back": "Back",
-    "next": "Next",
     "create": "Create exam",
     "created": "Exam created — add questions",
+    "lead": "A title is enough — everything else can be set up later",
+    "main": "Basics",
+    "more": "Configure in detail",
+    "moreHint": "timing, proctoring, results — already filled with defaults",
+    "next_steps": {
+      "title": "Next",
+      "create": "Configure and create a draft",
+      "questions": "Add questions",
+      "assign": "Assign students or groups",
+      "publish": "Publish — students will see the exam"
+    },
     "summary": {
       "title": "Summary",
       "untitled": "Untitled",
@@ -779,13 +779,7 @@
       "attempts_few": "{{count}} attempts",
       "attempts_many": "{{count}} attempts"
     },
-    "next_steps": {
-      "title": "Next",
-      "create": "Configure and create a draft",
-      "questions": "Add questions",
-      "assign": "Assign students or groups",
-      "publish": "Publish — students will see the exam"
-    }
+    "title": "New exam"
   },
   "launch": {
     "title": "Path to the exam",

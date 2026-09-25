@@ -17,6 +17,43 @@ def _can_edit(user: CurrentUser, course: Course) -> bool:
     return course.owner_id == user.id or user.is_admin()
 
 
+#: Транслитерация ru/kk → латиница для генерации кода курса из названия.
+_TRANSLIT = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z", "и": "i",
+    "й": "i", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s", "т": "t",
+    "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "",
+    "э": "e", "ю": "yu", "я": "ya",
+    "ә": "a", "ғ": "g", "қ": "q", "ң": "n", "ө": "o", "ұ": "u", "ү": "u", "һ": "h", "і": "i",
+}
+
+
+def code_from_title(title: str) -> str:
+    """Код курса из названия: транслитерация, слова через дефис, верхний регистр."""
+    chars: list[str] = []
+    for ch in title.strip().lower():
+        if ch.isascii() and ch.isalnum():
+            chars.append(ch)
+        else:
+            chars.append(_TRANSLIT.get(ch, " "))
+    code = "-".join("".join(chars).split())[:56].strip("-").upper()
+    return code or "COURSE"
+
+
+async def _code_taken(db: AsyncSession, organization_id: str, code: str) -> bool:
+    row = (await db.execute(select(Course.id).where(Course.organization_id == organization_id, Course.code == code))).scalar_one_or_none()
+    return row is not None
+
+
+async def _unique_code(db: AsyncSession, organization_id: str, base: str) -> str:
+    """Свободный код на основе `base`: при занятости добавляется числовой суффикс."""
+    code = base
+    for n in range(2, 1000):
+        if not await _code_taken(db, organization_id, code):
+            return code
+        code = f"{base}-{n}"
+    raise Conflict("Не удалось подобрать свободный код курса")
+
+
 async def list_courses(db: AsyncSession, user: CurrentUser, *, search: str | None = None, include_archived: bool = False, page: int = 1, page_size: int = 50) -> tuple[list[Course], int]:
     stmt = select(Course).where(Course.organization_id == user.organization_id)
     if not include_archived:
@@ -37,13 +74,18 @@ async def get_course(db: AsyncSession, user: CurrentUser, course_id: str) -> Cou
 
 
 async def create_course(db: AsyncSession, user: CurrentUser, data: CourseCreate) -> Course:
-    exists = (await db.execute(select(Course.id).where(Course.organization_id == user.organization_id, Course.code == data.code))).scalar_one_or_none()
-    if exists:
-        raise Conflict("Курс с таким кодом уже существует")
-    course = Course(organization_id=user.organization_id, owner_id=user.id, **data.model_dump())
+    values = data.model_dump()
+    code = (values.pop("code") or "").strip()
+    if code:
+        if await _code_taken(db, user.organization_id, code):
+            raise Conflict("Курс с таким кодом уже существует")
+    else:
+        # код не задан — генерируем из названия, чтобы для создания курса хватало одного поля
+        code = await _unique_code(db, user.organization_id, code_from_title(data.title))
+    course = Course(organization_id=user.organization_id, owner_id=user.id, code=code, **values)
     db.add(course)
     await db.flush()
-    await write_audit(db, action="course.create", object_type="course", object_id=course.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, new_values=data.model_dump(), ip=user.ip, user_agent=user.user_agent)
+    await write_audit(db, action="course.create", object_type="course", object_id=course.id, actor_id=user.id, actor_role=user.primary_role, organization_id=user.organization_id, new_values={**values, "code": code}, ip=user.ip, user_agent=user.user_agent)
     return course
 
 
@@ -52,6 +94,9 @@ async def update_course(db: AsyncSession, user: CurrentUser, course_id: str, dat
     if not _can_edit(user, course):
         raise Forbidden("Редактировать курс может только владелец или администратор")
     changes = data.model_dump(exclude_unset=True)
+    new_code = changes.get("code")
+    if new_code and new_code != course.code and await _code_taken(db, user.organization_id, new_code):
+        raise Conflict("Курс с таким кодом уже существует")
     old = {k: getattr(course, k) for k in changes}
     for k, v in changes.items():
         setattr(course, k, v)
