@@ -51,7 +51,13 @@ export function ExamDetailPage() {
   const update = (e: Exam) => setData(e);
   async function doAction(kind: Action) {
     if (kind === 'delete') {
-      await teacherApi.deleteExam(examId);
+      try {
+        await teacherApi.deleteExam(examId);
+      } catch (e) {
+        // сервер отказывает, если по экзамену есть сессии: показываем его объяснение целиком
+        toast.error(t('examDetail.delete'), e instanceof Error ? e.message : String(e));
+        return;
+      }
       toast.success(t('examDetail.toast.deleted'));
       navigate('/teacher');
       return;
@@ -116,7 +122,7 @@ export function ExamDetailPage() {
               </Button>
             )}
             {/* удаление — только пока по экзамену никто не сдавал: иначе пропали бы результаты */}
-            {has('exams:write') && sessionCount === 0 && (
+            {has('exams:write') && (
               <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>
                 {t('examDetail.delete')}
               </Button>
