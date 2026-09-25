@@ -12,7 +12,6 @@ import { Icon } from '@/shared/ui/Icon';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { LanguageSwitcher } from '@/shared/ui/LanguageSwitcher';
 import { useToast } from '@/shared/ui/Toast';
-import { OrnamentBand } from '@/shared/ui/Ornament';
 
 function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
@@ -48,9 +47,8 @@ export function ProfilePage() {
     <div className="page narrow">
       <PageHeader title={t('nav.profile')} />
 
-      <Card className="profile-card orn-surface">
-        <OrnamentBand motif="botagoz" height={16} fade />
-        <div className="row gap" style={{ marginTop: 'var(--s-3)' }}>
+      <Card className="profile-card">
+        <div className="row gap">
           <span className="avatar avatar--lg" aria-hidden="true">{initials(me.user.full_name)}</span>
           <div className="flex-1">
             <h2 style={{ marginBottom: 2 }}>{me.user.full_name}</h2>

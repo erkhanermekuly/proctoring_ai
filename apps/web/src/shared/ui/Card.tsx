@@ -90,10 +90,10 @@ export function EmptyState({ title, children, action }: { title: ReactNode; chil
   );
 }
 
-/** Панель-заголовок раздела с орнаментальным фоном. */
+/** Панель-заголовок раздела: цветной градиент бренда, без орнаментальной текстуры. */
 export function Hero({ title, lead, actions, children }: { title: ReactNode; lead?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <section className="hero orn-hero orn-band-bottom">
+    <section className="hero">
       <div className="row between gap wrap top">
         <div className="flex-1">
           <h1>{title}</h1>

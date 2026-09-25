@@ -43,6 +43,12 @@
   --ornament-opacity: 0.14;
   --ornament-opacity-strong: 0.3;
 
+  /* --- Hero-панель: глубокий градиент көк, текст всегда светлый (белый на #0b5f7a — 6.3:1, AA) --- */
+  --hero-from: #0b5f7a;
+  --hero-to: #083d52;
+  --hero-text: #ffffff;
+  --hero-glow: #56c5e3;
+
   /* --- Семантика --- */
   --success: #157a4a;
   --success-soft: #e2f5ec;
@@ -149,6 +155,10 @@
     --ornament-strong: #f3d79a;
     --ornament-opacity: 0.16;
     --ornament-opacity-strong: 0.34;
+    --hero-from: #0f3d52;
+    --hero-to: #0a2330;
+    --hero-text: #eaf6fb;
+    --hero-glow: #56c5e3;
     --success: #56cd8f;
     --success-soft: #0e2a1e;
     --warning: #f0b74a;
@@ -201,6 +211,10 @@
   --ornament-strong: #f3d79a;
   --ornament-opacity: 0.16;
   --ornament-opacity-strong: 0.34;
+  --hero-from: #0f3d52;
+  --hero-to: #0a2330;
+  --hero-text: #eaf6fb;
+  --hero-glow: #56c5e3;
   --success: #56cd8f;
   --success-soft: #0e2a1e;
   --warning: #f0b74a;
@@ -244,6 +258,10 @@
   --primary-soft: #e6f2f7;
   --gold-text: #5a3f00;
   --ornament-opacity: 0.05;
+  --hero-from: #00405a;
+  --hero-to: #00405a;
+  --hero-text: #ffffff;
+  --hero-glow: transparent;
   --success: #005c30;
   --warning: #6b4300;
   --danger: #8c0000;

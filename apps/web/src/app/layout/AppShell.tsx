@@ -12,7 +12,7 @@ import { LanguageSwitcher } from '@/shared/ui/LanguageSwitcher';
 import { ThemeSwitcher } from '@/shared/ui/ThemeSwitcher';
 import { Button } from '@/shared/ui/Button';
 import { Icon, type IconName } from '@/shared/ui/Icon';
-import { KazMark, OrnamentBand } from '@/shared/ui/Ornament';
+import { KazMark } from '@/shared/ui/Ornament';
 import { CommandPalette, useCommandPalette, type Command } from '@/shared/ui/CommandPalette';
 import { serverNow } from '@/shared/api/client';
 import { fmtTime } from '@/shared/utils/format';
@@ -181,7 +181,7 @@ export function AppShell({ focus, children }: { focus?: boolean; children?: Reac
       </header>
 
       {!focus && (
-        <nav className={`shell__nav orn-rail ${open ? 'open' : ''}`} aria-label={t('a11y.mainNav')}>
+        <nav className={`shell__nav ${open ? 'open' : ''}`} aria-label={t('a11y.mainNav')}>
           {nav.map((g) => (
             <div key={g.label}>
               <div className="nav-group">{g.label}</div>
@@ -209,7 +209,6 @@ export function AppShell({ focus, children }: { focus?: boolean; children?: Reac
           </ul>
 
           <div className="nav-foot">
-            <OrnamentBand motif="koshkar" height={18} fade />
             <button type="button" className="nav-collapse" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? t('shell.expand') : t('shell.collapse')}>
               <Icon name={collapsed ? 'chevron-right' : 'chevron-left'} size={16} />
               {!collapsed && <span>{t('shell.collapse')}</span>}
@@ -218,7 +217,7 @@ export function AppShell({ focus, children }: { focus?: boolean; children?: Reac
         </nav>
       )}
 
-      <main className="shell__main orn-page" id="main">
+      <main className="shell__main" id="main">
         {children ?? <Outlet />}
       </main>
 
