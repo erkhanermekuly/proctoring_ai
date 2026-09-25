@@ -130,6 +130,25 @@ hr {
 .grid--2 { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .grid--3 { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
 .grid--stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+
+/* Лестничное появление списков: карточки и плитки проявляются одна за другой.
+   Сдвиг 5 px и шаг 40 мс — движение читается как «оживание» списка, но не отвлекает от чтения.
+   Глобальный блок prefers-reduced-motion: reduce (см. ниже) гасит это вместе с остальной анимацией. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > * { animation: rise-in var(--dur) var(--ease-out) backwards; }
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(2) { animation-delay: 40ms; }
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(3) { animation-delay: 80ms; }
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(4) { animation-delay: 120ms; }
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(5) { animation-delay: 160ms; }
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(6) { animation-delay: 200ms; }
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(7) { animation-delay: 240ms; }
+  /* дальше задержка не растёт: длинный список не должен «доезжать» секундами */
+  :is(.grid--2, .grid--3, .grid--stats, .pr-queue, .pr-tiles) > *:nth-child(n + 8) { animation-delay: 280ms; }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(5px); }
+}
 .flex-1 { flex: 1; min-width: 0; }
 
 /* ── Каркас приложения ─────────────────────────────────────────────────── */
@@ -2124,6 +2143,12 @@ button.wizard-steps__btn:hover { border-color: var(--primary-line); background: 
 .advanced > summary { display: flex; gap: var(--s-2); align-items: center; padding: var(--s-3) 0; cursor: pointer; font-weight: 600; font-size: var(--fs-sm); flex-wrap: wrap; }
 .advanced[open] > summary { border-bottom: 1px solid var(--border); }
 .advanced__body { padding: var(--s-3) 0; }
+
+/* Раскрытие «Подробнее» / «Настроить подробнее»: содержимое проявляется, а не выскакивает.
+   Анимируется только появление — схлопывание остаётся мгновенным (браузер не даёт анимировать закрытие details). */
+@media (prefers-reduced-motion: no-preference) {
+  details[open] > summary ~ * { animation: rise-in var(--dur-fast) var(--ease-out) backwards; }
+}
 .form-actions { position: sticky; bottom: var(--s-3); z-index: 5; padding: var(--s-3) var(--s-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
 
 /* ── Путь экзамена: чек-лист от черновика до публикации ───────────────── */

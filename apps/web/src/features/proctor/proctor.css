@@ -114,6 +114,11 @@
 /* Чекбокс выбора — без рамки и фона (класс .check): в списке он лишь помечает строку */
 .pr-queue__check { display: flex; align-items: flex-start; padding-top: var(--s-5); }
 
+/* Отклик на наведение: карточка чуть приподнимается тенью, без сдвига — строка в очереди
+   не должна «прыгать» под курсором, когда проктор ведёт по списку мышью */
+.pr-queue__item > .flex-1 > .card { transition: box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.pr-queue__item:hover > .flex-1 > .card { box-shadow: var(--shadow-sm); border-color: var(--border-strong); }
+
 /* ── Панель массового review ───────────────────────────────────────────── */
 .pr-bulk {
   position: sticky;
