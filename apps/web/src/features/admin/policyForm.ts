@@ -107,7 +107,8 @@ export function emptyPolicyDraft(): PolicyDraft {
     // порог 0.4 по уверенности 1 − расстояние ⇔ расстояние дескрипторов face-api.js < 0.6 (OpenProctorAI)
     // liveness passive: живое лицо в кадре, без задания «моргните» (ADR-024); active остаётся как опция
     identity: { face_verification: true, liveness: 'passive', threshold: 0.4, periodic_minutes: 10, store_biometric_template: false },
-    evidence: { pre_seconds: 8, post_seconds: 8, retention_days: 90, screen_clips: true, audio: true },
+    // 10 с до нарушения — верхняя граница ТЗ §16 (5–10): больше контекста для решения проктора (ADR-025)
+    evidence: { pre_seconds: 10, post_seconds: 8, retention_days: 90, screen_clips: true, audio: true },
     offline: { policy: 'continue', grace_seconds: 300, heartbeat_seconds: 10 },
     browser: { require_fullscreen: true, require_screen_share: true, block_copy_paste: true, lockdown: 'web' },
     privacy: { live_video_allowed: true, screen_monitoring: true, store_biometric_template: false },

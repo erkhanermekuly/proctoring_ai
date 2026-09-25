@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.db import get_db
@@ -30,11 +30,19 @@ async def complete(media_id: str, body: CompleteIn, user: CurrentUser = Depends(
 
 
 @router.post("/{media_id}/upload", response_model=MediaOut)
-async def stream_upload(media_id: str, file: UploadFile = File(...), user: CurrentUser = Depends(require(Perm.SESSIONS_TAKE)), db: AsyncSession = Depends(get_db, scope="function")) -> MediaOut:
+async def stream_upload(
+    media_id: str,
+    file: UploadFile = File(...),
+    # id клиентских событий, из-за которых снят клип: по ним evidence связывается с инцидентом (ТЗ §16)
+    client_event_ids: str | None = Form(None),
+    user: CurrentUser = Depends(require(Perm.SESSIONS_TAKE)),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> MediaOut:
     await check_rate_limit("upload", user.id)
     media = await svc.get_media(db, user, media_id)
     content = await file.read()
-    return MediaOut.model_validate(await svc.stream_upload(db, user, media, content, file.content_type))
+    ids = [x for x in (client_event_ids or "").split(",") if x]
+    return MediaOut.model_validate(await svc.stream_upload(db, user, media, content, file.content_type, ids or None))
 
 
 @router.get("/{media_id}", response_model=MediaOut)
