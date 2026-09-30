@@ -39,8 +39,9 @@ async def health() -> HealthResponse:
         timestamp=utc_now(),
     )
 
-     def _health_dependency_state(ok: bool, name: str) -> DependencyState:
-        return _state(ok, name)
+
+def _health_dependency_state(ok: bool, name: str) -> DependencyState:
+    return _state(ok, name)
 
 
 def _state(ok: bool, name: str) -> DependencyState:
