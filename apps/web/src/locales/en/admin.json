@@ -115,14 +115,14 @@
     "importStudents": "Import students from CSV"
   },
   "import": {
-    "title": "Import users from CSV",
+    "title": "Import users",
     "intro": "Check the file first: the check shows what will be created and the errors per line. Nothing is saved before the import.",
-    "formatColumns": "The first line is the header: email, full_name, role, group, password (email and full_name are required); comma or semicolon separated; UTF-8 encoding.",
+    "formatColumns": "Fill in the Excel template: the “Email” and “Full name” columns are required; “Role”, “Group” and “Password” are optional. A CSV with the header email, full_name, role, group, password also works (UTF-8, comma or semicolon separator).",
     "formatRoles": "Role: STUDENT, TEACHER, PROCTOR, EXAM_COMMITTEE or ADMINISTRATOR (STUDENT by default). A missing group is created automatically.",
     "formatPasswords": "Without a password the system creates a temporary one. All imported users change their password at first sign-in.",
     "formatExisting": "Existing users are skipped (only the group membership is added). Up to 2000 lines per import.",
-    "template": "Download template",
-    "file": "CSV file",
+    "template": "Download Excel template",
+    "file": "Excel (.xlsx) or CSV file",
     "tooLarge": "The file is larger than 1 MB — split it into parts.",
     "check": "Check file",
     "run": "Import",
@@ -139,7 +139,7 @@
     "line": "Line",
     "problem": "Problem",
     "credentialsOnce": "Temporary passwords generated: {{count}}. Download them now — they are not shown again.",
-    "downloadCredentials": "Download credentials (CSV)",
+    "downloadCredentials": "Download credentials (Excel)",
     "credentialsEmail": "Email",
     "credentialsName": "Full name",
     "credentialsPassword": "Temporary password",
@@ -157,9 +157,30 @@
       "USER_NOT_STUDENT": "The user exists and is not a student."
     },
     "groupTitle": "Import students into the group",
-    "groupFormatColumns": "The first line is the header: email, full_name, password (email and full_name are required); the separator is a comma or a semicolon; UTF-8 encoding.",
+    "groupFormatColumns": "Fill in the Excel template: the “Email” and “Full name” columns are required; “Password” is optional. A CSV with the header email, full_name, password also works (UTF-8, comma or semicolon separator).",
     "groupFormatStudents": "Every line is a student of this group: the role and group columns are not used.",
-    "groupFormatExisting": "An existing student is only added to the group; their account is not changed. At most 2000 lines per import."
+    "groupFormatExisting": "An existing student is only added to the group; their account is not changed. At most 2000 lines per import.",
+    "xlsx": {
+      "column": {
+        "email": "Email",
+        "full_name": "Full name",
+        "role": "Role",
+        "group": "Group",
+        "password": "Password (optional)"
+      },
+      "sheetStudents": "Students",
+      "sheetUsers": "Users",
+      "sheetGuide": "Instructions",
+      "sheetCredentials": "Credentials",
+      "howTo": "Fill in the “{{sheet}}” sheet: one row per person. Empty rows are skipped.",
+      "keepHeaders": "Do not change or delete the first row with the headers — the system uses it to recognise the columns.",
+      "exampleTitle": "Example",
+      "exampleName": "Ivan Ivanov",
+      "exampleGroup": "SE-22-1",
+      "exampleNote": "This is only a sample — this row is not imported. The password can be left empty: the system issues a temporary one.",
+      "unreadable": "Could not read the Excel file. Save it as “Excel Workbook (.xlsx)” or upload a CSV.",
+      "empty": "The file has no data: fill in the students below the header row."
+    }
   },
   "audit": {
     "filterAction": "Action",

@@ -4,13 +4,14 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { describeError } from "../../lib/errors";
 import { csvDownload } from "../../lib/lists";
+import { XlsxError } from "../../lib/xlsx";
 import { timeoutSignal } from "../../lib/time";
 import type { ImportResult } from "../../lib/types/accounts";
 import { useMountedRef } from "../account/useMountedRef";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
-import { GROUP_IMPORT_TEMPLATE, IMPORT_TEMPLATE, credentialsCsv } from "./credentials";
 import { ImportSummary } from "./ImportSummary";
+import { credentialsWorkbook, importFileBody, templateWorkbook } from "./importWorkbook";
 
 const IMPORT_TIMEOUT_MS = 120_000;
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -21,7 +22,10 @@ interface ImportTabProps {
   groupId?: string;
 }
 
-/** CSV import of users: dry run preview first, then the import and one-time credentials. */
+/**
+ * Import of users from Excel (.xlsx, converted to CSV in the browser) or CSV: dry run preview
+ * first, then the import and one-time credentials (downloaded as Excel).
+ */
 export function ImportTab({ onImported, groupId }: ImportTabProps) {
   const { t } = useTranslation();
   const ids = { file: useId(), hint: useId() };
@@ -37,11 +41,20 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
     if (!file) return;
     setBusy(true);
     setError(null);
+    setLocalError("");
     try {
+      let body: Blob;
+      try {
+        body = await importFileBody(file);
+      } catch (cause) {
+        // Файл не читается как книга Excel (повреждён или это .xls/.xlsb под видом .xlsx).
+        if (mounted.current) setLocalError(t(cause instanceof XlsxError && cause.code === "EMPTY" ? "import.xlsx.empty" : "import.xlsx.unreadable"));
+        return;
+      }
       const endpoint = groupId ? `/admin/groups/${encodeURIComponent(groupId)}/import` : "/admin/users/import";
       const response = await api<ImportResult>(`${endpoint}?dry_run=${dryRun ? "true" : "false"}`, {
         method: "POST",
-        body: file,
+        body,
         headers: { "Content-Type": "text/csv" },
         signal: timeoutSignal(IMPORT_TIMEOUT_MS),
       });
@@ -74,16 +87,10 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
 
   const downloadCredentials = () => {
     if (!result) return;
-    const header: [string, string, string] = [
-      t("import.credentialsEmail"),
-      t("import.credentialsName"),
-      t("import.credentialsPassword"),
-    ];
-    csvDownload(new Blob([credentialsCsv(result.credentials, header)], { type: "text/csv;charset=utf-8" }), "credentials.csv");
+    csvDownload(credentialsWorkbook(t, result.credentials), "credentials.xlsx");
   };
 
   const fatal = preview?.errors.some((item) => item.line === 1 && item.code.startsWith("CSV_")) ?? false;
-  const template = groupId ? GROUP_IMPORT_TEMPLATE : IMPORT_TEMPLATE;
   const hints = groupId
     ? ["import.groupFormatColumns", "import.groupFormatStudents", "import.formatPasswords", "import.groupFormatExisting"]
     : ["import.formatColumns", "import.formatRoles", "import.formatPasswords", "import.formatExisting"];
@@ -106,7 +113,12 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
         <button
           type="button"
           className="tonal small"
-          onClick={() => csvDownload(new Blob([`\ufeff${template}`], { type: "text/csv;charset=utf-8" }), groupId ? "students-template.csv" : "users-template.csv")}
+          onClick={() =>
+            csvDownload(
+              templateWorkbook(t, Boolean(groupId), hints.map((key) => t(key))),
+              groupId ? "students-template.xlsx" : "users-template.xlsx",
+            )
+          }
         >
           {t("import.template")}
         </button>
@@ -116,7 +128,7 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
         <input
           id={ids.file}
           type="file"
-          accept=".csv,text/csv"
+          accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           aria-describedby={ids.hint}
           onChange={(event) => choose(event.target.files?.[0] ?? null)}
         />
