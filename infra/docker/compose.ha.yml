@@ -1,0 +1,32 @@
+# HA exercise overlay: three stateless API replicas behind the web gateway.
+#
+#   docker compose --env-file .env -f infra/docker/compose.yml -f infra/docker/compose.ha.yml up -d
+#
+# What this changes and what it does NOT:
+# - api: 3 replicas (dynamic addresses on `edge`/`backend`; only the gateway has a fixed address, so
+#   FORWARDED_ALLOW_IPS stays the single gateway IP). nginx resolves `api` through Docker DNS on
+#   every request (resolver 127.0.0.11) and spreads requests over the replicas; Prometheus
+#   discovers every replica the same way (dns_sd_configs `api`, port 9100).
+# - Sessions are stateless (JWT) and realtime fan-out goes through Redis Pub/Sub, so any replica can
+#   serve any request or WebSocket.
+# - migrate stays a single one-shot job; worker stays a single replica (the maintenance loop is not
+#   partitioned - two loops would race on the same rows).
+# - MySQL, Redis and MinIO remain SINGLE-NODE: this overlay exercises API horizontal scaling only
+#   (docs/operations/scaling.md).
+# - Connection budget: 3 x (DB_POOL_SIZE + DB_MAX_OVERFLOW) + worker + migrate + backups must stay
+#   below MYSQL_MAX_CONNECTIONS (300): 3 x (15 + 20) = 105.
+services:
+  api:
+    deploy:
+      replicas: 3
+    environment:
+      DB_POOL_SIZE: "15"
+      DB_MAX_OVERFLOW: "20"
+
+  migrate:
+    deploy:
+      replicas: 1
+
+  worker:
+    deploy:
+      replicas: 1

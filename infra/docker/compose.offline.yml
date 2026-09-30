@@ -1,0 +1,41 @@
+# Air-gapped / pre-loaded images: never build or pull, use the images loaded with
+# infra/release/load-bundle.sh (docker load). Combine with the base file:
+#
+#   docker compose --env-file .env -f infra/docker/compose.yml -f infra/docker/compose.offline.yml up -d
+#
+# The *_IMAGE / APP_VERSION values in .env must match the tags recorded in the bundle's
+# images.txt. Requires Docker Compose v2.24+ (`!reset`).
+services:
+  api:
+    build: !reset null
+    pull_policy: never
+  web:
+    build: !reset null
+    pull_policy: never
+  migrate:
+    pull_policy: never
+  worker:
+    pull_policy: never
+  bootstrap:
+    pull_policy: never
+  minio:
+    build: !reset null
+    pull_policy: never
+  minio-init:
+    build: !reset null
+    pull_policy: never
+  backup-tools:
+    build: !reset null
+    pull_policy: never
+  mysql:
+    pull_policy: never
+  redis:
+    pull_policy: never
+  prometheus:
+    pull_policy: never
+  alertmanager:
+    pull_policy: never
+  grafana:
+    pull_policy: never
+  node-exporter:
+    pull_policy: never

@@ -1,0 +1,43 @@
+/* Сдача экзамена (F2b): правила, вопросы с вложениями, файлы ответов, сдача. */
+
+/* Rules before the attempt and at the ready step */
+.rules-list { margin: 12px 0 16px; }
+.rules-list dd { margin: 0; }
+.rules-devices { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.rules-materials { white-space: pre-wrap; }
+.rules-summary { margin-bottom: 16px; }
+.countdown { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--info); margin: 12px 0; }
+.single-tab { border-left: 4px solid var(--info); }
+
+/* Assignment list */
+.last-result { display: block; margin-top: 4px; color: var(--muted); }
+
+/* Question content */
+.question-attachments { display: grid; gap: 12px; margin: 4px 0 14px; }
+.attachment-figure { margin: 0; }
+.attachment-figure img { display: block; max-width: 100%; max-height: 480px; height: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.attachment-figure figcaption { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.attachment-link, .attachment-failed { margin: 0; }
+.answer-error { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--danger-bg); }
+.questions-loading { display: grid; gap: 10px; justify-items: start; }
+
+/* Answer inputs */
+.ordering-answer { display: grid; gap: 10px; }
+.ordering-accept { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; }
+.numeric-input { display: flex; align-items: center; gap: 8px; }
+.numeric-unit { color: var(--muted); font-weight: 700; }
+.file-progress { display: flex; align-items: center; gap: 10px; }
+.file-progress progress { width: min(320px, 100%); height: 10px; }
+.file-error { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.file-preview { display: block; max-width: min(360px, 100%); max-height: 240px; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
+
+/* Navigator: state is shown by a mark, not only by colour */
+.nav-question .nav-mark { min-height: 11px; }
+
+/* Submit dialog */
+.submit-dialog .dialog-body p { margin: 0 0 8px; }
+.submit-progress { color: var(--info); font-weight: 700; }
+
+@media (max-width: 700px) {
+  .ordering-accept { align-items: flex-start; flex-direction: column; }
+}

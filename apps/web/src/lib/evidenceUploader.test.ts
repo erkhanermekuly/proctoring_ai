@@ -1,0 +1,50 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const confirmed = new Map<string, string | null>();
+const flushEvents = vi.fn(async () => 0);
+
+vi.mock("../proctoring/eventOutbox", () => ({
+  resolveConfirmedEvents: vi.fn(async (_session: string, ids: string[]) => {
+    const found = new Map<string, string | null>();
+    ids.forEach((id) => {
+      if (confirmed.has(id)) found.set(id, confirmed.get(id) ?? null);
+    });
+    return found;
+  }),
+}));
+
+vi.mock("./proctoringCore", () => ({
+  EvidenceUploadQueue: class {},
+  clearSessionEvents: vi.fn(),
+  hasPendingEvents: vi.fn(async () => false),
+  flushEvents: () => flushEvents(),
+}));
+
+import { EvidenceNotReadyError, resolveTriggerIds } from "./evidenceUploader";
+
+beforeEach(() => {
+  confirmed.clear();
+  flushEvents.mockClear();
+});
+
+describe("evidence triggers reference confirmed events only (B8)", () => {
+  it("flushes pending events first and waits while the trigger is unconfirmed", async () => {
+    await expect(resolveTriggerIds("s1", ["c:a"])).rejects.toBeInstanceOf(EvidenceNotReadyError);
+    expect(flushEvents).toHaveBeenCalledOnce();
+  });
+
+  it("resolves client ids to server ids after confirmation and drops quarantined ones", async () => {
+    confirmed.set("a", "server-a");
+    confirmed.set("b", null);
+    expect(await resolveTriggerIds("s1", ["c:a", "c:b", "legacy-server-id"])).toEqual(["legacy-server-id", "server-a"]);
+    expect(flushEvents).not.toHaveBeenCalled();
+  });
+
+  it("confirms after an event flush without failing the job", async () => {
+    flushEvents.mockImplementationOnce(async () => {
+      confirmed.set("late", "server-late");
+      return 1;
+    });
+    expect(await resolveTriggerIds("s1", ["c:late"])).toEqual(["server-late"]);
+  });
+});

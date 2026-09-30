@@ -1,0 +1,138 @@
+# Alert rules (ТЗ §25, §28): availability, 5xx, latency SLO (REST p95 <= 500 ms, autosave p95
+# <= 800 ms), worker liveness, backup age (RPO 15 min), disk, data-service saturation.
+groups:
+  - name: proctoring-availability
+    rules:
+      - alert: ProctoringApiDown
+        expr: up{job="proctoring-api"} == 0 or absent(up{job="proctoring-api"})
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "API replica {{ $labels.instance }} is not answering metrics scrapes"
+          runbook: docs/operations/monitoring.md#api-down
+      - alert: ProctoringDependencyDown
+        expr: min by (dependency) (proctoring_dependency_up) == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Dependency {{ $labels.dependency }} fails the readiness probe"
+          runbook: docs/operations/monitoring.md#dependency-down
+      - alert: ProctoringHigh5xxRate
+        expr: |
+          sum(rate(proctoring_http_server_errors_total[5m]))
+            / sum(rate(proctoring_http_requests_total[5m])) > 0.02
+          and sum(rate(proctoring_http_requests_total[5m])) > 0.2
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "More than 2% of API responses are 5xx ({{ $value | humanizePercentage }})"
+          runbook: docs/operations/monitoring.md#5xx
+      - alert: ProctoringRestLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(proctoring_http_request_duration_seconds_bucket{route!~".*/ws/.*"}[5m]))
+          ) > 0.5
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "REST p95 latency {{ $value | humanizeDuration }} exceeds 500 ms (ТЗ §24)"
+          runbook: docs/operations/monitoring.md#latency
+      - alert: ProctoringAutosaveLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(proctoring_http_request_duration_seconds_bucket{method="PATCH",route="/api/v1/sessions/{session_id}/answers"}[5m]))
+          ) > 0.8
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Autosave p95 latency {{ $value | humanizeDuration }} exceeds 800 ms (ТЗ §24)"
+          runbook: docs/operations/monitoring.md#latency
+
+  - name: proctoring-worker
+    rules:
+      - alert: ProctoringWorkerDown
+        expr: up{job="proctoring-worker"} == 0 or absent(up{job="proctoring-worker"})
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Maintenance worker is not running (no auto-submit, no retention)"
+          runbook: docs/operations/monitoring.md#worker
+      - alert: ProctoringWorkerHeartbeatStale
+        expr: time() - proctoring_worker_heartbeat_timestamp_seconds > 300
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Worker has not completed a cycle for {{ $value | humanizeDuration }}"
+          runbook: docs/operations/monitoring.md#worker
+      - alert: ProctoringWorkerHeartbeatMissing
+        expr: absent(proctoring_worker_heartbeat_timestamp_seconds)
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Worker heartbeat metric is missing (heartbeat file never written?)"
+          runbook: docs/operations/monitoring.md#worker
+
+  - name: proctoring-data
+    rules:
+      - alert: ProctoringBackupTooOld
+        expr: time() - max(proctoring_backup_last_success_timestamp_seconds) > 1800
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Last successful backup is {{ $value | humanizeDuration }} old (RPO 15 min)"
+          runbook: docs/operations/backup-restore.md
+      - alert: ProctoringBackupMetricMissing
+        expr: absent(proctoring_backup_last_success_timestamp_seconds)
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "No backup metrics (backup.sh with BACKUP_METRICS_DIR has not run)"
+          runbook: docs/operations/backup-restore.md
+      - alert: HostDiskSpaceLow
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"} < 0.15
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.mountpoint }}: less than 15% free ({{ $value | humanizePercentage }})"
+          runbook: docs/operations/monitoring.md#disk
+      - alert: HostDiskSpaceCritical
+        expr: |
+          node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"}
+            / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"} < 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.mountpoint }}: less than 5% free - MySQL/MinIO writes will fail"
+          runbook: docs/operations/monitoring.md#disk
+      - alert: MinioCapacityLow
+        expr: minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes < 0.15
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "MinIO has less than 15% usable capacity left"
+          runbook: docs/operations/monitoring.md#disk
+      - alert: MysqlConnectionsHigh
+        expr: max(proctoring_mysql_threads_connected) / max(proctoring_mysql_max_connections) > 0.8
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "MySQL connections above 80% of max_connections"
+          runbook: docs/operations/scaling.md
+      - alert: RedisMemoryHigh
+        expr: max(proctoring_redis_used_memory_bytes) / max(proctoring_redis_maxmemory_bytes > 0) > 0.8
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Redis memory above 80% of maxmemory (noeviction: writes fail when full)"
+          runbook: docs/operations/scaling.md
+      - alert: EvidenceUploadFailures
+        expr: |
+          sum(rate(proctoring_evidence_upload_failures_total[10m]))
+            / (sum(rate(proctoring_evidence_uploads_total[10m])) + sum(rate(proctoring_evidence_upload_failures_total[10m]))) > 0.1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "More than 10% of evidence/identity uploads fail"
+          runbook: docs/operations/monitoring.md#storage

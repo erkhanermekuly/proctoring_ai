@@ -1,110 +1,245 @@
-# Развёртывание и эксплуатация (ТЗ §6, §24, §26, §28, §31)
+# Deployment runbook (pilot: Docker Compose)
 
-Документ для DevOps/SRE. Пилот — Docker Compose на одном хосте; production — Kubernetes (Helm) с профилями Pilot/Medium/Large; on-premise — Ansible + Compose. Все манифесты — в `infra/`.
+The pilot target is Docker Compose (`infra/docker/compose.yml`); production at scale is
+Kubernetes (ТЗ §6, §24, §31). This runbook covers the compose stack: components and exposure,
+configuration, first run, least privilege, upgrades and air-gapped installation. TLS, backups,
+monitoring and scaling have their own documents in this directory.
 
-## 1. Пилот (Docker Compose)
+## Components and network exposure
 
-Требования: Docker Engine 24+ с Compose v2, 4 CPU / 8 ГБ ОЗУ / 60 ГБ диска (эта конфигурация), Linux.
+| Service | Role | Networks | Published |
+|---|---|---|---|
+| `web` | nginx-unprivileged gateway: TLS (1.2/1.3, HTTP/2, HSTS), SPA, `/api/v1` reverse proxy (REST + WebSocket); **fixed address** `WEB_IPV4_ADDRESS` | `edge` | `443→8443`, `80→8080` (301 to https) |
+| `api` | FastAPI/uvicorn, JSON logs, metrics on internal `:9100` | `edge`, `backend` | none |
+| `worker` | maintenance loop (`python -m app.observability … app.maintenance`): auto-submit after deadline + grace, offline policy, retention; heartbeat file + metrics `:9100` | `backend` | none |
+| `migrate` | one-shot `alembic upgrade head` with the MySQL root account | `backend` | none |
+| `minio-init` | one-shot: private bucket, bucket-scoped policy, application account | `backend` | none |
+| `bootstrap` | profile `bootstrap`: organization, roles, first administrator | `backend` | none |
+| `mysql` | MySQL 8.4, binlog for PITR (ROW format, the 8.4 default), runtime account with DML only | `backend` | none |
+| `redis` | Redis 7.4, password, AOF, `noeviction` | `backend` | none |
+| `minio` | private object storage, built from source, uid 10001 | `backend` | none |
+| `backup-tools` | profile `tools`: mc, age, gpg, jq, mysqlbinlog 8.4 for `infra/backup/*.sh` | `backend` | none |
+| `prometheus`, `alertmanager`, `grafana`, `node-exporter` | profile `monitoring` ([monitoring.md](monitoring.md)) | `monitoring` (+`backend` for Prometheus) | loopback only |
 
-```bash
-cp .env.example .env            # заменить все change-me / JWT_SECRET (≥ 32 байт)
-make up                         # сборка образов api/worker/web и запуск core-стека
-make ps                         # все контейнеры healthy
-make up-monitoring              # профиль monitoring: Prometheus/Grafana/Loki/Promtail/экспортеры (по желанию)
-make models-sync                # копирование ONNX/MediaPipe моделей client-ai в volume `models` (/models/)
+- `backend` is an **internal** network (no outbound traffic); the gateway is not attached to it
+  and cannot reach MySQL/Redis/MinIO. The API reaches external systems (LMS/LDAP) through `edge`.
+- The API trusts `X-Forwarded-*` only from the gateway address (`FORWARDED_ALLOW_IPS`, default
+  `WEB_IPV4_ADDRESS`), and nginx overwrites `X-Forwarded-For` with the client address, so client
+  IPs in the audit log and in login rate limits cannot be spoofed (verified: a spoofed
+  `X-Forwarded-For: 203.0.113.77` through the gateway and a direct request to `api:8000` from
+  another container are both recorded with the real peer address).
+- Every container: memory, CPU and PID limits, json-file log rotation (20 MB × 5), UTC;
+  application containers additionally `init`, `no-new-privileges`, `cap_drop: ALL`, non-root,
+  and `read_only` root filesystems where possible (`web`, `worker`, jobs, `minio`).
+- Healthchecks: `api` → `GET /api/v1/health`; `worker` → age of `WORKER_HEARTBEAT_FILE`
+  (< `WORKER_HEALTH_MAX_AGE_SECONDS`, 300 s); `web` → `/healthz`; `minio` →
+  `/minio/health/live`; jobs have none. `GET /api/v1/ready` checks MySQL, Redis **and MinIO**
+  (2 s timeouts, one probe at a time) and answers 503 with the failing dependency.
+- `/api/v1/docs` and `/api/v1/openapi.json` exist only when `APP_ENV != production`.
+
+## Prerequisites
+
+- Linux host, Docker Engine 24+ with Compose v2.24+ (`--wait`, `!reset`, `config --environment`).
+- Ports 443/80 free (or other values in `WEB_HTTPS_PUBLISH`/`WEB_HTTP_PUBLISH`).
+- A TLS certificate for the name/IP students use ([tls.md](tls.md)): university CA, Let's Encrypt,
+  or `infra/tls/make-dev-cert.sh` for a pilot.
+- Internet access for the first build (Docker Hub for pinned base images, GitHub + proxy.golang.org
+  for the MinIO/mc sources, deb.debian.org/cdn.mysql.com for the backup tools), or a release
+  bundle for air-gapped hosts (below). `minio/minio` and `minio/mc` are **no longer published** by
+  upstream (images and binaries): the stack builds them from pinned source tags
+  (`infra/docker/minio/Dockerfile`: tag + commit SHA verified, Go modules verified by `go.sum`).
+- A unique compose project name per stack on the host (`COMPOSE_PROJECT_NAME` in `.env` and/or
+  `-p`): volumes and networks are named after it. Check `docker compose ls` and
+  `docker network ls` before the first start; the default subnets are `172.28.0.0/24`,
+  `172.28.1.0/24`, `172.28.2.0/24` (`PROCTORING_*SUBNET`) and must not overlap existing networks.
+
+## Configuration (`.env`)
+
+```sh
+infra/scripts/generate-env.sh .env      # copies .env.example, generates every secret (mode 0600)
 ```
 
-`api` при старте сам выполняет `alembic upgrade head` и `python -m app.bootstrap` (entrypoint.sh; отключается `RUN_MIGRATIONS=false`/`RUN_BOOTSTRAP=false`). Повторно: `make migrate`, `make seed` (demo-данные при `SEED_DEMO_DATA=true`: `admin@example.edu` с MFA, `teacher@…`, `proctor@…`, `student@…`, пароль `Demo-Pass-123!`).
+`.env.example` documents every variable of the stack and every field of `app.config.Settings`
+with **production defaults** (`APP_ENV=production`, `COOKIE_SECURE=true`, `WEB_TLS=on`). Review at
+least `COMPOSE_PROJECT_NAME`, `BOOTSTRAP_*`, `WEB_*` ports/TLS, `TRUSTED_PROXY_CIDRS`,
+`LOGIN_IP_RATE_LIMIT_PER_MINUTE` (a computer lab behind NAT is one IP) and the retention days.
+Compose refuses to render while a required secret is empty. Always pass the file explicitly
+(`--env-file .env`): the compose project directory is `infra/docker`, a repository-root `.env`
+is not read implicitly.
 
-Сервисы и порты хоста (из `.env`; нестандартные — 3000/3030/3306/8000/9000/9001/9090 заняты другими проектами):
+Manual generation: `openssl rand -hex 32` (passwords, `JWT_SECRET`, `SHUFFLE_KEY`,
+`MINIO_*`), `openssl rand -base64 32 | tr '+/' '-_'` (`INTEGRATION_ENCRYPTION_KEY`, Fernet).
 
-| Сервис | Образ | Порт хоста | Назначение |
-|---|---|---|---|
-| gateway | nginx:1.27-alpine | `GATEWAY_HTTPS_PORT=8088` (TLS), `GATEWAY_HTTP_PORT=8080` | единственная публичная точка: `/` → web, `/api/` → api, `/api/v1/ws/` → WS upgrade, `/models/` → volume, `/metrics` закрыт |
-| web | apps/web/Dockerfile (node:18 → nginx:1.27) | — | статика SPA |
-| api | apps/api/Dockerfile | `127.0.0.1:API_PORT=8010` (dev) | FastAPI, `/api/v1/health`, `/api/v1/ready`, `/metrics` |
-| worker | apps/worker/Dockerfile | — | Celery worker + beat, очереди `celery,media,sync,notifications,risk` |
-| mysql | mysql:8.4 | `127.0.0.1:MYSQL_PORT=3307` (dev) | utf8mb4, binlog ROW + GTID, expire 7 дн |
-| redis | redis:7.4-alpine | `127.0.0.1:REDIS_PORT=6380` (dev) | AOF, broker/pub-sub/rate-limit |
-| minio, minio-init | minio/minio:RELEASE.2025-04-22…, minio/mc | `127.0.0.1:MINIO_PORT=9010`, `MINIO_CONSOLE_PORT=9011` (dev) | bucket'ы evidence/exports/temp/avatars, versioning, lifecycle |
-| prometheus (monitoring) | prom/prometheus:v2.51.0 | `127.0.0.1:PROMETHEUS_PORT=9091` | scrape api/mysql/redis/minio/node, `alerts.yml` |
-| grafana (monitoring) | grafana/grafana:10.4.0 | `GRAFANA_PORT=3031` | 6 дашбордов (exams, api, realtime, storage, ai-quality, incidents) |
-| loki, promtail (monitoring) | grafana/loki:2.9.8, promtail:2.9.8 | `127.0.0.1:LOKI_PORT=3100` | docker logs → Loki, correlation_id |
-| mysqld/redis/node exporters (monitoring) | v0.15.1 / v1.62.0 / v1.8.2 | — | метрики data tier и узла |
-| mailhog (dev) | mailhog/mailhog:v1.0.1 | `127.0.0.1:MAILHOG_PORT=8026` | SMTP-заглушка (`SMTP_HOST=mailhog`) |
+## First run
 
-Проверка: `curl -sk https://localhost:8088/api/v1/ready` → `{"status":"ok","database":true,"redis":true}`; `curl -skI https://localhost:8088/metrics` → 404; Grafana `http://localhost:3031` (admin / `GRAFANA_ADMIN_PASSWORD`). Логи: `make logs`. Остановка: `make down` (тома сохраняются; `docker compose … down -v` удаляет данные).
+```sh
+cd /opt/proctoring
+alias dc='docker compose --env-file .env -p proctoring -f infra/docker/compose.yml'   # -p = COMPOSE_PROJECT_NAME
+infra/scripts/generate-env.sh .env && vi .env
+infra/tls/make-dev-cert.sh --dns exam.university.kz --ip 10.0.1.26   # or install real certificates
+sudo chown 101:101 infra/tls/certs/tls.key && sudo chmod 0400 infra/tls/certs/tls.key
+dc up -d --build --wait            # build (first time ~10 min: MinIO from source), mysql/redis/minio,
+                                   # minio-init + migrate (one-shot), then api, worker, web
+read -rs BOOTSTRAP_ADMIN_PASSWORD && export BOOTSTRAP_ADMIN_PASSWORD   # never on the command line
+dc --profile bootstrap run --rm bootstrap && unset BOOTSTRAP_ADMIN_PASSWORD
+curl -fsS https://exam.university.kz/api/v1/ready
+```
 
-TLS на пилоте: `infra/docker/nginx/tls.conf.example` + сертификаты в `infra/docker/nginx/certs`, раскомментировать volume/порт 443 в `compose.yml`, `COOKIE_SECURE=true`, `CORS_ORIGINS`/`FRONTEND_URL` на https.
+First sign-in: open `https://<host>/`, enter the **organization** `BOOTSTRAP_ORGANIZATION_SLUG`
+(default `university`), `BOOTSTRAP_ADMIN_EMAIL` and the password typed above. The bootstrap
+administrator must change the password immediately (`PASSWORD_CHANGE_REQUIRED`) and then enrol
+TOTP MFA (`MFA_ENROLLMENT_REQUIRED` for `ADMINISTRATOR`/`EXAM_COMMITTEE`): scan the QR code with an
+authenticator app, confirm a code and store the recovery codes offline. Only then the
+administration pages open.
 
-Vite dev-сервер: `npm run dev --workspace apps/web` (5173 внутри контейнера / `WEB_DEV_PORT=5174` на хосте) проксирует `/api` на `localhost:8010`.
+Bootstrap is idempotent: re-running it without `BOOTSTRAP_ADMIN_PASSWORD` (after upgrades) only
+adds new permissions to the system roles; the password is required only when the administrator
+does not exist yet.
 
-## 2. Production (Kubernetes, Helm)
+## Least privilege
 
-Чарт `infra/helm/proctoring` (`helm lint` для всех профилей — в CI).
+| Credential | Who gets it |
+|---|---|
+| MySQL root (`MYSQL_ROOT_PASSWORD`, `MIGRATION_DATABASE_URL`) | `mysql`, `migrate`, backup scripts |
+| MySQL runtime account `MYSQL_USER` (`SELECT, INSERT, UPDATE, DELETE` on the application schema only) | `api`, `worker`, `bootstrap` |
+| MinIO root (`MINIO_ROOT_USER/PASSWORD`) | `minio`, `minio-init`, backup scripts |
+| MinIO application account `MINIO_ACCESS_KEY/SECRET_KEY` (policy `proctoring-app`: object CRUD + listing of `MINIO_EVIDENCE_BUCKET` only; no bucket creation, no admin API) | `api`, `worker` |
+| MinIO KMS key `MINIO_KMS_SECRET_KEY` (server-side encryption) | `minio` only |
 
-1. **Образы**: только версионные теги/digest из CI (`ghcr.io/<org>/<repo>/{api,worker,web}`); `global.tag=latest` отклоняется шаблоном. CD (`.github/workflows/cd.yml`) передаёт `global.digest.*`.
-2. **Секреты** (ТЗ §22): `kubectl create secret generic proctoring-secrets --from-env-file=.env.production` (ключи `DATABASE_URL`, `MIGRATION_DATABASE_URL`, `JWT_SECRET`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MYSQL_ROOT_PASSWORD`, `SMTP_*`) либо `secrets.externalSecrets.enabled=true` (Vault через External Secrets Operator).
-3. **Data tier**: `infra/terraform` (bitnami MySQL 8.4 с binlog/GTID, Redis Sentinel, distributed MinIO) или managed-сервисы; endpoints — в `config.*`.
-4. **Ingress/TLS**: ingress-nginx + cert-manager (`ingress.tls.secretName`), аннотации для WS (`proxy-read-timeout 3600`, cookie affinity), `proxy-body-size 200m`, `/metrics` закрыт server-snippet'ом. MinIO снаружи только через отдельный ingress `s3.<domain>` для presigned URL.
-5. **Установка**:
-   ```bash
-   helm upgrade --install proctoring infra/helm/proctoring -n proctoring --create-namespace \
-     -f infra/helm/proctoring/values-medium.yaml \
-     --set global.tag=1.2.0 --set global.digest.api=sha256:… --set global.digest.worker=sha256:… --set global.digest.web=sha256:… \
-     --set ingress.host=exam.example.edu --atomic --wait --timeout 15m
+The runtime MySQL account is created by `infra/docker/mysql/initdb.d/10-proctoring-grants.sh`
+on the first start of an empty data directory (the stack does not pass `MYSQL_USER` to the MySQL
+image, which would grant `ALL PRIVILEGES`). The application therefore cannot run DDL or drop the
+audit-immutability triggers. `minio-init` (idempotent) creates the bucket (private), the policy and
+the account; re-run it after rotating `MINIO_SECRET_KEY`: `dc up minio-init && dc restart api worker`.
+
+## Server-side encryption of objects (SSE-S3)
+
+ТЗ §21 requires server-side encryption of evidence. MinIO runs with its built-in single-key KMS
+(`MINIO_KMS_SECRET_KEY=<name>:<base64 of 32 random bytes>`, generated by `generate-env.sh`, or
+`echo "proctoring-sse:$(openssl rand -base64 32)"`), and `minio-init` sets the bucket's default
+encryption to SSE-S3 (`MINIO_BUCKET_SSE=on`): every new object - evidence clips, identity photos,
+attachments, answer files - is stored encrypted (AES-256, per-object keys sealed by the KMS key).
+Reads through the API are transparent. Verified on the test stack: `mc stat` of an object uploaded
+by the API reports `Encryption: SSE-S3` (`X-Amz-Server-Side-Encryption: AES256`), the stored
+part on the volume is ciphertext (the WebM magic `1a 45 df a3` of the plaintext is gone), and
+`/api/v1/media/<token>` still returns the original bytes (SHA-256 equal, `Range` → 206).
+
+**Key custody.** Store `MINIO_KMS_SECRET_KEY` in the secrets vault the moment it is generated,
+separately from the backups. Losing it makes every object on the MinIO volume unreadable (volume
+snapshots are useless without it). Backups written by `infra/backup/backup.sh` contain the objects
+decrypted by MinIO and re-encrypted with the backup age/gpg key, so they can be restored into a
+MinIO with any KMS key.
+
+**Rotation** (the built-in KMS has one key and no online re-keying; outside exam windows):
+
+```sh
+dc stop api worker web
+stamp=$(infra/backup/backup.sh /srv/proctoring-backups/proctoring)      # fresh stamp: every object
+dc rm -sf minio
+docker run --rm -v proctoring_minio-data:/from -v proctoring_minio-data-old:/to alpine:3.20 cp -a /from/. /to/
+docker volume rm proctoring_minio-data                                   # keep ..._minio-data-old until verified
+vi .env                                                                   # new MINIO_KMS_SECRET_KEY (old one stays in the vault)
+dc up -d --wait minio && dc up minio-init
+CONFIRM_RESTORE=proctoring BACKUP_AGE_IDENTITY_FILE=/secure/backup-identity.txt \
+  infra/backup/restore.sh /srv/proctoring-backups/proctoring "$stamp" --evidence-only
+dc up -d --wait
+```
+
+`--evidence-only` restores exactly the objects of the stamp (checksums verified, Content-Type
+preserved, re-encrypted with the new key) and leaves the database untouched. For rotation without
+downtime use MinIO KES with an external KMS (e.g. HashiCorp Vault) - recommended for the production
+(Kubernetes) target.
+
+**Objects written before SSE was enabled** stay readable and unencrypted until retention deletes
+them. To encrypt them immediately (in place, content and Content-Type unchanged):
+
+```sh
+export MC_HOST_root="http://<MINIO_ROOT_USER>:<MINIO_ROOT_PASSWORD>@minio:9000"   # from .env, typed into the shell only
+dc --profile tools run --rm -T -e MC_HOST_root backup-tools bash -c \
+  'mc ls --recursive --json root/proctoring-evidence | jq -r "select(.type==\"file\") | .key" |
+   while read -r k; do mc cp --quiet --enc-s3 root/proctoring-evidence "root/proctoring-evidence/$k" "root/proctoring-evidence/$k"; done'
+unset MC_HOST_root
+```
+
+## Upgrades
+
+1. Take a backup and note the stamp: `infra/backup/backup.sh /srv/proctoring-backups/<project>`.
+2. Get the new release (git checkout of a tag, or unpack a bundle) and set the new `APP_VERSION`.
+3. Prefer a window without running exams (compose recreates containers; clients retry autosave
+   and events, WebSocket reconnects).
+4. `dc up -d --build --wait`: `migrate` runs first; `api`/`worker` start only after it succeeds.
+   Migrations stay backward compatible with the previous API version.
+5. Re-run bootstrap to grant new permissions to the system roles:
+   `dc --profile bootstrap run --rm bootstrap` (no password needed).
+6. Verify `/api/v1/ready`, a login and one exam; keep the previous image tag for rollback
+   (`APP_VERSION=<previous> dc up -d`; there is no automatic schema downgrade - restore the backup
+   if a migration must be undone).
+
+**Upgrading from a release before migration 0012 (exam staff scope).** Teachers and proctors now
+see only exams they own or are assigned to (`exam_staff`); 0012 creates the table empty. After
+the upgrade assign the staff of running/upcoming exams: *Exam management → Staff* in the UI or
+`POST /api/v1/exams/{exam_id}/staff {"user_ids": [...], "role": "PROCTOR"|"TEACHER"}`.
+Administrators and the exam committee keep access to every exam (`exams.oversee`).
+
+**One-time steps when upgrading a stack created before this infrastructure revision**
+(single `default` network, root MinIO account in the API, `ALL PRIVILEGES` runtime DB account,
+official MinIO image running as root):
+
+1. `dc down` (no `-v`!): the network layout changed and the old `default` network uses the same
+   address range.
+2. `.env`: move the old `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` values to `MINIO_ROOT_USER` /
+   `MINIO_ROOT_PASSWORD`; set a new `MINIO_ACCESS_KEY` (e.g. `proctoring-api`) and a new
+   `MINIO_SECRET_KEY`; generate `MINIO_KMS_SECRET_KEY` (and put it into the vault); delete
+   `MINIO_PUBLIC_ENDPOINT`/`MINIO_PUBLIC_SECURE` (downloads go through `/api/v1/media/<token>`);
+   add the TLS/`WEB_*` settings, `APP_ENV=production`, `COOKIE_SECURE=true`; compare with
+   `.env.example` for new variables.
+3. The MinIO data volume was written by root; the new image runs as uid 10001:
+   ```sh
+   dc build minio
+   # image = MINIO_IMAGE from .env (default proctoring-minio:RELEASE.2025-10-15T17-29-55Z)
+   docker run --rm --user 0 --entrypoint chown -v <project>_minio-data:/data \
+     proctoring-minio:RELEASE.2025-10-15T17-29-55Z -R 10001:10001 /data
    ```
-   Pre-upgrade Job `proctoring-migrate` выполняет `alembic upgrade head` один раз; pod'ы api стартуют с `RUN_MIGRATIONS=false`.
-6. **Профили ТЗ §24**: `values.yaml` — Pilot (2 api, 1 worker); `values-medium.yaml` — 3–6 api (HPA), 2 worker + отдельный beat, Redis HA, MySQL replica, distributed MinIO; `values-large.yaml` — 6–24 api, выделенный **api-ws** realtime-tier (6–30 реплик, `/api/v1/ws/` → api-ws), пулы worker по очередям (media/risk/sync), topology spread, DB partitioning.
-7. **Мониторинг**: `serviceMonitor.enabled=true` (kube-prometheus-stack), правила из `infra/monitoring/prometheus/alerts.yml` импортируются как PrometheusRule, дашборды — ConfigMap из `infra/monitoring/grafana/dashboards`.
-8. **NetworkPolicy**: трафик только ingress → api/web, monitoring → /metrics, api/worker → mysql/redis/minio, egress 443/587 наружу.
+4. Start MySQL and reduce the runtime account to DML (idempotent script, password via stdin):
+   ```sh
+   dc up -d --wait mysql
+   dc exec -T mysql /docker-entrypoint-initdb.d/10-proctoring-grants.sh
+   ```
+5. Continue with `dc up -d --build --wait` and the bootstrap re-run above; then encrypt the objects
+   written before SSE (command in "Server-side encryption" above).
 
-## 3. Rolling / blue-green без разрыва экзаменов (ТЗ §26)
+## Air-gapped installation (no registry, no Internet)
 
-- Deployment: `maxUnavailable: 0`, `maxSurge: 1`, readiness `/api/v1/ready`, liveness `/api/v1/health`, startupProbe; `preStop: sleep 15` (api) / 20 (api-ws) — pod уходит из endpoints до SIGTERM; `terminationGracePeriodSeconds` 90 / 300 (api-ws до 600); uvicorn `--timeout-graceful-shutdown` дорабатывает запросы.
-- WebSocket: при закрытии соединения клиент переподключается (сессия → `TEMP_OFFLINE` → `IN_PROGRESS`, ответы из IndexedDB-очереди досылаются, ТЗ §23); fan-out между репликами — Redis Pub/Sub, поэтому новая реплика сразу получает события. Cookie-affinity на ingress держит клиента на одной реплике между запросами.
-- PDB `minAvailable` (api 1/2/4 по профилям), HPA `scaleDown.stabilizationWindowSeconds=600` — реплики не схлопываются во время экзамена.
-- Worker: `acks_late=true`, warm shutdown, grace 300 с — задачи не теряются.
-- Миграции: только обратно совместимые (expand → deploy → contract), проверены `migration-test` в CI и на staging (ТЗ §31).
-- Blue-green (крупные релизы): второй release `proctoring-green` с тем же Secret и data tier, переключение Ingress (`ingress.enabled=false` у blue) в окно без экзаменов; откат — переключение обратно. Для обычных релизов достаточно rolling + `helm rollback`.
-- Окно деплоя: расписание экзаменов из админки; `active_exam_sessions` в Grafana должен быть ≈ 0 для рискованных изменений (схема БД, Redis).
+On a connected build machine with the same repository revision and an `.env` using the target
+image names/versions:
 
-## 4. Backup / PITR / restore test (ТЗ §26, §28)
+```sh
+infra/release/make-bundle.sh /tmp/proctoring-bundle .env
+# -> proctoring-images-<version>.tar.gz (docker save of every image), images.txt, proctoring-src-<version>.tar.gz, SHA256SUMS
+```
 
-| Что | Как | Периодичность |
-|---|---|---|
-| MySQL full | `mysqldump --single-transaction --set-gtid-purged=ON` (`infra/docker/backup/backup.sh`, K8s CronJob `backup-full`) | ежедневно 01:30 |
-| MySQL binlog | `FLUSH BINARY LOGS` + копия (`BACKUP_MODE=binlog`) / `mysqlbinlog --read-from-remote-server --raw` | каждые 15 мин → **RPO ≤ 15 мин** |
-| MinIO | `mc mirror` evidence/exports/avatars в отдельный fault domain (`MINIO_MIRROR_TARGET`/`backup.offsiteTarget`), в production — site replication | с полным бэкапом / непрерывно |
-| Restore test | `restore-test.sh` (временный MySQL 8.4 → restore → проверка ≥ 20 таблиц и ключевых таблиц) / CronJob `backup-restore-test` | еженедельно (вс 03:00), результат `RESTORE TEST OK` |
+Copy the directory to the target host, then:
 
-Восстановление на момент времени: `bash infra/docker/backup/restore.sh --dump …/full/proctoring-<stamp>.sql.gz --until "2026-09-09 10:15:00" --minio`. Подробности — `infra/docker/backup/README.md`.
+```sh
+infra/release/load-bundle.sh /path/to/proctoring-bundle     # verifies SHA256SUMS, docker load, checks image IDs
+docker compose --env-file .env -p proctoring -f infra/docker/compose.yml -f infra/docker/compose.offline.yml up -d --wait
+```
 
-## 5. DR (RPO ≤ 15 мин, RTO ≤ 2 ч)
+`compose.offline.yml` removes every `build:` and sets `pull_policy: never`, so compose never
+tries the network. Images are saved by tag and verified by image ID; with Docker's containerd
+image store the pinned `name:tag@sha256:…` references resolve after `docker load`; with the classic
+store `load-bundle.sh` prints the plain tags to put into the `*_IMAGE` variables.
 
-1. Объявление инцидента, заморозка деплоев, уведомление проктор-службы (активные экзамены переводятся в `TEMP_OFFLINE`, дедлайны продлеваются политикой).
-2. Поднять инфраструктуру в резервном контуре: Terraform (`terraform apply -var environment=production`) или Ansible на резервном хосте; секреты — из Vault/vault.yml.
-3. MySQL: `restore.sh --dump <последний full> --until <момент до сбоя>` (binlog из offsite) — ≈ 20–40 мин на 50 ГБ.
-4. MinIO: `mc mirror offsite/evidence dst/evidence` (или переключение на реплику site replication).
-5. Redis не восстанавливается (очереди/pub-sub эфемерны; rate-limit сбрасывается); worker переигрывает `verify_pending_uploads`, `offline_watchdog`.
-6. Деплой приложения тем же digest (`cd.yml` → `workflow_dispatch` с версией), `alembic current == head`, `/api/v1/ready`, smoke k6 `PROFILE=smoke`.
-7. Переключение DNS/Ingress, проверка Grafana (`active_exam_sessions`, `http_5xx_rate`), снятие заморозки, post-mortem.
-Хронометраж репетиции DR фиксируется в runbook; целевой RTO 2 ч (ТЗ §28).
+## Production checklist (compose pilot)
 
-## 6. On-premise (ТЗ §22)
-
-`infra/ansible/site.yml`: Docker + Compose, код по тегу, `.env` из Ansible Vault, systemd `proctoring.service`, cron бэкапов, UFW (только 22/80/443; MySQL/Redis/MinIO/Grafana на 127.0.0.1). Все данные (БД, evidence, логи, метрики) остаются в инфраструктуре заказчика; внешние вызовы — только SSO/LMS/SMTP по allow-list. Kubernetes on-premise — тот же Helm-чарт + Terraform с локальными StorageClass.
-
-## 7. Чек-лист готовности production (ТЗ §31)
-
-- [ ] Нет открытых critical/high дефектов и уязвимостей (CI `security`, trivy image, pentest — `tests/security/pentest-scope.md`).
-- [ ] Миграции проверены на production-like staging (`migration-test` + деплой в staging через `cd.yml`).
-- [ ] Restore MySQL и MinIO протестирован (`RESTORE TEST OK` за последнюю неделю, отчёт в runbook).
-- [ ] Load test целевого профиля завершён успешно (`tests/load/k6`, thresholds выполнены, `answers_rejected=0`).
-- [ ] Monitoring, alerts, logs, runbooks: Grafana 6 дашбордов, alerts.yml подключён к Alertmanager, Loki собирает api/worker/gateway, on-call определён.
-- [ ] Security review/pentest выполнен, `headers-check.sh` и DAST без FAIL.
-- [ ] Retention, privacy notice, роли и апелляции утверждены (настройки policy в админке, `EVIDENCE_RETENTION_DAYS_DEFAULT`).
-- [ ] Client AI fallback без WebGPU протестирован (ai-quality dashboard, `client_ai_fallback_rate`).
-- [ ] AI model versions и policy versions зафиксированы (model cards, `/models/<name>/<version>`, immutable cache).
-- [ ] Руководства администратора/преподавателя/проктора/студента подготовлены (`docs/manuals`).
-- [ ] Секреты ротированы (JWT, MinIO, MySQL, Grafana), `latest` нигде не используется, образы по digest, SBOM приложен к релизу.
+- `.env` mode 0600, secrets generated, `APP_ENV=production`, `COOKIE_SECURE=true`, `WEB_TLS=on`
+  with a certificate trusted by every client; only 443/80 open on the host firewall.
+- Unique `COMPOSE_PROJECT_NAME`; subnets do not overlap other networks.
+- Images immutable: `APP_VERSION` set, third-party images by digest, own images from the
+  release bundle or an internal registry; `latest` never used.
+- `LOGIN_IP_RATE_LIMIT_PER_MINUTE` sized for the largest lab/NAT; `TRUSTED_PROXY_CIDRS` set
+  when a proxy sits in front.
+- Backups scheduled with an age recipient, off-host copies, a recorded restore drill
+  ([backup-restore.md](backup-restore.md)).
+- Monitoring profile running, alert receiver configured ([monitoring.md](monitoring.md)).
+- `docker compose ps`: `migrate` and `minio-init` exited 0, every service healthy.

@@ -1,0 +1,409 @@
+import { aiEnabled, loadProctoringSettings, normalizeSettings } from "../proctoring/settings";
+import { startAiPipeline, type AiInfo, type AiPipelineHandle, type AiStatus } from "./aiPipeline";
+import type { DevicePolicy } from "./examCore";
+import { EvidenceSession } from "./evidenceSession";
+import {
+  BROWSER_DETECTOR_EVENTS,
+  EVIDENCE_TRIGGERS,
+  flushEvents,
+  loadSyncState,
+  monitorBrowserEvents,
+  monitorMediaTrack,
+  monitorScreenShare,
+  queueEvent,
+  startAudioMonitor,
+  type AudioMonitorHandle,
+  type ClientEvent,
+} from "./proctoringCore";
+import type { ProctoringSettings } from "./types";
+
+export type DeviceState = "active" | "inactive" | "not_required" | "starting";
+/** B14: камера пропала после работы (`lost`) или не подключилась, например после перезагрузки. */
+export type CameraIssue = "lost" | "unavailable";
+
+export interface ProctoringState {
+  camera: DeviceState;
+  microphone: DeviceState;
+  screen: DeviceState;
+  ai: AiStatus;
+  /** Engine and model versions once the AI pipeline is ready. */
+  aiInfo: AiInfo | null;
+  /** Why AI is unavailable (engine error), for diagnostics — never shown as an accusation. */
+  aiReason: string | null;
+  fps: number | null;
+  fullscreen: boolean;
+  /** Итоговые настройки попытки (режим, детекторы, полноэкранный режим, копирование). */
+  settings: ProctoringSettings | null;
+  /** Обязательная камера не работает во время попытки: предупреждение и кнопка переподключения. */
+  cameraIssue: CameraIssue | null;
+}
+
+const EVENT_FLUSH_MS = 5_000;
+const EVIDENCE_FLUSH_MS = 30_000;
+const FPS_POLL_MS = 5_000;
+const GESTURES = ["pointerdown", "keydown", "touchstart"] as const;
+
+const noop = () => undefined;
+
+function stopStream(stream: MediaStream | null): void {
+  stream?.getTracks().forEach((track) => track.stop());
+}
+
+/**
+ * Owns every browser resource used during an exam: media streams, monitors, the AI pipeline
+ * and the evidence session (ring buffer, clips, upload queue). `stop()` releases everything;
+ * pending clips are still uploaded in the background (late-upload window).
+ */
+export class ProctoringController {
+  state: ProctoringState;
+  private stopped = false;
+  /** Events are queued only while armed (the session is IN_PROGRESS / TEMP_OFFLINE). */
+  private armed = false;
+  private readonly settingsKnown: boolean;
+  private settings: ProctoringSettings;
+  private readonly abort = new AbortController();
+  private cleanups: Array<() => void> = [];
+  private cameraCleanups: Array<() => void> = [];
+  private cameraStream: MediaStream | null = null;
+  private microphoneStream: MediaStream | null = null;
+  private screenStream: MediaStream | null = null;
+  private ai: AiPipelineHandle | null = null;
+  private audio: AudioMonitorHandle | null = null;
+  private readonly evidence: EvidenceSession;
+  private readonly reported = new Set<string>();
+  private timers: Array<ReturnType<typeof setInterval>> = [];
+
+  constructor(
+    private readonly sessionId: string,
+    private readonly policy: DevicePolicy,
+    private readonly onState: (state: ProctoringState) => void,
+    settings?: ProctoringSettings | null,
+  ) {
+    this.settingsKnown = Boolean(settings);
+    this.settings = normalizeSettings(settings ?? null);
+    this.evidence = new EvidenceSession(sessionId);
+    // Без камеры анализ изображения не нужен по условиям экзамена — это не сбой браузера.
+    const ai: Pick<ProctoringState, "ai" | "aiReason"> = !policy.requiresCamera
+      ? { ai: "not_required", aiReason: "CAMERA_NOT_REQUIRED" }
+      : settings && !aiEnabled(this.settings)
+        ? { ai: "disabled", aiReason: "POLICY" }
+        : { ai: "starting", aiReason: null };
+    this.state = {
+      camera: policy.requiresCamera ? "starting" : "not_required",
+      microphone: policy.requiresMicrophone ? "starting" : "not_required",
+      screen: policy.requiresScreenShare ? "inactive" : "not_required",
+      ...ai,
+      aiInfo: null,
+      fps: null,
+      fullscreen: typeof document !== "undefined" && Boolean(document.fullscreenElement),
+      settings: settings ? this.settings : null,
+      cameraIssue: null,
+    };
+  }
+
+  async start(): Promise<void> {
+    if (this.stopped) return;
+    if (!this.settingsKnown) {
+      try {
+        this.settings = await loadProctoringSettings(this.sessionId, this.abort.signal);
+      } catch {
+        return;
+      }
+      if (this.stopped) return;
+      this.update({ settings: this.settings });
+    }
+    this.cleanups.push(
+      monitorBrowserEvents(this.emit, {
+        allowCopyPaste: this.settings.allow_copy_paste,
+        fullscreenRequired: this.settings.require_fullscreen,
+        onFullscreenChange: (fullscreen) => this.update({ fullscreen }),
+      }),
+    );
+    this.cleanups.push(this.resumeAudioOnGesture());
+    // B11b: часы, выравнивание нумерации событий по серверу при старте и возобновлении.
+    void loadSyncState(this.sessionId).catch(noop);
+    if (this.policy.requiresCamera) await this.startCamera();
+    if (this.policy.requiresMicrophone) await this.startMicrophone();
+    if (this.stopped) return;
+    this.timers.push(setInterval(() => flushEvents(this.sessionId).catch(noop), EVENT_FLUSH_MS));
+    this.timers.push(setInterval(() => void this.evidence.flushUploads(), EVIDENCE_FLUSH_MS));
+    this.timers.push(setInterval(() => this.pollFps(), FPS_POLL_MS));
+    const online = () => void this.evidence.flushUploads();
+    window.addEventListener("online", online);
+    this.cleanups.push(() => window.removeEventListener("online", online));
+    void this.evidence.flushUploads();
+    this.publish();
+  }
+
+  /** Start/stop queueing events; device states keep updating either way. */
+  setArmed(armed: boolean): void {
+    const wasArmed = this.armed;
+    this.armed = armed;
+    if (!armed || wasArmed || this.stopped) return;
+    flushEvents(this.sessionId).catch(noop);
+    // Arming happens from the "start exam" gesture: AudioContext may resume now.
+    void this.audio?.resume();
+    // B4: обязательное устройство недоступно при старте/возобновлении — фиксируется событие.
+    if (this.policy.requiresCamera && this.state.camera === "inactive") {
+      this.reportUnavailable("camera");
+      this.update({ cameraIssue: this.state.cameraIssue ?? "unavailable" });
+    }
+    if (this.policy.requiresMicrophone && this.state.microphone === "inactive") this.reportUnavailable("microphone");
+    // B11c: после перезагрузки демонстрация экрана не восстанавливается сама.
+    if (this.policy.requiresScreenShare && this.state.screen !== "active") {
+      this.emit({
+        event_type: "SCREEN_SHARE_STOP",
+        source: "sensor",
+        started_at: new Date().toISOString(),
+        payload: { kind: "screen", reason: "not_shared" },
+      });
+    }
+  }
+
+  /** Перед сдачей: клипы последних секунд, очередь событий и загрузка клипов (best effort). */
+  /**
+   * Streams already opened for proctoring, for the proctor's live view (WebRTC). Read-only: the
+   * live view adds the same tracks to its peer connection and never stops them.
+   */
+  liveStreams(): { camera: MediaStream | null; screen: MediaStream | null } {
+    return { camera: this.cameraStream, screen: this.screenStream };
+  }
+
+  async flush(): Promise<void> {
+    if (!this.stopped) await this.evidence.flushForSubmit();
+  }
+
+  /** Must be called from a user gesture (getDisplayMedia requires transient activation). */
+  async acquireScreen(): Promise<boolean> {
+    if (this.stopped || !this.policy.requiresScreenShare) return !this.policy.requiresScreenShare;
+    stopStream(this.screenStream);
+    this.screenStream = null;
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: "monitor" } as MediaTrackConstraints,
+        audio: false,
+      });
+      const [track] = stream.getVideoTracks();
+      const surface = (track?.getSettings() as MediaTrackSettings & { displaySurface?: string }).displaySurface;
+      if (!track || (surface && surface !== "monitor") || this.stopped) {
+        stopStream(stream);
+        this.update({ screen: "inactive" });
+        return false;
+      }
+      this.screenStream = stream;
+      // B13: одна остановка показа — одно событие SCREEN_SHARE_STOP.
+      this.cleanups.push(monitorScreenShare(stream, this.emit));
+      this.update({ screen: "active" });
+      return true;
+    } catch {
+      this.update({ screen: "inactive" });
+      return false;
+    }
+  }
+
+  /** B14: переподключение камеры после потери (жест пользователя). */
+  async reconnectCamera(): Promise<boolean> {
+    if (this.stopped || !this.policy.requiresCamera) return false;
+    this.releaseCamera();
+    this.reported.delete("camera");
+    return this.startCamera();
+  }
+
+  /** Повторное подключение недоступных обязательных устройств (кнопка на шаге «Готовность»). */
+  async retryDevices(): Promise<boolean> {
+    if (this.stopped) return false;
+    if (this.policy.requiresCamera && this.state.camera !== "active") await this.reconnectCamera();
+    if (this.policy.requiresMicrophone && this.state.microphone !== "active") {
+      this.audio?.stop();
+      this.audio = null;
+      stopStream(this.microphoneStream);
+      this.microphoneStream = null;
+      this.reported.delete("microphone");
+      this.update({ microphone: "starting" });
+      await this.startMicrophone();
+    }
+    const cameraOk = !this.policy.requiresCamera || this.state.camera === "active";
+    const microphoneOk = !this.policy.requiresMicrophone || this.state.microphone === "active";
+    return cameraOk && microphoneOk;
+  }
+
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.abort.abort();
+    this.timers.forEach((timer) => clearInterval(timer));
+    this.timers = [];
+    [...this.cleanups, ...this.cameraCleanups].forEach((cleanup) => {
+      try {
+        cleanup();
+      } catch {
+        /* ignore */
+      }
+    });
+    this.cleanups = [];
+    this.cameraCleanups = [];
+    this.evidence.stop();
+    this.ai?.stop();
+    this.ai = null;
+    this.audio?.stop();
+    this.audio = null;
+    stopStream(this.cameraStream);
+    stopStream(this.microphoneStream);
+    stopStream(this.screenStream);
+    this.cameraStream = null;
+    this.microphoneStream = null;
+    this.screenStream = null;
+    flushEvents(this.sessionId).catch(noop);
+  }
+
+  private update(patch: Partial<ProctoringState>): void {
+    this.state = { ...this.state, ...patch };
+    this.publish();
+  }
+
+  private publish(): void {
+    if (!this.stopped) this.onState(this.state);
+  }
+
+  private aiAllowed(): boolean {
+    return aiEnabled(this.settings);
+  }
+
+  private readonly emit = (event: ClientEvent): void => {
+    if (this.stopped) return;
+    switch (event.event_type) {
+      case "CAMERA_LOST":
+        this.onCameraLost();
+        break;
+      case "MIC_LOST":
+        this.update({ microphone: "inactive" });
+        break;
+      case "SCREEN_SHARE_STOP":
+      case "SCREEN_TRACK_ENDED":
+        this.update({ screen: "inactive" });
+        break;
+      default:
+        break;
+    }
+    if (!this.armed || !this.records(event.event_type)) return;
+    queueEvent(this.sessionId, event)
+      .then((queued) => {
+        if (EVIDENCE_TRIGGERS.has(event.event_type) && queued.client_id) {
+          this.evidence.trigger(`c:${queued.client_id}`, event.event_type);
+        }
+      })
+      .catch(noop);
+  };
+
+  /** Фиксируется ли событие этого типа по настройкам попытки (детектор «Браузер и экран»). */
+  private records(eventType: ClientEvent["event_type"]): boolean {
+    return this.settings.detectors.browser || !BROWSER_DETECTOR_EVENTS.has(eventType);
+  }
+
+  private onCameraLost(): void {
+    const wasActive = this.state.camera === "active";
+    this.ai?.stop();
+    this.ai = null;
+    void this.evidence.detach();
+    this.update({
+      camera: "inactive",
+      cameraIssue: wasActive ? "lost" : (this.state.cameraIssue ?? (this.armed ? "unavailable" : null)),
+      fps: null,
+      ai: this.aiAllowed() ? "unavailable" : "disabled",
+      aiReason: "CAMERA_LOST",
+    });
+  }
+
+  private reportUnavailable(kind: "camera" | "microphone"): void {
+    if (this.reported.has(kind)) return;
+    this.reported.add(kind);
+    this.emit({
+      event_type: kind === "camera" ? "CAMERA_LOST" : "MIC_LOST",
+      source: "sensor",
+      started_at: new Date().toISOString(),
+      payload: { kind, reason: "unavailable" },
+    });
+  }
+
+  private releaseCamera(): void {
+    this.cameraCleanups.forEach((cleanup) => cleanup());
+    this.cameraCleanups = [];
+    this.ai?.stop();
+    this.ai = null;
+    void this.evidence.detach();
+    stopStream(this.cameraStream);
+    this.cameraStream = null;
+  }
+
+  private async startCamera(): Promise<boolean> {
+    this.update({ camera: "starting" });
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    } catch {
+      // Идёт попытка (в т.ч. сразу после перезагрузки): студенту нужна кнопка переподключения.
+      const cameraIssue = this.state.cameraIssue ?? (this.armed ? "unavailable" : null);
+      this.update({ camera: "inactive", ai: this.aiAllowed() ? "unavailable" : "disabled", aiReason: "CAMERA_UNAVAILABLE", cameraIssue });
+      if (this.armed) this.reportUnavailable("camera");
+      return false;
+    }
+    if (this.stopped) {
+      stopStream(stream);
+      return false;
+    }
+    this.cameraStream = stream;
+    stream.getVideoTracks().forEach((track) => this.cameraCleanups.push(monitorMediaTrack(track, "camera", this.emit)));
+    this.update({ camera: "active", cameraIssue: null });
+    await this.evidence.attach(stream, () => !this.stopped && this.cameraStream === stream);
+    // stop() или переподключение во время запуска записи: AI не запускается (утечка воркера).
+    if (this.stopped || this.cameraStream !== stream) return false;
+    if (this.aiAllowed()) this.startAi(stream);
+    else this.update({ ai: "disabled", aiReason: "POLICY" });
+    return true;
+  }
+
+  private async startMicrophone(): Promise<void> {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch {
+      this.update({ microphone: "inactive" });
+      if (this.armed) this.reportUnavailable("microphone");
+      return;
+    }
+    if (this.stopped) {
+      stopStream(stream);
+      return;
+    }
+    this.microphoneStream = stream;
+    stream.getAudioTracks().forEach((track) => this.cleanups.push(monitorMediaTrack(track, "microphone", this.emit)));
+    if (this.settings.detectors.audio) this.audio = startAudioMonitor(stream, this.emit);
+    this.update({ microphone: "active" });
+  }
+
+  /** B11d: AudioContext часто остаётся suspended — пробуем возобновить на любом жесте. */
+  private resumeAudioOnGesture(): () => void {
+    const resume = () => void this.audio?.resume();
+    GESTURES.forEach((name) => window.addEventListener(name, resume, { capture: true, passive: true }));
+    return () => GESTURES.forEach((name) => window.removeEventListener(name, resume, { capture: true }));
+  }
+
+  private startAi(stream: MediaStream): void {
+    const { face, objects, head_pose: headPose } = this.settings.detectors;
+    this.ai = startAiPipeline({
+      stream,
+      detectors: { face, objects, headPose },
+      onEvent: this.emit,
+      onStatus: (ai, reason) => {
+        if (this.state.camera === "inactive" && ai === "stopped") return;
+        this.update({ ai, aiReason: reason ?? null });
+      },
+      onInfo: (aiInfo) => this.update({ aiInfo }),
+    });
+  }
+
+  private pollFps(): void {
+    const fps = this.ai?.fps() ?? null;
+    if (fps !== this.state.fps) this.update({ fps });
+  }
+}

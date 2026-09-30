@@ -1,0 +1,61 @@
+{
+  "appeals": {
+    "eyebrow": "Exam committee",
+    "title": "Appeals",
+    "intro": "Review of student appeals against confirmed episodes. The decision is made by a staff member who did not confirm the incident.",
+    "queue": "Appeal queue",
+    "queueHint": "Refreshes automatically every 30 seconds.",
+    "countLabel_one": "{{count}} appeal",
+    "countLabel_other": "{{count}} appeals",
+    "filterStatus": "Status",
+    "empty": "No appeals.",
+    "noSelection": "Select an appeal to see the incident, recordings and decision history.",
+    "status": {
+      "OPEN": "Under review",
+      "UPHELD": "Decision upheld",
+      "OVERTURNED": "Decision overturned"
+    },
+    "detailTitle": "Appeal: {{name}}",
+    "attempt": "attempt {{number}}",
+    "studentRationale": "Student's explanation",
+    "model": "model {{version}}",
+    "noEvidence": "There are no recordings for this episode.",
+    "reviews": "Decision history",
+    "reviewDecision": {
+      "CONFIRMED": "Confirmed",
+      "REJECTED": "Rejected",
+      "INCONCLUSIVE": "Inconclusive",
+      "UPHELD": "Appeal dismissed, decision upheld",
+      "OVERTURNED": "Appeal granted"
+    },
+    "principle": "Automatic signals are not proof. The committee's decision is stored as a separate record; the original events do not change.",
+    "decision": "Committee decision",
+    "decisionHint": "Choose a decision: nothing is preselected.",
+    "decisionOption": {
+      "OVERTURNED": "Grant the appeal (cancel the confirmation)",
+      "UPHELD": "Dismiss the appeal (uphold the decision)"
+    },
+    "resolutionRationale": "Decision rationale",
+    "resolutionHint": "At least 10 characters. The student will see the rationale; it is recorded in the audit log.",
+    "submitDecision": "Save decision",
+    "resolvedInfo": "{{decision}} ({{time}}). {{rationale}}",
+    "student": {
+      "title": "Exam episodes",
+      "intro": "These episodes were confirmed after review. If you disagree, submit an appeal: the committee will consider it.",
+      "appeal": "Submit an appeal",
+      "rationaleLabel": "Explain why you disagree",
+      "rationaleHint": "At least 10 characters. Describe the circumstances calmly and to the point.",
+      "submit": "Send appeal",
+      "yourRationale": "Your appeal: {{text}}",
+      "decision": "Committee decision: {{decision}} ({{time}}). {{rationale}}",
+      "state": {
+        "CONFIRMED": "Confirmed",
+        "APPEALED": "Appeal submitted",
+        "RESOLVED": "Reviewed",
+        "OPEN": "Appeal under review",
+        "UPHELD": "Decision upheld",
+        "OVERTURNED": "Appeal granted"
+      }
+    }
+  }
+}

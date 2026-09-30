@@ -1,39 +1,24 @@
-# syntax=docker/dockerfile:1.7
-# Web (React/Vite SPA). Контекст сборки — корень монорепозитория (npm workspaces).
-# Immutable versioned image (ТЗ §26). Стадия 1: сборка статики; стадия 2: nginx со статикой.
-FROM node:18-alpine AS build
-WORKDIR /src
-ENV CI=true NODE_ENV=development
-# Сначала манифесты — для кеша слоёв npm
-COPY package.json package-lock.json* ./
-COPY apps/web/package.json apps/web/
-# workspaces: отсутствующие каталоги npm игнорирует; package.json пакетов копируются целиком ниже
-COPY packages ./packages
-# npm ci требует package-lock.json; при его отсутствии (ранняя стадия проекта) — npm install
-RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-COPY apps/web ./apps/web
-ARG VITE_DEMO_LOGIN=false
-ARG VITE_DEMO_PASSWORD=
-ARG VITE_DEMO_ADMIN_EMAIL=
-ARG VITE_DEMO_ADMIN_PASSWORD=
-ENV VITE_DEMO_LOGIN=$VITE_DEMO_LOGIN VITE_DEMO_PASSWORD=$VITE_DEMO_PASSWORD \
-    VITE_DEMO_ADMIN_EMAIL=$VITE_DEMO_ADMIN_EMAIL VITE_DEMO_ADMIN_PASSWORD=$VITE_DEMO_ADMIN_PASSWORD
-ARG VITE_API_BASE_URL=/api/v1
-ARG VITE_WS_BASE_URL=/api/v1/ws
-ARG VITE_MODELS_BASE_URL=/models
-ARG APP_VERSION=0.1.0
-ENV VITE_API_BASE_URL=$VITE_API_BASE_URL VITE_WS_BASE_URL=$VITE_WS_BASE_URL VITE_MODELS_BASE_URL=$VITE_MODELS_BASE_URL VITE_APP_VERSION=$APP_VERSION
-RUN set -e; for w in packages/contracts packages/risk-engine packages/client-ai packages/ui; do \
-      if [ -f "$w/package.json" ]; then npm run build --if-present --workspace "$w"; fi; \
-    done; \
-    npm run build --workspace apps/web
+# syntax=docker/dockerfile:1
+# Базовые образы закреплены по digest (ТЗ §26: неизменяемые версии); обновлять осознанно.
+ARG NODE_IMAGE=node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8
 
-FROM nginx:1.27-alpine
-LABEL org.opencontainers.image.title="proctoring-web" org.opencontainers.image.source="https://github.com/example/proctoring"
-RUN rm -f /etc/nginx/conf.d/default.conf
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /src/apps/web/dist /usr/share/nginx/html
-ARG APP_VERSION=0.1.0
-RUN printf '{"version":"%s"}\n' "${APP_VERSION:-0.1.0}" > /usr/share/nginx/html/version.json
-EXPOSE 80
-HEALTHCHECK --interval=15s --timeout=3s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:80/healthz || exit 1
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+# Непривилегированный nginx: процесс от пользователя nginx (uid 101), порты 8080 и 8443.
+# Конфигурация: http-контекст (nginx.conf), общие location (nginx/app.conf), server-блоки TLS
+# или plain генерирует 40-proctoring-gateway.sh при старте (WEB_TLS, TRUSTED_PROXY_CIDRS).
+FROM ${NGINX_IMAGE}
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY nginx/app.conf nginx/proxy_params.conf nginx/tls_params.conf /etc/nginx/proctoring/
+COPY --chmod=0755 nginx/40-proctoring-gateway.sh /docker-entrypoint.d/40-proctoring-gateway.sh
+ENV WEB_TLS=on \
+    WEB_PUBLIC_HTTPS_PORT=443 \
+    TRUSTED_PROXY_CIDRS=""
+EXPOSE 8080 8443

@@ -1,16 +1,14 @@
 {
   "name": "@proctoring/e2e",
-  "version": "0.1.0",
   "private": true,
-  "type": "module",
-  "description": "E2E-тесты Playwright (ТЗ §29): login, system check, exam, events, reconnect, finish",
+  "version": "0.1.0",
+  "description": "Playwright E2E suite (ТЗ §29): real UI + real API in Chromium with fake camera/microphone",
   "scripts": {
     "test": "playwright test",
-    "test:headed": "playwright test --headed",
-    "report": "playwright show-report"
+    "report": "playwright show-report playwright-report"
   },
   "devDependencies": {
     "@playwright/test": "1.47.2",
-    "typescript": "^5.5.4"
+    "@types/node": "20.16.5"
   }
 }

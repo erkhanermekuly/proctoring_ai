@@ -1,0 +1,78 @@
+/* Accounts & security: sign-in steps, account page, user administration, audit, policies. */
+
+.account-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.account-form, .policy-form { display: grid; gap: 16px; max-width: 560px; }
+.account-setup { display: grid; gap: 12px; }
+.account-setup h2 { margin-bottom: 0; }
+.inline-check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.inline-check > span { display: grid; gap: 2px; }
+.inline-check small { color: var(--muted); }
+.inline-check input:disabled + span { color: var(--muted); }
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.row-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.row-actions { white-space: nowrap; }
+.login-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.otp-input { font-size: 22px; letter-spacing: 0.3em; font-variant-numeric: tabular-nums; max-width: 220px; }
+.mono, .secret-row code, .code-list code, .temporary-password { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.mono { word-break: break-all; }
+
+.mfa-enrollment { display: grid; gap: 12px; }
+.mfa-enrollment .steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.mfa-qr { display: block; width: 225px; height: 225px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.secret-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.secret-row code { font-size: 15px; letter-spacing: 0.05em; padding: 8px 10px; word-break: break-all; }
+
+.recovery-codes { display: grid; gap: 12px; }
+.code-list { display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 8px 28px; margin: 0; padding-left: 24px; }
+.code-list code { font-size: 15px; background: transparent; color: var(--text); padding: 0; }
+.temporary-password { font-size: 18px; padding: 8px 12px; }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 20px; flex-wrap: wrap; }
+.tabs button { border: 0; background: transparent; padding: 10px 16px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.tabs button.active { color: var(--blue-dark); border-bottom-color: var(--blue); }
+.tabs button:hover:not(.active) { color: var(--text); }
+
+.pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 14px; flex-wrap: wrap; font-size: 13px; }
+.member-list { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 6px; max-height: 360px; overflow: auto; }
+.member-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.member-add { display: grid; gap: 10px; border-top: 1px solid var(--line-soft); padding-top: 14px; }
+.role-choices { display: grid; gap: 8px; margin-top: 8px; }
+
+.import-format { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.import-summary { margin-top: 16px; }
+.import-summary h4 { margin-bottom: 4px; }
+
+.audit-details { margin-top: 6px; font-size: 12px; }
+.audit-details summary { cursor: pointer; color: var(--blue); font-weight: 700; }
+.audit-details pre { white-space: pre-wrap; word-break: break-word; background: #f7f9fc; border-radius: 8px; padding: 8px; margin: 4px 0 8px; max-width: 520px; }
+
+.policy-group { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.policy-group legend { font-weight: 700; font-size: 13px; padding: 0 6px; margin-bottom: 0; }
+.policy-group p { margin: 0; font-size: 13px; }
+.policy-list small + small { margin-top: 2px; }
+
+.integration-howto ul { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; font-size: 14px; }
+.sync-jobs { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
+
+@media (max-width: 900px) {
+  .account-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 560px) {
+  .code-list { grid-template-columns: 1fr; }
+}
+
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0 auto auto 0; padding: 24px; }
+  .no-print, .print-area .no-print { display: none !important; }
+}
+.weights-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+.weights-grid .field { margin: 0; }
+.weights-grid small { color: var(--muted); }
+/* Группа преподавателя: новый студент и импорт CSV прямо в группу. */
+.member-add h4, .group-import h4 { margin: 0; font-size: 15px; }
+.group-import-details { border-top: 1px solid var(--line-soft); padding-top: 14px; margin-top: 14px; }
+.group-import-details > summary { cursor: pointer; font-weight: 600; }
+.group-import { display: grid; gap: 10px; margin-top: 12px; }

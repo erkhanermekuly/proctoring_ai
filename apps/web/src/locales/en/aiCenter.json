@@ -1,0 +1,133 @@
+{
+  "aiCenter": {
+    "title": "AI centre",
+    "subtitle": "Proctoring models, where they run, and live events",
+    "refresh": "Refresh",
+    "principle": "AI models only flag events; a person decides on violations and on identity when faces do not match.",
+    "status": {
+      "ok": "All systems operational",
+      "degraded": "Problems: {{list}}",
+      "version": "v{{version}} · {{time}} · refresh every 30 s"
+    },
+    "checks": {
+      "label": "Component checks",
+      "database": "Database",
+      "redis": "Redis",
+      "storage": "Recording storage",
+      "face_engine": "Server face model",
+      "ok": "OK",
+      "error": "unavailable"
+    },
+    "metrics": {
+      "label": "Current indicators",
+      "active": "Active attempts now",
+      "activeNote": "camera on {{camera}} · microphone on {{microphone}}",
+      "events": "Events in the last hour",
+      "eventsNote": "AI {{ai}} · browser {{browser}}",
+      "identity": "Identity checks in 24 h",
+      "identityNote": "match {{match}} · mismatch {{mismatch}} · manual {{manual}}",
+      "incidents": "Open incidents",
+      "incidentsNote": "waiting for a reviewer's decision"
+    },
+    "pipeline": {
+      "title": "AI analysis pipeline",
+      "steps": "Sources → Models → Risk engine → Proctor",
+      "sources": "Sources",
+      "models": "Models",
+      "engine": "Risk engine",
+      "outputs": "Proctor",
+      "streams_one": "{{count}} active stream",
+      "streams_other": "{{count}} active streams",
+      "inFocus": "{{count}} of {{total}} in focus",
+      "notLoaded": "not loaded",
+      "noModel": "browser rules, no model",
+      "loaded": "loaded",
+      "rules": "rules",
+      "events24h": "{{value}} ev./24 h",
+      "unversioned_one": "{{count}} AI event in 24 h came without a model version (old clients or test data).",
+      "unversioned_other": "{{count}} AI events in 24 h came without a model version (old clients or test data).",
+      "rulesNote": "Sensor counts come from the latest heartbeat of active attempts. Risk rules of {{date}}; technical failures do not add academic risk."
+    },
+    "sources": {
+      "camera": "Camera",
+      "microphone": "Microphone",
+      "screen": "Screen",
+      "browser": "Browser"
+    },
+    "models": {
+      "face": "Faces in frame",
+      "headPose": "Head turn",
+      "objects": "Phone and books",
+      "voice": "Voice nearby",
+      "browser": "Tab, window, copying",
+      "serverFace": "Face vs reference"
+    },
+    "where": {
+      "browser": "in the student's browser",
+      "server": "on the server"
+    },
+    "engine": {
+      "title": "Risk engine",
+      "text": "Combines the window's signals into a risk score; trust index = 100 − risk",
+      "perHour": "ev./h",
+      "identity": "Identity decision",
+      "identityText": "The photo before the exam is compared with the student's reference",
+      "threshold": "match threshold {{value}}",
+      "identity24h": "24 h: match {{match}} · mismatch {{mismatch}} · manual {{manual}}"
+    },
+    "outputs": {
+      "feed": "Proctor feed",
+      "open_one": "{{count}} open incident",
+      "open_other": "{{count}} open incidents",
+      "reports": "Reports and analytics",
+      "reportsMeta": "session review · CSV"
+    },
+    "runtime": {
+      "title": "Where AI runs",
+      "browser": "Student's browser",
+      "browserText": "MediaPipe Tasks Vision in WebAssembly; a GPU delegate via WebGL2 when available, otherwise CPU. The object detector runs on CPU, voice uses Web Audio. Video and audio are not sent to the server.",
+      "noEngines": "No active attempt has reported its AI engine right now.",
+      "enginesLabel": "AI engine of active attempts",
+      "engine": {
+        "wasm": "WASM",
+        "webgpu": "WebGPU",
+        "cpu": "CPU",
+        "shape-detection": "Shape Detection"
+      },
+      "attempts_one": "{{count}} attempt",
+      "attempts_other": "{{count}} attempts",
+      "server": "Server",
+      "serverText": "Face comparison before the exam: YuNet detection and SFace template (OpenCV) on the server CPU; models are stored locally.",
+      "model": "Model",
+      "matchThreshold": "Match threshold",
+      "detectionThreshold": "Face detection threshold",
+      "concurrency": "Concurrent analyses",
+      "minFace": "Minimum face size",
+      "pixels": "{{value}} px"
+    },
+    "throughput": {
+      "title": "Event flow in 60 minutes",
+      "legend": "Event sources",
+      "ai": "AI models",
+      "browser": "Browser",
+      "other": "Other",
+      "summary": "Events received in the last 60 minutes: {{count}}. Per 10-minute interval — in the table below the chart.",
+      "table": "Show as a table",
+      "interval": "Interval from"
+    },
+    "log": {
+      "title": "AI log",
+      "latest": "latest {{count}}",
+      "none": "No AI events yet.",
+      "decision": {
+        "MATCH": "Face matches the reference",
+        "MISMATCH": "Face does not match the reference",
+        "MANUAL_REVIEW": "Face check — manual",
+        "UNKNOWN": "Identity photo"
+      },
+      "similarity": "{{decision}} (similarity {{value}})",
+      "confidence": "{{name}} (conf. {{value}})",
+      "scroll": "AI log, scrollable list"
+    }
+  }
+}

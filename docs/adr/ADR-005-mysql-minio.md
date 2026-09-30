@@ -1,44 +1,82 @@
-# ADR-005: MySQL для транзакционных данных, MinIO для бинарных evidence
+# ADR-005: MySQL для транзакционных данных и метаданных, закрытый MinIO для бинарных объектов
 
-| Поле | Значение |
-|---|---|
-| Статус | Принято |
-| Дата | 2026-09-09 |
-| ТЗ | §6.1, §20, §21, §22, §26, §28, §36 (ADR-005) |
+- Статус: принято
+- Дата: 2026-09-29
+- Основание: разделы 6, 16, 20, 21, 22, 26 и 36 ТЗ (ADR-005: «MySQL + MinIO — разделение
+  transactional metadata и binary evidence»)
 
 ## Контекст
 
-Стек ТЗ фиксирует MySQL 8.x и MinIO (§6.1). Транзакционные данные и метаданные (сессии, ответы, события, инциденты) требуют ACID и индексов; evidence-клипы — это неизменяемые бинарные объекты объёмом мегабайты, для которых важны потоковая загрузка/выдача, lifecycle и SSE (§21). Хранение blob в СУБД раздувает binlog и ломает PITR (§26, §28 RPO ≤ 15 мин).
+Платформа хранит два разных вида данных. Транзакционные: пользователи, экзамены, попытки, версии
+ответов, события прокторинга, инциденты, решения, аудит — им нужны транзакции, ограничения
+целостности, блокировки строк и точное время. Бинарные: видеоэпизоды evidence, снимки проверки
+личности (биометрия), вложения вопросов, файлы ответов — десятки мегабайт, потоковая запись и
+чтение с диапазонами, отдельный срок хранения. Хранение бинарных данных в СУБД раздувает бэкапы и
+журналы и запрещено правилами проекта. ТЗ требует закрытый MinIO, короткоживущие ссылки,
+retention и SHA-256 для каждого файла.
 
 ## Решение
 
-1. **MySQL 8.x** — все таблицы ТЗ §20 (43 таблицы, см. `docs/architecture/data-dictionary.md`). Доступ через SQLAlchemy 2 async (`aiomysql`), миграции Alembic (`db/migrations`), в Celery — синхронный `pymysql`. Runtime использует ограниченный `DATABASE_URL`; DDL — только `MIGRATION_DATABASE_URL`.
-2. **MinIO (S3 API)** — объекты evidence/exports/temp/avatars. В MySQL — только ссылка (`bucket`, `object_key`), хэш (`sha256`, `sha256_verified`), codec/duration/size/timestamps (`media_files`).
-3. Доступ к объектам — только через presigned URL с коротким TTL (upload 900 с, download 120 с) и через backend streaming как fallback; MinIO не публикуется напрямую (§21; `MINIO_PUBLIC_ENDPOINT` — адрес шлюза).
-4. Server-side encryption AES256 (`MINIO_SSE_ENABLED`), lifecycle retention и опциональный Object Lock/WORM (`legal_hold`).
-5. Для unit-тестов — SQLite in-memory (`StaticPool`), поэтому перечисления хранятся как `VARCHAR` (`native_enum=False`), JSON — как `JSON`, timestamps — `DATETIME(6)` UTC через `UTCDateTime`.
-
-## Причина
-
-Разделение transactional metadata и binary evidence (§36): независимое масштабирование (MySQL replica vs distributed MinIO, §24), простой backup (mysqldump + binlog; MinIO replication в другой fault domain, §26), соответствие §21.
-
-Альтернативы: PostgreSQL (отклонён — стек ТЗ и опыт эксплуатации вуза), blob в MySQL (отклонён — PITR/производительность), файловая система (отклонена — нет presigned/lifecycle/SSE).
+1. **MySQL 8.x** — единственное хранилище транзакционных данных и метаданных
+   ([data-model.md](../architecture/data-model.md)): InnoDB, `utf8mb4`, внешние ключи без каскадов,
+   время `DATETIME(6)` в UTC, ключи идемпотентности и `object_key` — `utf8mb4_bin`, уровень изоляции
+   `READ COMMITTED` ([ADR-012](ADR-012-mysql-datetime6-read-committed.md)), неизменяемость
+   `audit_logs`, `answer_revisions`, `incident_reviews`, `proctoring_events` триггерами, binlog для
+   PITR (`infra/docker/compose.yml`, `infra/backup/pitr.sh`, `docs/operations/backup-restore.md`). Схема меняется только
+   миграциями Alembic (`apps/api/migrations/versions`), которые выполняет одноразовый сервис
+   `migrate` отдельной привилегированной учётной записью (`MIGRATION_DATABASE_URL`).
+2. **MinIO (S3-совместимый) без публикации наружу** — бинарные объекты в закрытом bucket
+   `MINIO_EVIDENCE_BUCKET` (по умолчанию `proctoring-evidence`); доступ к MinIO есть только у API и
+   worker внутри внутренней сети развёртывания (`apps/api/app/evidence_storage.py`) — учётной
+   записью приложения с политикой одного bucket'а; bucket, политику и учётную запись создаёт
+   одноразовое задание `minio-init` (`infra/docker/minio/minio-init.sh`), root-учётная запись MinIO
+   приложению не передаётся. Объекты шифруются на стороне сервера (SSE-S3) по умолчанию: MinIO
+   запускается со встроенным KMS (`MINIO_KMS_SECRET_KEY` обязателен), `minio-init` включает
+   шифрование bucket'а (`MINIO_BUCKET_SSE=on`); чтение через API прозрачно.
+3. **В MySQL — ссылка и метаданные**: `object_key`, `sha256`, `size_bytes`, `media_type`, для evidence
+   также `codec`, `duration_ms`, интервал и события-триггеры, `expires_at`, `deleted_at`
+   (`evidence_artifacts`, `identity_checks`, `media_files`).
+4. **Ключи объектов по ТЗ §21**: `tenant/{org}/exam/{exam}/session/{session}/{yyyy}/{mm}/{dd}/{incident_id | no-incident}/{id}.{ext}`
+   для evidence; тот же префикс с `identity/…` и `answers/{question_id}/…` для снимков и файлов
+   ответов; `tenant/{org}/question/{question_id}/{yyyy}/{mm}/{dd}/{id}.{ext}` для вложений вопросов.
+5. **Загрузка — потоком через API** (ТЗ §16 допускает «presigned URL или backend streaming»):
+   регистрация метаданных → `PUT …/content` с `Content-Length`; тело читается **без открытой
+   транзакции** во временный файл с проверкой размера, SHA-256 и сигнатуры формата; затем объект
+   пишется в MinIO и строка переводится в `AVAILABLE`. Строка регистрируется до записи объекта
+   (`PENDING`), поэтому объект без записи в БД не остаётся; зависшие `PENDING` удаляет worker.
+6. **Выдача — только через API на том же origin** (`/api/v1/media/{token}` с поддержкой Range,
+   [ADR-011](ADR-011-same-origin-media-delivery.md)); presigned URL MinIO браузеру не выдаются.
+7. **Retention** — `expires_at` в метаданных и worker (`apps/api/app/evidence_retention.py`) с
+   legal hold по статусам инцидентов; удаление объекта отмечается в строке (`DELETED`, `deleted_at`),
+   метаданные и решения сохраняются.
 
 ## Последствия
 
-**Положительные:** чистая модель данных; presigned upload снимает нагрузку с API; retention реализуется lifecycle-политиками и задачей worker.
+- Резервное копирование и восстановление охватывают два хранилища, и их согласованность — часть
+  регламента (`infra/backup/backup.sh`, `infra/backup/restore.sh`, `infra/backup/pitr.sh`,
+  сверка `infra/backup/evidence-reconcile.sh`, `docs/operations/backup-restore.md`): строка может
+  ссылаться на объект, удалённый по retention (`DELETED`), но не наоборот.
+- Ключ KMS MinIO — критичный секрет: без него том MinIO и его снимки нечитаемы. Резервные копии
+  содержат объекты, расшифрованные MinIO и зашифрованные ключом копий, поэтому восстанавливаются в
+  MinIO с любым ключом KMS (`docs/operations/deployment.md`).
+- Весь бинарный трафик проходит через API (загрузка и просмотр): реплики API должны иметь запас по
+  сети и памяти; размеры ограничены (`EVIDENCE_MAX_BYTES` 50 МБ, снимок 2 МБ, файл ответа 10 МБ,
+  вложение 5 МБ; `client_max_body_size` в `apps/web/nginx/app.conf`).
+- Целостность проверяется при загрузке (SHA-256 клиента = SHA-256 полученных байт) и хранится для
+  последующей сверки.
 
-**Отрицательные / риски:** две системы для backup/restore (§29 Recovery); согласованность «есть строка — нет объекта». Меры: статусы `media_files.status` (PENDING→UPLOADED→VERIFIED/FAILED), задача `verify_pending_uploads` каждые 60 с, `restore test` в runbook.
+## Ограничения (не реализовано)
 
-## Ссылки на код
+- Один bucket для всех видов объектов вместо `evidence`, `exports`, `temp`, `avatars` (ТЗ §21);
+  биометрия отделена правами доступа (`identity.review`), но не отдельным bucket'ом.
+- SSE-S3 использует встроенный KMS MinIO с одним ключом: онлайн-ротации нет (смена ключа — через
+  резервную копию и восстановление объектов, `docs/operations/deployment.md`), KES с внешним KMS не
+  настроен; объекты, записанные до включения SSE, остаются незашифрованными до перешифрования или
+  удаления по сроку. Lifecycle-правила MinIO, репликация в отдельный домен отказа и Object
+  Lock/WORM не настраиваются — это конфигурация развёртывания (`docs/operations/deployment.md`,
+  `docs/operations/backup-restore.md`).
+- Автоматического retention для таблиц MySQL (события, риск, ответы, аудит) нет — см.
+  [data-model.md](../architecture/data-model.md), раздел 7.
 
-- `apps/api/app/core/db.py` — `UTCDateTime`, `IdMixin`, `NAMING`, `make_engine` (SQLite/MySQL).
-- `apps/api/app/core/storage.py` — `object_key()`, `Storage.presign_put/presign_get/head/put_bytes/delete/bucket_usage`, `_sse_args`.
-- `apps/api/app/core/config.py` — `minio_*`, `presign_*_ttl_seconds`, `database_url`, `migration_database_url`.
-- `apps/api/app/models/proctoring.py::MediaFile`.
-- `db/migrations/env.py`, `apps/api/alembic.ini`, `apps/worker/worker/db.py`.
-- `.env.example` — `MINIO_BUCKET_*`, `MINIO_SSE_ENABLED`.
-
-## Связанные ADR
-
-ADR-002, ADR-009, ADR-017.
+Связанные документы: [ADR-002](ADR-002-event-based-evidence.md), [ADR-011](ADR-011-same-origin-media-delivery.md),
+[ADR-012](ADR-012-mysql-datetime6-read-committed.md).

@@ -1,0 +1,50 @@
+.review-grid { display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+.session-panel { margin-bottom: 20px; }
+.panel-heading { border-bottom: 0; padding-bottom: 0; }
+.panel-heading code { font-size: 11px; }
+.live-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 7px 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.live-chip.open { color: var(--success); border-color: #bfe8d0; background: var(--success-bg); }
+.live-chip.unauthorized { color: var(--danger); border-color: #f5c6c6; background: var(--danger-bg); }
+
+/* Risk meter: text + shape + fill, never colour alone */
+.risk-meter { display: grid; gap: 4px; min-width: 140px; }
+.risk-track { display: block; height: 8px; border-radius: 999px; background: #e6ebf3; overflow: hidden; }
+.risk-fill { display: block; height: 100%; border-radius: 999px; background: #7f8ca3; }
+.risk-meter.low .risk-fill { background: #5b7fd8; }
+.risk-meter.medium .risk-fill { background: #d9a11c; }
+.risk-meter.high .risk-fill { background: #c62828; }
+.risk-text { font-size: 12px; font-weight: 700; color: #3c4a60; }
+.risk-meter.large { margin: 8px 0 12px; }
+.risk-meter.large .risk-track { height: 14px; }
+.risk-meter.large .risk-text { font-size: 18px; }
+.factors h4 { margin-top: 16px; }
+.factor-list { list-style: none; padding: 0; margin: 0; }
+.factor { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.factor b { color: #a0472a; }
+.technical { margin-top: 16px; padding: 12px; border-radius: 9px; background: #f0f5fb; color: #3d4f6b; font-size: 12px; }
+
+/* Sessions table */
+.sessions-table td { vertical-align: middle; }
+
+/* Incidents */
+.incident-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.incident-list button { width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); flex-wrap: wrap; }
+.incident-list button.selected { border-color: var(--blue); background: #f3f7ff; }
+.incident-list b, .incident-list small { display: block; }
+.incident-list b { font-size: 13px; }
+.incident-list small { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.review-card fieldset { display: grid; gap: 8px; margin-bottom: 16px; }
+.review-form { display: grid; gap: 14px; margin-top: 16px; }
+.event-timeline { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; font-size: 13px; }
+.event-timeline li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Evidence */
+.evidence-list { list-style: none; padding: 0; margin: 0; }
+.evidence-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.media-thumb { width: 48px; height: 38px; border-radius: 7px; display: grid; place-items: center; background: #17233f; color: #fff; flex: none; }
+.evidence-row b { font-size: 13px; }
+.evidence-row p { font-size: 12px; color: var(--muted); margin: 3px 0; }
+
+@media (max-width: 1000px) {
+  .review-grid { grid-template-columns: 1fr; }
+}

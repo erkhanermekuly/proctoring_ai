@@ -1,0 +1,149 @@
+import { webcrypto } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const posts: { path: string; body: Record<string, unknown> }[] = [];
+
+vi.mock("../api", () => ({
+  api: vi.fn(async (path: string, init?: { body?: string }) => {
+    if (path === "/live/config") return { enabled: true, ice_servers: [] };
+    const body = JSON.parse(init?.body ?? "{}") as Record<string, unknown>;
+    posts.push({ path, body });
+    return path.startsWith("/sessions/") ? { enabled: true, ice_servers: [] } : undefined;
+  }),
+}));
+
+import { LiveResponder, LiveViewer, parseLiveSignal, type LiveSignal, type ViewerState } from "./liveView";
+
+class FakePeer {
+  static instances: FakePeer[] = [];
+  remoteDescription: RTCSessionDescriptionInit | null = null;
+  connectionState = "new";
+  tracks: { track: unknown; stream: { id: string } }[] = [];
+  candidates: RTCIceCandidateInit[] = [];
+  closed = false;
+  onicecandidate: ((event: { candidate: unknown }) => void) | null = null;
+  ontrack: ((event: { track: unknown; streams: { id: string }[] }) => void) | null = null;
+  onconnectionstatechange: (() => void) | null = null;
+  constructor() {
+    FakePeer.instances.push(this);
+  }
+  addTrack(track: unknown, stream: { id: string }) {
+    this.tracks.push({ track, stream });
+  }
+  async createOffer() {
+    return { type: "offer", sdp: "offer-sdp" };
+  }
+  async createAnswer() {
+    return { type: "answer", sdp: "answer-sdp" };
+  }
+  async setLocalDescription() {}
+  async setRemoteDescription(description: RTCSessionDescriptionInit) {
+    this.remoteDescription = description;
+  }
+  async addIceCandidate(candidate: RTCIceCandidateInit) {
+    this.candidates.push(candidate);
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+function stream(id: string, readyState = "live") {
+  const track = { readyState };
+  return { id, getVideoTracks: () => [track] } as unknown as MediaStream;
+}
+
+/** The last post to `path`, as the other side would receive it on its socket. */
+function relayed(path: string, viewerName?: string): LiveSignal {
+  const post = [...posts].reverse().find((item) => item.path.startsWith(path));
+  if (!post) throw new Error(`no post to ${path}`);
+  return parseLiveSignal({ ...post.body, ...(viewerName ? { viewer_name: viewerName } : {}) })!;
+}
+
+beforeEach(() => {
+  posts.length = 0;
+  FakePeer.instances = [];
+  vi.stubGlobal("RTCPeerConnection", FakePeer);
+  vi.stubGlobal("crypto", webcrypto);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("live view signalling", () => {
+  it("connects a proctor to the student's camera and screen and shows the viewer to the student", async () => {
+    const camera = stream("cam");
+    const screen = stream("scr");
+    const viewers: string[][] = [];
+    const responder = new LiveResponder("s1", () => ({ camera, screen }), (names) => viewers.push(names));
+    const states: ViewerState[] = [];
+    const shown: { camera: MediaStream | null; screen: MediaStream | null }[] = [];
+    const viewer = new LiveViewer("s1", { onState: (state) => states.push(state), onStreams: (value) => shown.push(value) });
+
+    await viewer.start();
+    expect(relayed("/sessions/s1/live/signal").kind).toBe("request");
+    await responder.handle(relayed("/sessions/s1/live/signal", "Проктор А"));
+    expect(viewers.at(-1)).toEqual(["Проктор А"]);
+    const [studentPeer] = FakePeer.instances;
+    expect(studentPeer.tracks.map((item) => item.stream.id)).toEqual(["cam", "scr"]);
+
+    // A candidate may overtake the offer: the proctor queues it until the offer is applied.
+    await viewer.handle({ viewer_id: viewer.viewerId, kind: "candidate", data: { candidate: "c1" } });
+    const offer = relayed("/me/sessions/s1/live/signal");
+    expect(offer).toMatchObject({ kind: "offer", data: { camera: "cam", screen: "scr" } });
+    await viewer.handle(offer);
+    const proctorPeer = FakePeer.instances[1];
+    expect(proctorPeer.candidates).toEqual([{ candidate: "c1" }]);
+
+    proctorPeer.ontrack?.({ track: {}, streams: [{ id: "scr" }] });
+    proctorPeer.ontrack?.({ track: {}, streams: [{ id: "cam" }] });
+    expect(shown.at(-1)).toEqual({ camera: { id: "cam" }, screen: { id: "scr" } });
+    proctorPeer.connectionState = "connected";
+    proctorPeer.onconnectionstatechange?.();
+    expect(states.at(-1)).toBe("live");
+
+    const answer = relayed("/sessions/s1/live/signal");
+    expect(answer.kind).toBe("answer");
+    await responder.handle(answer);
+    expect(studentPeer.remoteDescription).toEqual({ type: "answer", sdp: "answer-sdp" });
+
+    viewer.stop();
+    await responder.handle(relayed("/sessions/s1/live/signal"));
+    expect(studentPeer.closed).toBe(true);
+    expect(viewers.at(-1)).toEqual([]);
+    expect(states.at(-1)).toBe("idle");
+  });
+
+  it("answers «unavailable» without a live camera and ignores other viewers' signals", async () => {
+    const responder = new LiveResponder("s1", () => ({ camera: stream("cam", "ended"), screen: null }), () => undefined);
+    const states: ViewerState[] = [];
+    const viewer = new LiveViewer("s1", { onState: (state) => states.push(state), onStreams: () => undefined });
+    await viewer.start();
+    await responder.handle(relayed("/sessions/s1/live/signal"));
+    expect(FakePeer.instances).toHaveLength(0);
+    const reply = relayed("/me/sessions/s1/live/signal");
+    expect(reply.kind).toBe("unavailable");
+
+    await viewer.handle({ ...reply, viewer_id: "v-someone-else" });
+    expect(states.at(-1)).toBe("connecting");
+    await viewer.handle(reply);
+    expect(states.at(-1)).toBe("unavailable");
+  });
+
+  it("reports no response when the student's browser stays silent", async () => {
+    vi.useFakeTimers();
+    const states: ViewerState[] = [];
+    const viewer = new LiveViewer("s1", { onState: (state) => states.push(state), onStreams: () => undefined }, 1000);
+    await viewer.start();
+    vi.advanceTimersByTime(1000);
+    expect(states.at(-1)).toBe("no_response");
+  });
+
+  it("rejects malformed socket payloads", () => {
+    expect(parseLiveSignal(undefined)).toBeNull();
+    expect(parseLiveSignal({ kind: "offer" })).toBeNull();
+    expect(parseLiveSignal({ viewer_id: "v-1", kind: "stop", data: "x" })).toEqual({ viewer_id: "v-1", kind: "stop", data: null, viewer_name: undefined });
+  });
+});

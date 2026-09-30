@@ -1,0 +1,80 @@
+{
+  "grading": {
+    "PENDING_MANUAL": "Awaiting grading by the teacher",
+    "GRADED": "Graded",
+    "unknown": "Grading status is being finalised"
+  },
+  "gradingPage": {
+    "eyebrow": "Teacher",
+    "title": "Grading",
+    "intro": "Queue of finished attempts with open answers and the grading screen.",
+    "exam": "Exam",
+    "allExams": "All my exams",
+    "includeGraded": "Show graded",
+    "empty": "No work is waiting for grading.",
+    "queue": "Grading queue",
+    "student": "Student",
+    "submittedAt": "Submitted",
+    "pending": "Awaiting grades",
+    "pendingCount": "Ungraded answers: {{count}}",
+    "score": "Score",
+    "grade": "Grade",
+    "review": "Review",
+    "openNamed": "Open work: {{name}}, {{exam}}",
+    "attempt": "Attempt {{number}}",
+    "back": "Back to the queue",
+    "status": "Grading",
+    "navigator": "Questions of the attempt",
+    "navItem": "Question {{number}}: {{state}}",
+    "navState": {
+      "pending": "awaiting a grade",
+      "done": "graded",
+      "empty": "no answer"
+    },
+    "previous": "Previous",
+    "next": "Next",
+    "nextPending": "Next ungraded",
+    "questionOf": "Question {{number}} of {{total}}",
+    "maxPoints": "max {{max}}",
+    "state": {
+      "pending": "Awaiting a grade",
+      "correct": "Correct",
+      "incorrect": "Incorrect (0 points)",
+      "partial": "Partial",
+      "unanswered": "No answer"
+    },
+    "overridden": "Grade changed manually",
+    "studentAnswer": "Student's answer",
+    "correctAnswer": "Correct answer",
+    "result": "Grade",
+    "notGraded": "not set yet",
+    "pointsOf": "{{points}} of {{max}}",
+    "commentShown": "Comment",
+    "noAnswer": "The student did not answer this question (0 points).",
+    "fileAlt": "Answer file: {{name}}",
+    "openFile": "Open in a new tab",
+    "fileSha": "SHA-256: {{sha}}…",
+    "points": "Points (of {{max}})",
+    "pointsHint": "From 0 to {{max}}; decimals are allowed.",
+    "pointsInvalid": "Enter a number from 0 to {{max}}.",
+    "zero": "0 points",
+    "full": "Full marks ({{max}})",
+    "comment": "Grader's comment (optional)",
+    "submitHint": "Ctrl+Enter saves the grade.",
+    "reason": "Reason for changing the grade",
+    "overrideReason": "Give a reason for changing the automatic grade.",
+    "save": "Save grade",
+    "saveOverride": "Change grade",
+    "override": "Change the automatic grade",
+    "overrideHint": "Use this when automatic grading missed a correct answer. The old and new points are recorded in the audit log."
+  },
+  "errors": {
+    "codes": {
+      "SESSION_NOT_FINISHED": "The attempt is not finished yet.",
+      "QUESTION_NOT_IN_ATTEMPT": "The question is not part of this attempt.",
+      "ANSWER_NOT_FOUND": "The student did not answer this question.",
+      "POINTS_EXCEED_MAX": "The points exceed the question's maximum.",
+      "SESSION_NOT_FOUND": "The attempt was not found or is not available."
+    }
+  }
+}

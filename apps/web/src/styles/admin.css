@@ -1,0 +1,18 @@
+.form-card { max-width: 900px; }
+.user-form { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.user-form button { align-self: end; }
+.user-picker { display: grid; gap: 12px; margin: 12px 0 16px; }
+.picker-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.picker-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+.picker-list .choice { padding: 9px 12px; }
+.policy-list, .connections { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.policy-list li, .connections li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; flex-wrap: wrap; }
+.policy-list b, .policy-list small, .connections b, .connections small, .connections code { display: block; }
+.policy-list b, .connections b { font-size: 13px; }
+.policy-list small, .connections small { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.connections code { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; background: transparent; padding: 4px 0 0; color: var(--muted-2); }
+.report-summary { margin-top: 18px; }
+
+@media (max-width: 700px) {
+  .user-form { grid-template-columns: 1fr; }
+}

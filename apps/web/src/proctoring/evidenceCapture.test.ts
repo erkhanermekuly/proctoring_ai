@@ -1,0 +1,60 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { EncryptedEvidenceRingBuffer, EvidenceWindow } from "./evidenceBuffer";
+import { EvidenceCapture } from "./evidenceCapture";
+
+beforeEach(() => vi.useFakeTimers({ now: 100_000 }));
+afterEach(() => vi.useRealTimers());
+
+function fakeBuffer() {
+  const extract = vi.fn(async (triggerAt: number, pre: number, post: number) => new Blob([`${triggerAt - pre}-${triggerAt + post}`]));
+  return { buffer: { extract, codec: "VP9" } as unknown as EncryptedEvidenceRingBuffer, extract };
+}
+
+describe("event-based evidence capture", () => {
+  it("merges overlapping triggers into one clip with both trigger ids", async () => {
+    const { buffer, extract } = fakeBuffer();
+    const stored: Array<{ window: EvidenceWindow; types: string[] }> = [];
+    const capture = new EvidenceCapture({
+      preMs: 7_000,
+      postMs: 7_000,
+      maxClipMs: 28_000,
+      getBuffer: () => buffer,
+      store: async (window, _blob, _codec, types) => {
+        stored.push({ window, types });
+      },
+    });
+    capture.trigger("c:a", "PHONE_DETECTED");
+    vi.advanceTimersByTime(3_000);
+    capture.trigger("c:b", "MULTIPLE_FACES");
+    expect(capture.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(extract).toHaveBeenCalledOnce();
+    expect(stored).toHaveLength(1);
+    expect(stored[0].window.triggerIds).toEqual(["c:a", "c:b"]);
+    expect(stored[0].types).toEqual(["PHONE_DETECTED", "MULTIPLE_FACES"]);
+    expect(stored[0].window.endedAt - stored[0].window.startedAt).toBe(17_000);
+  });
+
+  it("finalises pending clips immediately on flush and keeps clips within the buffer length", async () => {
+    const { buffer } = fakeBuffer();
+    const stored: EvidenceWindow[] = [];
+    const capture = new EvidenceCapture({
+      preMs: 7_000,
+      postMs: 7_000,
+      maxClipMs: 18_000,
+      getBuffer: () => buffer,
+      store: async (window) => {
+        stored.push(window);
+      },
+    });
+    capture.trigger("c:a", "PHONE_DETECTED");
+    vi.advanceTimersByTime(6_000);
+    capture.trigger("c:b", "PHONE_DETECTED");
+    expect(capture.size).toBe(2);
+    await capture.finalize(true);
+    expect(stored).toHaveLength(2);
+    expect(stored.every((window) => window.endedAt <= Date.now())).toBe(true);
+    expect(capture.size).toBe(0);
+  });
+});

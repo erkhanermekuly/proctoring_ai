@@ -1,0 +1,32 @@
+/* Generic step primitives (also used by the MFA enrollment steps). The student's pre-exam flow
+   and the exam runner are styled in student.css. */
+.steps { list-style: none; display: flex; gap: 8px; padding: 0; margin: 0 0 24px; flex-wrap: wrap; }
+.steps li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+.steps li.active { color: var(--blue-dark); border-color: var(--blue); font-weight: 700; }
+.steps li.done { color: var(--success); }
+.step-index { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #eef1f6; font-size: 12px; font-weight: 800; }
+.steps li.active .step-index { background: var(--blue); color: #fff; }
+.steps li.done .step-index { background: var(--success-bg); }
+.step-card { max-width: 860px; }
+.step-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.consent-points { padding-left: 20px; line-height: 1.6; }
+.consent-form { display: grid; gap: 14px; margin-top: 18px; }
+
+/* Answer inputs shared by the runner */
+.text-answer { display: grid; gap: 6px; }
+.text-answer.numeric input { max-width: 260px; }
+.matching { display: grid; gap: 10px; }
+.matching-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ordering { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.ordering-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.ordering-position { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--blue-soft); color: var(--info); font-weight: 800; font-size: 13px; flex: none; }
+.file-answer { display: grid; gap: 10px; }
+.file-meta { padding: 12px; border: 1px dashed var(--line); border-radius: 10px; display: grid; gap: 6px; }
+.file-meta p { margin: 0; font-size: 13px; }
+.conflict-versions { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; padding: 12px; border-radius: 10px; background: var(--bg); }
+.conflict-versions dt { color: var(--muted); font-size: 13px; }
+.conflict-versions dd { margin: 0; white-space: pre-wrap; }
+
+@media (max-width: 700px) {
+  .matching-row { grid-template-columns: 1fr; }
+}

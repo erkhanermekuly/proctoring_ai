@@ -1,13 +1,17 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import '@/shared/i18n';
-import '@proctoring/ui/tokens.css';
-import '@proctoring/ui/ornaments.css';
-import './styles.css';
-import App from './App';
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
+import "./i18n";
+import "./styles/base.css";
+import "./styles/login.css";
+import "./styles/shell.css";
+import "./styles/exam.css";
+import "./styles/monitoring.css";
+import "./styles/admin.css";
+import { App } from "./App";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <App />
-  </React.StrictMode>,
+  </StrictMode>,
 );

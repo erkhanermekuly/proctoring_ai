@@ -1,0 +1,138 @@
+{
+  "live": {
+    "pageTitle": "Monitoring",
+    "pageIntro": "Students of the exam by study group, in real time.",
+    "chip": "LIVE",
+    "chipLabel": "The exam is running: some attempts are not finished",
+    "window": "{{date}} · {{from}}–{{to}}",
+    "running": "{{elapsed}} in, {{left}} left",
+    "startsIn": "starts in {{span}}",
+    "windowClosed": "the exam window is closed",
+    "duration": {
+      "hm": "{{hours}} h {{minutes}} min",
+      "m": "{{minutes}} min"
+    },
+    "search": {
+      "label": "Find a student",
+      "placeholder": "Find a student"
+    },
+    "switcher": {
+      "title": "Live now",
+      "empty": "No exams have attempts in progress right now.",
+      "online": "online: {{count}}",
+      "offline": "offline: {{count}}",
+      "incidents": "to review: {{count}}",
+      "current": "open",
+      "truncated": "Only some exams are shown."
+    },
+    "kpi": {
+      "online": "Online",
+      "of": "of {{total}}",
+      "ok": "Normal",
+      "share": "{{percent}}%",
+      "attention": "Needs attention",
+      "suspicion": "suspicion: {{count}}",
+      "violation": "Violations",
+      "toReview": "to review: {{count}}",
+      "definition": "Running attempts by trust index. “Violations” is the “Violation” band; “to review” counts the exam's open incidents."
+    },
+    "filter": {
+      "label": "Show students",
+      "all": "All · {{count}}",
+      "problem": "Flagged · {{count}}",
+      "ok": "Normal · {{count}}",
+      "away": "Not online · {{count}}"
+    },
+    "problemsFirst": "Flagged first",
+    "groups": {
+      "noGroup": "No group",
+      "students_one": "{{count}} student",
+      "students_other": "{{count}} students",
+      "problems": "flagged: {{count}}",
+      "toReview": "to review: {{count}}"
+    },
+    "tile": {
+      "progress": "{{answered}}/{{total}}",
+      "progressLabel": "{{answered}} of {{total}} answered",
+      "quiet": "All calm",
+      "lastEvent": "{{event}} · {{time}}",
+      "openIncidents": "to review: {{count}}",
+      "select": "Select",
+      "selected": "Selected",
+      "live": "Taking the exam now",
+      "watch": "Watch",
+      "watchNamed": "Watch live: {{name}}",
+      "open": "Open",
+      "openNamed": "Open attempt: {{name}}",
+      "device": "{{device}}: {{state}}",
+      "stage": {
+        "CREATED": "Opened the exam, not started yet",
+        "SYSTEM_CHECK": "Checking camera, microphone and network",
+        "IDENTITY_CHECK": "Going through the identity check",
+        "READY": "Checks passed, about to start"
+      }
+    },
+    "actions": {
+      "label": "Actions: {{name}}",
+      "message": "Message the student",
+      "flag": "Flag: manual incident",
+      "terminate": "End the attempt",
+      "details": "Session panel",
+      "review": "Open review",
+      "recorded": "Review of recordings: live actions are unavailable",
+      "readOnly": "Live actions are not available for your role",
+      "watch": "Watch camera"
+    },
+    "side": {
+      "back": "Back to the event feed",
+      "review": "Open review"
+    },
+    "feed": {
+      "title": "AI event feed",
+      "total_one": "{{count}} in this exam",
+      "total_other": "{{count}} in this exam",
+      "filterLabel": "Event severity",
+      "all": "All · {{count}}",
+      "high": "High · {{count}}",
+      "medium": "Medium · {{count}}",
+      "low": "Low · {{count}}",
+      "emptyTitle": "No violations",
+      "emptyText": "The AI has not flagged any event. The exam is going calmly.",
+      "emptyFiltered": "No events of this severity.",
+      "confidence": "Model confidence: {{value}}%",
+      "shown": "Showing the latest {{shown}} of {{total}}.",
+      "refresh": "Refreshed every {{seconds}} s."
+    },
+    "principle": "AI signals are not proof: a person decides every incident.",
+    "pickExam": "Select an exam to see its students by group.",
+    "noSessions": "Nobody has started the exam yet.",
+    "noMatches": "Nobody matches “{{query}}”.",
+    "noneInFilter": "Nobody is in this filter right now.",
+    "autoRefresh": "Refreshed every {{seconds}} s",
+    "refresh": "Refresh",
+    "sensorNetwork": "Network",
+    "view": {
+      "label": "List view",
+      "tiles": "Tiles",
+      "table": "Table"
+    },
+    "camera": {
+      "title": "Student camera",
+      "hint": "Video goes directly from the student's browser and is not recorded. The student sees that they are being watched.",
+      "start": "Watch",
+      "stop": "Stop",
+      "cameraOf": "Camera: {{name}}",
+      "screenOf": "Screen: {{name}}",
+      "state": {
+        "idle": "Press «Watch» to see the student's camera.",
+        "connecting": "Connecting to the student's browser…",
+        "live": "Live view in progress. Audio is not transmitted.",
+        "unavailable": "The student's camera is not available right now.",
+        "no_response": "The student's browser did not respond. The exam tab may be closed or in the background.",
+        "failed": "The connection could not be established. Outside the local network a TURN server is required (LIVE_ICE_SERVERS).",
+        "ended": "Live view ended: the student closed the exam or the connection.",
+        "unsupported": "This browser does not support live view (WebRTC)."
+      }
+    }
+  }
+}

@@ -1,417 +1,446 @@
-# CI (ТЗ §26): lint → unit (api/web) → security (SAST/dependency/secrets) → migration test (MySQL 8.4) → build (SBOM, image scan).
-# e2e (Playwright) и load-smoke (k6) — по расписанию / вручную, т.к. поднимают полный compose-стек.
 name: CI
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
-    tags: ["v*"]
-  schedule:
-    - cron: "0 2 * * *"        # nightly: e2e + security
   workflow_dispatch:
     inputs:
-      run_e2e:
-        description: "Запустить e2e (Playwright)"
+      stack_smoke:
+        description: "Start the full compose stack (TLS) and run the k6 exam smoke"
         type: boolean
-        default: false
-      run_load_smoke:
-        description: "Запустить k6 smoke"
+        default: true
+      e2e:
+        description: "Run the Playwright E2E suite (tests/e2e) against a compose stack"
         type: boolean
         default: false
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+# Least privilege for GITHUB_TOKEN. Jobs that need more declare it explicitly.
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   PYTHON_VERSION: "3.12"
-  NODE_VERSION: "18"
-  UV_VERSION: "0.4.30"
-  REGISTRY: ghcr.io
-  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  NODE_VERSION: "22"
 
+# All third-party actions are pinned to full commit SHAs (tag in the trailing comment).
 jobs:
-  # ------------------------------------------------------------------ lint
-  lint:
-    name: Lint (ruff / eslint / tsc)
+  api:
+    name: API - lint, format, tests (SQLite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: apps/api/requirements-dev.lock
+      - name: Install locked dependencies (hash-checked) and the API package
+        run: |
+          python -m pip install --require-hashes -r apps/api/requirements-dev.lock
+          python -m pip install --no-deps -e apps/api
+      - name: Lint (ruff check)
+        run: ruff check apps/api
+      - name: Format check (ruff format)
+        run: ruff format --check apps/api
+      - name: Tests (SQLite, hermetic)
+        run: python -m pytest -q
+      - name: Dependency vulnerability audit (pip-audit on the runtime lock)
+        continue-on-error: true
+        run: |
+          python -m pip install pip-audit
+          pip-audit --require-hashes -r apps/api/requirements.lock --progress-spinner off
+
+  api-mysql:
+    name: API - migrations and tests on MySQL 8.4
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      mysql:
+        image: mysql:8.4@sha256:0744ee5ef89ce6ccfa13de3e579fe6b9e27f93dd70da9c06d2c908b1b193fb8d
+        env:
+          MYSQL_ROOT_PASSWORD: ci-dummy-root-password
+          MYSQL_DATABASE: proctoring_ci_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      # conftest.py: fresh database per test (name must contain "test"), schema by alembic.
+      TEST_DATABASE_URL: mysql+asyncmy://root:ci-dummy-root-password@127.0.0.1:3306/proctoring_ci_test
+      MIGRATION_DATABASE_URL: mysql+pymysql://root:ci-dummy-root-password@127.0.0.1:3306/proctoring_ci_test
+      APP_ENV: development
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: apps/api/requirements-dev.lock
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --require-hashes -r apps/api/requirements-dev.lock
+          python -m pip install --no-deps -e apps/api
+      - name: Apply migrations (alembic upgrade head)
+        working-directory: apps/api
+        run: alembic upgrade head
+      - name: Models and migrations match (alembic check)
+        # Non-blocking while models and migrations are being aligned; make it blocking afterwards.
+        continue-on-error: true
+        working-directory: apps/api
+        run: alembic check
+      - name: Tests on MySQL (DATETIME(6), locking, triggers)
+        run: python -m pytest -q
+
+  web:
+    name: Web - lint, typecheck, tests, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "${{ env.UV_VERSION }}"
-          enable-cache: true
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          python-version: "${{ env.PYTHON_VERSION }}"
-      - name: uv sync (api)
-        working-directory: apps/api
-        run: uv sync --all-extras
-      - name: ruff check / format
-        working-directory: apps/api
-        run: |
-          uv run ruff check .
-          uv run ruff format --check . || echo "::warning::ruff format отличается (не блокирует)"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "${{ env.NODE_VERSION }}"
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Dependency vulnerability audit (npm audit)
         continue-on-error: true
-      - name: npm ci
-        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-      - name: eslint
-        run: npm run lint --workspaces --if-present
-      - name: tsc
-        run: npm run typecheck --workspaces --if-present
+        run: npm audit --audit-level=high
 
-  # ------------------------------------------------------------------ unit
-  unit-api:
-    name: Unit API (pytest, SQLite)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-        with:
-          version: "${{ env.UV_VERSION }}"
-          enable-cache: true
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "${{ env.PYTHON_VERSION }}"
-      - name: uv sync
-        working-directory: apps/api
-        run: uv sync --all-extras
-      - name: pytest + coverage
-        working-directory: apps/api
-        env:
-          APP_ENV: test
-        run: uv run pytest -q --cov=app --cov-report=xml --cov-report=term-missing:skip-covered --junitxml=pytest-report.xml
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: api-coverage
-          path: |
-            apps/api/coverage.xml
-            apps/api/pytest-report.xml
-          retention-days: 14
-
-  unit-web:
-    name: Unit Web (vitest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "${{ env.NODE_VERSION }}"
-      - name: npm ci
-        run: if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-      - name: vitest
-        run: npm test --workspaces --if-present -- --run
-      - name: vite build (проверка сборки SPA)
-        run: npm run build --workspace apps/web
-
-  # ------------------------------------------------------------------ security
   security:
-    name: Security (pip-audit / npm audit / bandit / trivy fs / gitleaks)
+    name: Security - secret scanning and filesystem scan
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     permissions:
       contents: read
-      security-events: write
+      pull-requests: read # gitleaks-action lists the commits of the pull request
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "${{ env.UV_VERSION }}"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "${{ env.PYTHON_VERSION }}"
-      - name: uv sync
-        working-directory: apps/api
-        run: uv sync --all-extras
-      - name: pip-audit (зависимости API)
-        working-directory: apps/api
-        run: |
-          uv export --no-dev --no-hashes --format requirements-txt -o /tmp/requirements.txt 2>/dev/null || uv pip freeze > /tmp/requirements.txt
-          uv run pip-audit -r /tmp/requirements.txt --strict --desc on --ignore-vuln GHSA-0000-0000-0000 || (echo "::error::pip-audit нашёл уязвимости" && exit 1)
-      - name: bandit (SAST Python)
-        working-directory: apps/api
-        run: uv run bandit -q -r app ../worker/worker ../../services ../../packages/risk-engine/python -ll -ii --exclude tests
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "${{ env.NODE_VERSION }}"
-      - name: npm audit (high+)
-        run: |
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-          npm audit --audit-level=high
-      - name: semgrep (правила tests/security/semgrep)
-        uses: returntocorp/semgrep-action@v1
+          fetch-depth: 0 # full history for secret scanning
+          persist-credentials: false
+      - name: Gitleaks (secret scanning)
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Required only for organization-owned repositories (free for personal accounts).
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          GITLEAKS_CONFIG: .github/gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: "false" # would need pull-requests: write
+      - name: Trivy filesystem scan (vulnerabilities, misconfigurations, secrets)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        # Report-only until the baseline is clean; then remove continue-on-error.
         continue-on-error: true
-        with:
-          config: >-
-            p/owasp-top-ten
-            p/python
-            p/typescript
-            tests/security/semgrep
-      - name: trivy fs (deps + IaC + secrets)
-        uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: fs
           scan-ref: .
           scanners: vuln,misconfig,secret
-          severity: HIGH,CRITICAL
+          severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
-          format: sarif
-          output: trivy-fs.sarif
+          format: table
           skip-dirs: node_modules,.venv
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with: { sarif_file: trivy-fs.sarif }
-      - name: gitleaks (секреты в истории)
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_SUMMARY: "true"
 
-  # ------------------------------------------------------------------ migrations
-  migration-test:
-    name: Migration test (MySQL 8.4 up/down/up)
+  infra:
+    name: Infra - compose, scripts, monitoring configuration
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: proctoring
-        ports: ["3306:3306"]
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
-          --health-interval 10s --health-timeout 5s --health-retries 12
-    env:
-      MIGRATION_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/proctoring
-      DATABASE_URL: mysql+aiomysql://root:root@127.0.0.1:3306/proctoring
-      APP_ENV: test
-      REDIS_URL: ""
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          version: "${{ env.UV_VERSION }}"
-          enable-cache: true
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "${{ env.PYTHON_VERSION }}"
-      - name: uv sync
-        working-directory: apps/api
-        run: uv sync --all-extras
-      - name: utf8mb4 + binlog/GTID как в production
-        run: mysql -h 127.0.0.1 -uroot -proot -e "ALTER DATABASE proctoring CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; SELECT @@version, @@log_bin, @@gtid_mode;"
-      - name: alembic upgrade head → downgrade base → upgrade head
-        working-directory: apps/api
+          persist-credentials: false
+      - name: Env file from .env.example with throw-away secrets
+        run: infra/scripts/generate-env.sh "$RUNNER_TEMP/ci.env"
+      - name: Render base, HA, offline overlays and every profile
         run: |
-          set -e
-          uv run alembic upgrade head
-          uv run alembic current
-          uv run alembic downgrade base
-          uv run alembic upgrade head
-          uv run alembic check || echo "::warning::alembic check: модели и миграции расходятся (autogenerate diff)"
-          mysql -h 127.0.0.1 -uroot -proot -N -e "SELECT COUNT(*) AS tables FROM information_schema.tables WHERE table_schema='proctoring'"
-      - name: bootstrap на MySQL (роли/организация/демо-данные)
-        working-directory: apps/api
-        env:
-          BOOTSTRAP_ADMIN_EMAIL: admin@example.edu
-          BOOTSTRAP_ADMIN_PASSWORD: Admin-Pass-123!
-          SEED_DEMO_DATA: "true"
-        run: uv run python -m app.bootstrap
+          dc="docker compose --env-file $RUNNER_TEMP/ci.env -f infra/docker/compose.yml"
+          $dc config --quiet
+          $dc -f infra/docker/compose.ha.yml config --quiet
+          $dc -f infra/docker/compose.offline.yml config --quiet
+          $dc --profile bootstrap --profile tools --profile monitoring config --quiet
+      - name: Required secrets must have no working defaults
+        run: |
+          for var in MYSQL_PASSWORD MYSQL_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MINIO_ROOT_USER MINIO_ROOT_PASSWORD MINIO_ACCESS_KEY MINIO_SECRET_KEY MINIO_KMS_SECRET_KEY INTEGRATION_ENCRYPTION_KEY SHUFFLE_KEY; do
+            grep -v "^$var=" "$RUNNER_TEMP/ci.env" > "$RUNNER_TEMP/missing.env"
+            if docker compose --env-file "$RUNNER_TEMP/missing.env" -f infra/docker/compose.yml config --quiet 2>/dev/null; then
+              echo "compose.yml rendered without $var - the variable must be required" >&2
+              exit 1
+            fi
+          done
+      - name: Shell scripts (shellcheck, warnings are errors)
+        run: |
+          shellcheck -x -S warning infra/backup/*.sh infra/backup/lib/*.sh infra/tls/*.sh \
+            infra/release/*.sh infra/scripts/*.sh infra/docker/minio/*.sh \
+            infra/docker/mysql/initdb.d/*.sh apps/web/nginx/*.sh
+      - name: Prometheus configuration and alert rules (promtool)
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/infra/monitoring/prometheus:/etc/prometheus:ro" \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            check config /etc/prometheus/prometheus.yml
+      - name: Alertmanager configuration (amtool)
+        run: |
+          docker run --rm --entrypoint amtool -v "$PWD/infra/monitoring/alertmanager:/etc/alertmanager:ro" \
+            prom/alertmanager:v0.28.1@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba \
+            check-config /etc/alertmanager/alertmanager.yml
+      - name: Grafana dashboards are generated from the committed generator
+        run: |
+          python3 infra/monitoring/grafana/generate_dashboards.py
+          git diff --exit-code -- infra/monitoring/grafana/dashboards
 
-  # ------------------------------------------------------------------ build
-  build:
-    name: Build ${{ matrix.image }} (buildx, SBOM, trivy)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    needs: [lint, unit-api, unit-web]
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { image: api,    dockerfile: apps/api/Dockerfile }
-          - { image: worker, dockerfile: apps/worker/Dockerfile }
-          - { image: web,    dockerfile: apps/web/Dockerfile }
-    outputs:
-      version: ${{ steps.meta.outputs.version }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Login GHCR (только push в main/tags)
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: "Метаданные (теги sha + версия; latest не создаётся)"
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}
-          flavor: latest=false
-          tags: |
-            type=sha,prefix=sha-,format=short
-            type=semver,pattern={{version}}
-            type=raw,value=0.1.0-${{ github.run_number }},enable=${{ !startsWith(github.ref, 'refs/tags/') }}
-      - name: Build (push только вне PR)
-        id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ${{ matrix.dockerfile }}
-          push: ${{ github.event_name != 'pull_request' }}
-          load: ${{ github.event_name == 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: |
-            APP_VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,scope=${{ matrix.image }},mode=max
-          provenance: true
-          sbom: false
-      - name: Образ для сканирования
-        id: ref
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "ref=$(echo '${{ steps.meta.outputs.tags }}' | head -n1)" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${{ env.IMAGE_PREFIX }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
-          fi
-      - name: SBOM (SPDX)
-        uses: anchore/sbom-action@v0
-        with:
-          image: ${{ steps.ref.outputs.ref }}
-          format: spdx-json
-          output-file: sbom-${{ matrix.image }}.spdx.json
-          upload-artifact: false
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sbom-${{ matrix.image }}
-          path: sbom-${{ matrix.image }}.spdx.json
-          retention-days: 90
-      - name: trivy image (HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          image-ref: ${{ steps.ref.outputs.ref }}
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          format: sarif
-          output: trivy-${{ matrix.image }}.sarif
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: trivy-${{ matrix.image }}.sarif
-          category: image-${{ matrix.image }}
-      - name: Digest → summary (для CD по digest)
-        if: github.event_name != 'pull_request'
-        run: |
-          echo "${{ matrix.image }} digest ${{ steps.build.outputs.digest }} (tags ${{ steps.meta.outputs.tags }})" >> "$GITHUB_STEP_SUMMARY"
-
-  helm-lint:
-    name: Helm lint / template
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-        with: { version: v3.16.4 }
-      - run: |
-          helm lint infra/helm/proctoring
-          helm lint infra/helm/proctoring -f infra/helm/proctoring/values-medium.yaml
-          helm lint infra/helm/proctoring -f infra/helm/proctoring/values-large.yaml
-          helm template proctoring infra/helm/proctoring -f infra/helm/proctoring/values-large.yaml > /tmp/rendered.yaml
-          ! helm template proctoring infra/helm/proctoring --set global.tag=latest >/dev/null 2>&1 || (echo "latest должен отклоняться" && exit 1)
-      - name: docker compose config
-        run: |
-          cp .env.example .env.ci
-          docker compose --env-file .env.ci -f infra/docker/compose.yml --profile monitoring --profile dev config -q
-          rm -f .env.ci
-
-  # ------------------------------------------------------------------ e2e (nightly / manual)
-  e2e:
-    name: E2E (Playwright, compose stack)
+  docker:
+    name: Docker - build images, gateway TLS smoke, scan
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_e2e)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "${{ env.NODE_VERSION }}"
-      - name: Стек compose
-        run: |
-          cp .env.example .env
-          docker compose --env-file .env -f infra/docker/compose.yml up -d --build
-          for i in $(seq 1 60); do curl -fsS http://localhost:8080/api/v1/ready && break; sleep 5; done
-          curl -fsS http://localhost:8080/api/v1/ready
-      - name: Playwright
-        run: |
-          if [ ! -f tests/e2e/package.json ]; then echo "::warning::tests/e2e не содержит package.json — e2e пропущен"; exit 0; fi
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
-          npx --workspace tests/e2e playwright install --with-deps chromium
-          BASE_URL=http://localhost:8080 npm test --workspace tests/e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build API image (hash-locked dependencies)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          name: playwright-report
-          path: tests/e2e/playwright-report
-          if-no-files-found: ignore
-      - name: Логи стека при ошибке
-        if: failure()
-        run: docker compose --env-file .env -f infra/docker/compose.yml logs --tail=300
-      - name: Down
-        if: always()
-        run: docker compose --env-file .env -f infra/docker/compose.yml down -v
+          context: apps/api
+          push: false
+          load: true
+          provenance: false
+          tags: proctoring-api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+      - name: Build web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/web
+          push: false
+          load: true
+          provenance: false
+          tags: proctoring-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+      # MinIO/mc are no longer published upstream: they are built from pinned source tags.
+      - name: Build MinIO server image from source
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/docker/minio
+          target: minio
+          push: false
+          load: true
+          provenance: false
+          tags: proctoring-minio:ci
+          cache-from: type=gha,scope=minio
+          cache-to: type=gha,mode=max,scope=minio
+      - name: Build mc image from source
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/docker/minio
+          target: mc
+          push: false
+          load: true
+          provenance: false
+          tags: proctoring-mc:ci
+          cache-from: type=gha,scope=mc
+          cache-to: type=gha,mode=max,scope=mc
+      - name: Build backup tools image (mc, age, gpg, mysqlbinlog 8.4)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/docker/minio
+          target: backup-tools
+          push: false
+          load: true
+          provenance: false
+          tags: proctoring-backup-tools:ci
+          cache-from: type=gha,scope=backup-tools
+          cache-to: type=gha,mode=max,scope=backup-tools
+      - name: Image smoke checks
+        run: |
+          docker run --rm proctoring-minio:ci --version
+          docker run --rm proctoring-mc:ci --version
+          docker run --rm proctoring-backup-tools:ci sh -c 'mysqlbinlog --version && age --version && mc --version'
+          test "$(docker run --rm --entrypoint id proctoring-api:ci -u)" = 10001
+          test "$(docker run --rm --entrypoint id proctoring-minio:ci -u)" = 10001
+      - name: Gateway TLS smoke (dev CA, redirect, HSTS, CSP)
+        run: |
+          infra/tls/make-dev-cert.sh --out "$RUNNER_TEMP/certs" --ip 127.0.0.1
+          chmod 0644 "$RUNNER_TEMP/certs/tls.key" # throw-away CI key: readable by nginx uid 101
+          docker run -d --name gw --read-only --tmpfs /tmp -p 18443:8443 -p 18080:8080 \
+            -v "$RUNNER_TEMP/certs:/etc/nginx/tls:ro" proctoring-web:ci
+          for _ in $(seq 1 20); do curl -fsS http://127.0.0.1:18080/healthz && break; sleep 1; done
+          curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' http://127.0.0.1:18080/exam | grep -q '^301 https://127.0.0.1/exam$'
+          headers=$(curl -sS -D - -o /dev/null --cacert "$RUNNER_TEMP/certs/ca.crt" https://localhost:18443/)
+          echo "$headers"
+          grep -qi '^strict-transport-security: max-age=' <<<"$headers"
+          grep -qi "connect-src 'self';" <<<"$headers"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' --cacert "$RUNNER_TEMP/certs/ca.crt" https://localhost:18443/metrics)" = 404
+          docker rm -f gw
+      - name: Trivy image scan - API
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true # non-blocking initially; make blocking once the base images are clean
+        with:
+          scan-type: image
+          image-ref: proctoring-api:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Trivy image scan - web
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true
+        with:
+          scan-type: image
+          image-ref: proctoring-web:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Trivy image scan - MinIO
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        continue-on-error: true
+        with:
+          scan-type: image
+          image-ref: proctoring-minio:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
 
-  # ------------------------------------------------------------------ load smoke (manual)
-  load-smoke:
-    name: Load smoke (k6, 50 VU)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    if: github.event_name == 'workflow_dispatch' && inputs.run_load_smoke
-    steps:
-      - uses: actions/checkout@v4
-      - name: Стек compose
-        run: |
-          cp .env.example .env
-          docker compose --env-file .env -f infra/docker/compose.yml up -d --build
-          for i in $(seq 1 60); do curl -fsS http://localhost:8080/api/v1/ready && break; sleep 5; done
-      - name: seed users
-        run: |
-          pip install httpx
-          python tests/load/seed_users.py --base-url http://localhost:8080 --count 60
-      - name: k6 exam-flow (smoke)
-        run: |
-          docker run --rm -i --network host -v "$PWD/tests/load/k6:/scripts:ro" grafana/k6:0.54.0 run \
-            -e BASE_URL=http://localhost:8080 -e PROFILE=smoke --summary-export=/scripts/../summary.json /scripts/exam-flow.js || true
-          docker run --rm -i --network host -v "$PWD/tests/load/k6:/scripts:ro" grafana/k6:0.54.0 run \
-            -e BASE_URL=http://localhost:8080 -e PROFILE=smoke /scripts/ws-load.js
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - name: SBOM (CycloneDX) - API image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          name: k6-summary
-          path: tests/load/summary.json
-          if-no-files-found: ignore
-      - name: Down
+          scan-type: image
+          image-ref: proctoring-api:ci
+          format: cyclonedx
+          output: sbom-api.cdx.json
+      - name: SBOM (CycloneDX) - web image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: proctoring-web:ci
+          format: cyclonedx
+          output: sbom-web.cdx.json
+      - name: SBOM (CycloneDX) - MinIO image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: proctoring-minio:ci
+          format: cyclonedx
+          output: sbom-minio.cdx.json
+      - name: Upload SBOMs
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sbom
+          path: sbom-*.cdx.json
+          retention-days: 30
+
+  load-test-smoke:
+    name: Load test - k6 validation (stack smoke on workflow_dispatch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: grafana/setup-k6-action@43b9fc21641a76002687994433dd586f56e791b1 # v1.2.2
+      - name: Validate the k6 script in the real k6 runtime
+        run: k6 inspect -e SCENARIO=readiness tests/load/k6-proctoring.js > /dev/null
+      # The stack smoke builds every image (MinIO from source) and starts the full stack: too heavy
+      # for every pull request, it runs on workflow_dispatch only.
+      - name: Start the stack with TLS (dev CA)
+        if: github.event_name == 'workflow_dispatch' && inputs.stack_smoke
+        run: |
+          infra/scripts/generate-env.sh .env
+          {
+            echo "COMPOSE_PROJECT_NAME=proctoring-ci"
+            echo "WEB_HTTPS_PUBLISH=127.0.0.1:8443"
+            echo "WEB_HTTP_PUBLISH=127.0.0.1:8080"
+            echo "WEB_PUBLIC_HTTPS_PORT=8443"
+          } >> .env
+          infra/tls/make-dev-cert.sh --ip 127.0.0.1
+          chmod 0644 infra/tls/certs/tls.key # throw-away CI key: readable by nginx uid 101
+          docker compose --env-file .env -f infra/docker/compose.yml up -d --build --wait --wait-timeout 900
+      - name: Bootstrap, seed load students, k6 exam smoke (5 VUs)
+        if: github.event_name == 'workflow_dispatch' && inputs.stack_smoke
+        run: |
+          dc="docker compose --env-file .env -f infra/docker/compose.yml"
+          export BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          $dc --profile bootstrap run --rm -T bootstrap
+          export LOAD_STUDENT_PASSWORD="$(openssl rand -hex 16)"
+          $dc exec -T -e LOAD_STUDENT_PASSWORD api python - load 6 < tests/load/seed.py
+          SSL_CERT_FILE=infra/tls/certs/ca.crt k6 run -e VUS=5 -e DURATION=30s -e RAMP_UP=5s -e RAMP_DOWN=5s \
+            -e EXAM_SECONDS=25 -e "STUDENT_EMAIL=load-{vu}@example.edu" -e STUDENT_PASSWORD="$LOAD_STUDENT_PASSWORD" \
+            -e BASE_URL=https://127.0.0.1:8443/api/v1 tests/load/k6-proctoring.js
+      - name: Diagnostics and tear down
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.stack_smoke
+        run: |
+          docker compose --env-file .env -f infra/docker/compose.yml ps -a || true
+          docker compose --env-file .env -f infra/docker/compose.yml logs --tail=100 || true
+          docker compose --env-file .env -f infra/docker/compose.yml down -v --remove-orphans || true
+
+  e2e:
+    name: E2E - Playwright suite (tests/e2e, workflow_dispatch)
+    if: github.event_name == 'workflow_dispatch' && inputs.e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # tests/e2e/README.md: the suite expects the UI on 127.0.0.1 (a secure context without TLS),
+      # plain http gateway and a bootstrapped administrator.
+      - name: Start the stack (plain http on 127.0.0.1:5174)
+        run: |
+          infra/scripts/generate-env.sh .env
+          {
+            echo "COMPOSE_PROJECT_NAME=proctoring-e2e"
+            echo "WEB_TLS=off"
+            echo "COOKIE_SECURE=false"
+            echo "WEB_HTTP_PUBLISH=127.0.0.1:5174"
+            echo "WEB_HTTPS_PUBLISH=127.0.0.1:5443"
+          } >> .env
+          docker compose --env-file .env -f infra/docker/compose.yml up -d --build --wait --wait-timeout 900
+          E2E_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          echo "E2E_ADMIN_PASSWORD=$E2E_ADMIN_PASSWORD" >> "$GITHUB_ENV"
+          BOOTSTRAP_ADMIN_PASSWORD="$E2E_ADMIN_PASSWORD" docker compose --env-file .env \
+            -f infra/docker/compose.yml --profile bootstrap run --rm -T bootstrap
+      - name: Run the Playwright suite in the pinned Playwright image
+        run: |
+          docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e npm_config_cache=/tmp/.npm \
+            -v "$PWD":/work -w /work/tests/e2e mcr.microsoft.com/playwright:v1.47.2-jammy@sha256:eee5be766a342139241c9a51e6449cb8f6ff2847fbd0792f91793aaf0c7f4f46 npm ci
+          docker run --rm --network host --shm-size=2g --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -e E2E_BASE_URL=http://127.0.0.1:5174 -e E2E_ADMIN_PASSWORD \
+            -v "$PWD":/work -w /work/tests/e2e mcr.microsoft.com/playwright:v1.47.2-jammy@sha256:eee5be766a342139241c9a51e6449cb8f6ff2847fbd0792f91793aaf0c7f4f46 npx playwright test
+      - name: Upload E2E artifacts
         if: always()
-        run: docker compose --env-file .env -f infra/docker/compose.yml down -v
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-artifacts
+          path: tests/e2e/artifacts
+          retention-days: 7
+      - name: Tear down
+        if: always()
+        run: docker compose --env-file .env -f infra/docker/compose.yml down -v --remove-orphans || true

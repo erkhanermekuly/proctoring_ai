@@ -1,181 +1,401 @@
-"""Тестовое окружение: SQLite in-memory, без Redis; bootstrap ролей/организации/demo-данных."""
+"""Общая инфраструктура тестов API.
 
-from __future__ import annotations
+По умолчанию схема создаётся ``Base.metadata.create_all`` в SQLite в памяти. Если задан
+``TEST_DATABASE_URL`` (например ``mysql+asyncmy://root:pw@127.0.0.1:3399/proctoring_test``),
+каждый тест получает свежую базу MySQL (DROP/CREATE DATABASE), схема создаётся
+``alembic upgrade head`` через ``MIGRATION_DATABASE_URL`` (синхронный pymysql URL), после
+чего засеиваются те же фикстуры. Усечение таблиц не подходит: триггеры MySQL запрещают
+UPDATE/DELETE в audit_logs, answer_revisions и incident_reviews.
+"""
 
 import os
 
-os.environ.setdefault("APP_ENV", "test")
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
-os.environ["REDIS_URL"] = ""
-os.environ["METRICS_ENABLED"] = "true"
-os.environ["MFA_REQUIRED_FOR_ADMIN"] = "true"
-os.environ["SEED_DEMO_DATA"] = "true"
-os.environ["BOOTSTRAP_ADMIN_EMAIL"] = "admin@example.edu"
-os.environ["BOOTSTRAP_ADMIN_PASSWORD"] = "Admin-Pass-123!"
-os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-123456"
+# --- Герметичность: выполняется до любого импорта ``app`` ---------------------------------
+# app.db создаёт глобальный engine из DATABASE_URL при импорте, Redis-клиент берёт
+# REDIS_URL. Тесты не должны молча ходить в чужую/боевую базу или Redis (на стенде
+# localhost:3306 занят MySQL другого проекта), поэтому оба адреса указывают на закрытый
+# порт, а глобальный engine дополнительно заблокирован ниже (_block_default_engine).
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip() or None
+os.environ["DATABASE_URL"] = "mysql+asyncmy://unused:unused@127.0.0.1:1/default_engine_unused"
+os.environ["REDIS_URL"] = "redis://127.0.0.1:1/0"
+os.environ.pop("MIGRATION_DATABASE_URL", None)
+# Фикстуры создают ADMINISTRATOR и EXAM_COMMITTEE без MFA; в production они получили бы 403
+# MFA_ENROLLMENT_REQUIRED вне /auth и /account. Тесты учётных записей включают требование
+# явно (фикстура ``mfa_enforced`` в tests/helpers_accounts.py).
+os.environ["MFA_REQUIRED_ROLES"] = ""
+# То же для эталона лица: фикстурные студенты его не снимали; тесты эталона включают
+# требование явно (фикстура ``face_enforced`` в tests/test_face_reference.py).
+os.environ["FACE_ENROLLMENT_REQUIRED_ROLES"] = ""
 
 import asyncio  # noqa: E402
-from collections.abc import AsyncIterator  # noqa: E402
+import re  # noqa: E402
+import zlib  # noqa: E402
+from collections.abc import Iterator  # noqa: E402
+from io import BytesIO  # noqa: E402
+from pathlib import Path  # noqa: E402
+from typing import BinaryIO  # noqa: E402
 
 import pytest  # noqa: E402
-import pytest_asyncio  # noqa: E402
-from httpx import ASGITransport, AsyncClient  # noqa: E402
+import sqlalchemy as sa  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import event, select  # noqa: E402
+from sqlalchemy.ext.asyncio import (  # noqa: E402
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.pool import NullPool, StaticPool  # noqa: E402
 
-from app.bootstrap import DEMO_PASSWORD, run_bootstrap  # noqa: E402
-from app.core.db import Base, make_engine, set_engine  # noqa: E402
+import app.db as app_db  # noqa: E402
+from app.bootstrap import PERMISSIONS, ROLE_PERMISSIONS  # noqa: E402
+from app.broker import MemoryBroker, set_broker  # noqa: E402
+from app.config import get_settings  # noqa: E402
+from app.db import get_db, set_session_factory  # noqa: E402
+from app.evidence_storage import get_evidence_storage  # noqa: E402
+from app.face_engine import (  # noqa: E402
+    EMBEDDING_SIZE,
+    MULTIPLE_FACES,
+    NO_FACE,
+    FaceAnalysis,
+    get_face_engine,
+)
 from app.main import app  # noqa: E402
+from app.models import Base, Organization, Permission, Role, User  # noqa: E402
+from app.rate_limit import MemoryRateLimiter, get_rate_limiter  # noqa: E402
+from app.security import hash_password  # noqa: E402
+from app.token_denylist import reset_local_denylist  # noqa: E402
+
+PASSWORD = "correct-horse-battery"  # noqa: S105 - test fixture
+API_ROOT = Path(__file__).resolve().parents[1]
+IS_MYSQL = bool(TEST_DATABASE_URL) and sa.make_url(TEST_DATABASE_URL).get_backend_name() == "mysql"
+if TEST_DATABASE_URL and not IS_MYSQL:
+    raise pytest.UsageError("TEST_DATABASE_URL supports only MySQL (mysql+asyncmy://...)")
 
 
-@pytest.fixture(scope="session")
-def event_loop():
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
+@event.listens_for(app_db.engine.sync_engine, "do_connect")
+def _block_default_engine(dialect, connection_record, cargs, cparams):  # noqa: ANN001, ARG001
+    """Любое обращение к глобальному engine (DATABASE_URL) в тестах — ошибка.
+
+    /ready намеренно использует его и ожидает 503: исключение перехватывается пробой.
+    """
+    raise RuntimeError(
+        "app.db.engine (DATABASE_URL) must not be used in tests; use session_factory"
+    )
 
 
-@pytest_asyncio.fixture(scope="session")
-async def _db_ready():
-    engine = make_engine("sqlite+aiosqlite:///:memory:")
-    set_engine(engine)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    await run_bootstrap(demo=True)
-    yield engine
-    await engine.dispose()
+class FakeStorage:
+    """Хранилище объектов в памяти: put/remove/stat/open без MinIO."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.removed: list[str] = []
+
+    def put(self, object_key: str, stream: BinaryIO, size: int, content_type: str) -> None:
+        self.objects[object_key] = stream.read(size)
+
+    def remove(self, object_key: str) -> None:
+        self.removed.append(object_key)
+        self.objects.pop(object_key, None)
+
+    def stat(self, object_key: str) -> int:
+        from app.evidence_storage import ObjectNotFoundError
+
+        if object_key not in self.objects:
+            raise ObjectNotFoundError(object_key)
+        return len(self.objects[object_key])
+
+    def open(self, object_key: str, offset: int = 0, length: int | None = None):  # noqa: ANN201
+        data = self.objects[object_key]
+        end = len(data) if length is None else offset + length
+        yield data[offset:end]
 
 
-@pytest_asyncio.fixture
-async def client(_db_ready) -> AsyncIterator[AsyncClient]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as c:
-        yield c
+class FakeFaceEngine:
+    """Распознавание лиц без моделей: лицо «человека» задаётся маркером ``PERSON:<имя>``
+    в байтах снимка, ``MULTI`` — несколько лиц, без маркера — лица нет."""
+
+    model_version = "fake-face-v1"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def analyze(self, image: bytes) -> FaceAnalysis:
+        self.calls += 1
+        if b"MULTI" in image:
+            return FaceAnalysis(faces=2, score=0.9, problem=MULTIPLE_FACES)
+        marker = re.search(rb"PERSON:(\w+)", image)
+        if marker is None:
+            return FaceAnalysis(faces=0, problem=NO_FACE)
+        vector = [0.0] * EMBEDDING_SIZE
+        vector[zlib.crc32(marker.group(1)) % EMBEDDING_SIZE] = 1.0
+        return FaceAnalysis(faces=1, embedding=tuple(vector), score=0.95)
 
 
-async def _login(client: AsyncClient, email: str, password: str) -> dict:
-    r = await client.post("/api/v1/auth/login", json={"email": email, "password": password})
-    assert r.status_code == 200, r.text
-    return r.json()
+USERS = {
+    # id, email, roles
+    "admin-a": ("admin@example.edu", ["ADMINISTRATOR"]),
+    "teacher-a": ("teacher-a@example.edu", ["TEACHER"]),
+    "teacher-a2": ("teacher-a2@example.edu", ["TEACHER"]),
+    "proctor-a": ("proctor-a@example.edu", ["PROCTOR"]),
+    "committee-a": ("committee-a@example.edu", ["EXAM_COMMITTEE"]),
+    "student-a": ("student-a@example.edu", ["STUDENT"]),
+    "student-a2": ("student-a2@example.edu", ["STUDENT"]),
+}
 
 
-def _auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+# --- MySQL: свежая база на тест + alembic upgrade head --------------------------------------
 
 
-@pytest_asyncio.fixture
-async def admin_headers(client: AsyncClient) -> dict[str, str]:
-    """Администратор с пройденным MFA (для административных операций)."""
-    import pyotp
-
-    tokens = await _login(client, "admin@example.edu", "Admin-Pass-123!")
-    if tokens.get("mfa_required"):
-        # MFA уже включён в предыдущих тестах — используем секрет из БД
-        from sqlalchemy import select
-
-        from app.core.db import get_session_factory
-        from app.models import User
-
-        async with get_session_factory()() as db:
-            u = (await db.execute(select(User).where(User.email == "admin@example.edu"))).scalar_one()
-            code = pyotp.TOTP(u.mfa_secret).now()
-        r = await client.post("/api/v1/auth/mfa/verify", json={"mfa_token": tokens["mfa_token"], "code": code})
-        assert r.status_code == 200, r.text
-        return _auth(r.json()["access_token"])
-    headers = _auth(tokens["access_token"])
-    setup = await client.post("/api/v1/auth/mfa/setup", headers=headers)
-    assert setup.status_code == 200, setup.text
-    code = pyotp.TOTP(setup.json()["secret"]).now()
-    en = await client.post("/api/v1/auth/mfa/enable", json={"code": code}, headers=headers)
-    assert en.status_code == 200, en.text
-    tokens = await _login(client, "admin@example.edu", "Admin-Pass-123!")
-    assert tokens["mfa_required"]
-    code = pyotp.TOTP(setup.json()["secret"]).now()
-    r = await client.post("/api/v1/auth/mfa/verify", json={"mfa_token": tokens["mfa_token"], "code": code})
-    assert r.status_code == 200, r.text
-    return _auth(r.json()["access_token"])
+def mysql_url(database: str | None = None, *, sync: bool) -> sa.URL:
+    """URL тестового сервера MySQL; ``database`` заменяет имя базы из TEST_DATABASE_URL."""
+    if not TEST_DATABASE_URL:
+        raise RuntimeError("TEST_DATABASE_URL is not set")
+    url = sa.make_url(TEST_DATABASE_URL)
+    if database is not None:
+        url = url.set(database=database)
+    return url.set(drivername="mysql+pymysql") if sync else url
 
 
-@pytest_asyncio.fixture
-async def teacher_headers(client: AsyncClient) -> dict[str, str]:
-    return _auth((await _login(client, "teacher@example.edu", DEMO_PASSWORD))["access_token"])
+def recreate_mysql_database(database: str) -> None:
+    """DROP/CREATE DATABASE. Имя обязано содержать ``test`` — защита от чужой базы."""
+    if "test" not in database.lower():
+        raise RuntimeError(f"Refusing to drop database {database!r}: name must contain 'test'")
+    # URL.set() пропускает None, поэтому базу убираем через _replace.
+    server = sa.create_engine(mysql_url(sync=True)._replace(database=None), poolclass=NullPool)
+    try:
+        with server.connect() as connection:
+            connection.exec_driver_sql(f"DROP DATABASE IF EXISTS `{database}`")
+            connection.exec_driver_sql(
+                f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+            )
+    finally:
+        server.dispose()
 
 
-@pytest_asyncio.fixture
-async def proctor_headers(client: AsyncClient) -> dict[str, str]:
-    return _auth((await _login(client, "proctor@example.edu", DEMO_PASSWORD))["access_token"])
+def app_engine_isolation_level() -> str | None:
+    """isolation_level боевого engine из app.db (None — умолчание сервера, в MySQL RR).
+
+    SQLAlchemy 2.1 хранит create_engine(isolation_level=...) в приватном атрибуте
+    диалекта, .execution_options(isolation_level=...) — в опциях engine.
+    """
+    sync_engine = app_db.engine.sync_engine
+    dialect = sync_engine.dialect
+    return (
+        sync_engine.get_execution_options().get("isolation_level")
+        or getattr(dialect, "_on_connect_isolation_level", None)
+        or getattr(dialect, "isolation_level", None)
+    )
 
 
-@pytest_asyncio.fixture
-async def committee_headers(client: AsyncClient) -> dict[str, str]:
-    return _auth((await _login(client, "committee@example.edu", DEMO_PASSWORD))["access_token"])
+def alembic_config():  # noqa: ANN201
+    from alembic.config import Config
+
+    # Без ini-файла: env.py иначе вызывает logging.fileConfig, который отключает уже
+    # созданные логгеры приложения на весь прогон.
+    config = Config()
+    config.set_main_option("script_location", str(API_ROOT / "migrations"))
+    return config
 
 
-@pytest_asyncio.fixture
-async def student_headers(client: AsyncClient) -> dict[str, str]:
-    return _auth((await _login(client, "student@example.edu", DEMO_PASSWORD))["access_token"])
+def run_alembic(database: str, action: str, *arguments: str) -> None:
+    """``alembic <action> <arguments>`` для базы тестового сервера через MIGRATION_DATABASE_URL.
+
+    env.py читает адрес из настроек, поэтому переменная ставится на время вызова.
+    """
+    from alembic import command
+
+    previous = os.environ.get("MIGRATION_DATABASE_URL")
+    os.environ["MIGRATION_DATABASE_URL"] = mysql_url(database, sync=True).render_as_string(
+        hide_password=False
+    )
+    get_settings.cache_clear()
+    try:
+        getattr(command, action)(alembic_config(), *arguments)
+    finally:
+        if previous is None:
+            os.environ.pop("MIGRATION_DATABASE_URL", None)
+        else:
+            os.environ["MIGRATION_DATABASE_URL"] = previous
+        get_settings.cache_clear()
 
 
-@pytest_asyncio.fixture
-async def student2_headers(client: AsyncClient) -> dict[str, str]:
-    return _auth((await _login(client, "student2@example.edu", DEMO_PASSWORD))["access_token"])
+# --- Фикстуры данных ---------------------------------------------------------------------------
 
 
-@pytest.fixture
-def login():
-    return _login
-
-
-@pytest.fixture
-def auth_header():
-    return _auth
-
-
-async def _start_exam_session(client: AsyncClient, student_headers: dict, teacher_headers: dict, *, student_email: str, title: str, **exam_kwargs) -> dict:
-    """Экзамен из одного true/false вопроса, назначенный студенту, и запущенная сессия (IN_PROGRESS)."""
-    from sqlalchemy import select
-
-    from app.core.db import get_session_factory
-    from app.models import User
-
-    r = await client.post("/api/v1/questions/banks", json={"title": f"Bank {title}"}, headers=teacher_headers)
-    bank_id = r.json()["id"]
-    r = await client.post(f"/api/v1/questions/banks/{bank_id}/questions", json={"question_type": "true_false", "text": "2+2=4", "options": [{"text": "Верно", "is_correct": True}, {"text": "Неверно"}]}, headers=teacher_headers)
-    qid = r.json()["id"]
-    r = await client.post("/api/v1/exams", json={"title": title, "duration_minutes": 30, "require_identity": False, **exam_kwargs}, headers=teacher_headers)
-    assert r.status_code == 201, r.text
-    exam_id = r.json()["id"]
-    await client.post(f"/api/v1/exams/{exam_id}/sections", json={"title": "S", "questions": [{"question_id": qid}]}, headers=teacher_headers)
-    r = await client.post(f"/api/v1/exams/{exam_id}/publish", headers=teacher_headers)
-    assert r.status_code == 200, r.text
-    async with get_session_factory()() as db:
-        st = (await db.execute(select(User).where(User.email == student_email))).scalar_one()
-    await client.post(f"/api/v1/exams/{exam_id}/assignments", json={"user_ids": [st.id]}, headers=teacher_headers)
-    r = await client.post("/api/v1/sessions", json={"exam_id": exam_id}, headers=student_headers)
-    assert r.status_code == 201, r.text
-    sid = r.json()["id"]
-    await client.post(f"/api/v1/sessions/{sid}/system-check", json={"passed": True}, headers=student_headers)
-    await client.post(f"/api/v1/sessions/{sid}/consent", json={"notice_version": "2026-09"}, headers=student_headers)
-    r = await client.post(f"/api/v1/sessions/{sid}/start", headers=student_headers)
-    assert r.json()["status"] == "IN_PROGRESS", r.text
-    return {"exam_id": exam_id, "session_id": sid, "question_id": qid, "session": r.json(), "student_id": st.id}
-
-
-@pytest.fixture
-def start_exam_session():
-    return _start_exam_session
-
-
-@pytest.fixture
-def make_event():
-    """Фабрика клиентского события: сдвиги start/end в секундах от текущего момента."""
-    import uuid
-    from datetime import timedelta
-
-    from app.core.time import utcnow
-
-    def _make(event_type: str, start: float, end: float | None = None, *, seq: int = 0, source: str = "client_ai", payload: dict | None = None, **extra) -> dict:
-        now = utcnow()
-        return {
-            "client_event_id": uuid.uuid4().hex, "seq": seq, "event_type": event_type, "source": source, "model_version": "test-1.0", "confidence": 0.9, "quality_score": 0.9,
-            "started_at": (now + timedelta(seconds=start)).isoformat(), "ended_at": (now + timedelta(seconds=end)).isoformat() if end is not None else None, "payload": payload or {}, **extra,
+async def seed_fixtures(factory: async_sessionmaker[AsyncSession]) -> None:
+    """Организации, роли и пользователи. Разрешения — get-or-create: на MySQL миграции
+    0009/0010/0012 уже вставили часть кодов, а выдать их ролям не смогли (ролей ещё нет)."""
+    async with factory() as db:
+        existing = {item.code: item for item in await db.scalars(select(Permission))}
+        permissions = {
+            code: existing.get(code) or Permission(code=code, description=description)
+            for code, description in PERMISSIONS.items()
         }
+        organization = Organization(id="org-a", name="University A", slug="university-a")
+        other_organization = Organization(id="org-b", name="University B", slug="university-b")
+        roles = {
+            code: Role(
+                id=f"role-{code.lower()}-a",
+                organization_id="org-a",
+                code=code,
+                name=code.title(),
+                permissions=[permissions[item] for item in sorted(permission_codes)],
+            )
+            for code, permission_codes in ROLE_PERMISSIONS.items()
+        }
+        other_student_role = Role(
+            id="role-student-b",
+            organization_id="org-b",
+            code="STUDENT",
+            name="Student",
+            permissions=[permissions["exams.read"], permissions["sessions.self"]],
+        )
+        users = [
+            User(
+                id=user_id,
+                organization_id="org-a",
+                email=email,
+                full_name=user_id.replace("-", " ").title(),
+                password_hash=hash_password(PASSWORD),
+                roles=[roles[code] for code in role_codes],
+            )
+            for user_id, (email, role_codes) in USERS.items()
+        ]
+        other_user = User(
+            id="student-b",
+            organization_id="org-b",
+            email="student@example.edu",
+            full_name="Other Student",
+            password_hash=hash_password(PASSWORD),
+            roles=[other_student_role],
+        )
+        # Организации — отдельным flush: на MySQL внешние ключи проверяются сразу.
+        db.add_all([organization, other_organization])
+        await db.flush()
+        db.add_all([*roles.values(), other_student_role, *users, other_user])
+        await db.commit()
 
-    return _make
+
+@pytest.fixture
+def session_factory() -> Iterator[async_sessionmaker[AsyncSession]]:
+    if IS_MYSQL:
+        database = mysql_url(sync=False).database or "proctoring_test"
+        recreate_mysql_database(database)
+        run_alembic(database, "upgrade", "head")
+        # NullPool: соединения asyncmy привязаны к event loop, а тесты ходят в базу и из
+        # цикла TestClient, и из asyncio.run(); пул переиспользовал бы чужие соединения.
+        # Уровень изоляции повторяет боевой engine (app.db), чтобы тесты блокировок
+        # проверяли ту же конфигурацию.
+        isolation = app_engine_isolation_level()
+        engine = create_async_engine(
+            mysql_url(database, sync=False),
+            poolclass=NullPool,
+            **({"isolation_level": isolation} if isolation else {}),
+        )
+    else:
+        engine = create_async_engine(
+            "sqlite+aiosqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def prepare() -> None:
+        if not IS_MYSQL:
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+        await seed_fixtures(factory)
+
+    asyncio.run(prepare())
+    yield factory
+    asyncio.run(engine.dispose())
+
+
+@pytest.fixture
+def rate_limiter() -> MemoryRateLimiter:
+    return MemoryRateLimiter()
+
+
+@pytest.fixture
+def storage() -> FakeStorage:
+    return FakeStorage()
+
+
+@pytest.fixture
+def face_engine() -> FakeFaceEngine:
+    return FakeFaceEngine()
+
+
+@pytest.fixture
+def broker() -> Iterator[MemoryBroker]:
+    memory_broker = MemoryBroker()
+    set_broker(memory_broker)
+    yield memory_broker
+    set_broker(None)
+
+
+@pytest.fixture
+def client(
+    session_factory: async_sessionmaker[AsyncSession],
+    rate_limiter: MemoryRateLimiter,
+    storage: FakeStorage,
+    broker: MemoryBroker,
+    face_engine: FakeFaceEngine,
+) -> Iterator[TestClient]:
+    async def override_db():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_rate_limiter] = lambda: rate_limiter
+    app.dependency_overrides[get_evidence_storage] = lambda: storage
+    app.dependency_overrides[get_face_engine] = lambda: face_engine
+    set_session_factory(session_factory)
+    reset_local_denylist()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        set_session_factory(None)
+        app.dependency_overrides.clear()
+
+
+def login(client: TestClient, email: str, organization: str = "university-a") -> dict[str, str]:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"organization_slug": organization, "email": email, "password": PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def bearer(tokens: dict[str, str]) -> dict[str, str]:
+    return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+@pytest.fixture
+def admin_tokens(client: TestClient) -> dict[str, str]:
+    return login(client, "admin@example.edu")
+
+
+@pytest.fixture
+def student_tokens(client: TestClient) -> dict[str, str]:
+    return login(client, "student-a@example.edu")
+
+
+@pytest.fixture
+def teacher_tokens(client: TestClient) -> dict[str, str]:
+    return login(client, "teacher-a@example.edu")
+
+
+@pytest.fixture
+def other_teacher_tokens(client: TestClient) -> dict[str, str]:
+    return login(client, "teacher-a2@example.edu")
+
+
+@pytest.fixture
+def proctor_tokens(client: TestClient) -> dict[str, str]:
+    return login(client, "proctor-a@example.edu")
+
+
+__all__ = ["IS_MYSQL", "BytesIO", "FakeStorage", "bearer", "login"]

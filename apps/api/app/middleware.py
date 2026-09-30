@@ -1,0 +1,276 @@
+"""Корреляция, access-лог, HTTP-метрики и JSON-ответ 500 для каждого запроса (ТЗ §25).
+
+Чистый ASGI-middleware (без BaseHTTPMiddleware): подключается в ``app.main`` последним, то
+есть самым внешним из пользовательских, поэтому видит и ответы rate limit (429).
+
+- ``X-Correlation-Id``: значение клиента/шлюза, если оно ``[A-Za-z0-9._-]{1,64}``, иначе UUID;
+  кладётся в ``request.state.correlation_id`` (аудит), в контекст логов и в заголовок ответа.
+- Access-лог: метод, шаблон маршрута (``/api/v1/sessions/{session_id}/answers``), статус,
+  длительность, correlation_id. Ни фактического пути, ни query string (там бывают e-mail,
+  ФИО, токены ссылок на медиа), ни IP/User-Agent.
+- Метрики: ``proctoring_http_*`` по шаблону маршрута, ``proctoring_ws_connections``.
+- Необработанное исключение → лог с трассировкой и correlation_id, клиенту — JSON
+  ``{"detail": {"code": "INTERNAL_ERROR", "message", "correlation_id"}}`` со статусом 500.
+"""
+
+import json
+import logging
+import re
+import time
+import weakref
+from typing import Any
+from uuid import uuid4
+
+from starlette.routing import compile_path
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app import metrics
+from app.logging_config import correlation_id_var
+
+# AuditLog.correlation_id — String(64); произвольный заголовок не должен ломать запись аудита.
+CORRELATION_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+CORRELATION_HEADER = b"x-correlation-id"
+# Пробы балансировщика/healthcheck пишутся в access-лог на уровне DEBUG (метрики — всегда).
+QUIET_ROUTES = frozenset({"/api/v1/health", "/api/v1/ready"})
+# Метод от клиента — произвольный токен: в метки попадают только стандартные.
+KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
+access_logger = logging.getLogger("app.access")
+error_logger = logging.getLogger("app.errors")
+
+
+def normalize_correlation_id(value: str | None) -> str:
+    if value and CORRELATION_ID_PATTERN.fullmatch(value):
+        return value
+    return str(uuid4())
+
+
+def _header(scope: Scope, name: bytes) -> str | None:
+    for key, value in scope.get("headers") or ():
+        if key.lower() == name:
+            return value.decode("latin-1")
+    return None
+
+
+def _context_template(scope: Scope) -> str | None:
+    """Полный шаблон маршрута (с префиксом /api/v1) после маршрутизации FastAPI.
+
+    FastAPI 0.14x не копирует маршруты подключённых роутеров: ``scope["route"].path`` у
+    HTTP-маршрута — без префикса, полный путь лежит в «эффективном контексте» маршрута.
+    """
+    fastapi_scope = scope.get("fastapi")
+    context = (
+        fastapi_scope.get("effective_route_context") if isinstance(fastapi_scope, dict) else None
+    )
+    for candidate in (
+        getattr(context, "path", None),
+        getattr(getattr(context, "starlette_route", None), "path", None),
+        getattr(scope.get("route"), "path", None),
+    ):
+        if isinstance(candidate, str) and candidate:
+            return candidate
+    return None
+
+
+# Ключ — объект приложения (не id(): после сборки мусора id переиспользуется).
+_template_cache: "weakref.WeakKeyDictionary[Any, list[tuple[re.Pattern[str], str]]]" = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _collect_templates(routes: Any, out: list[str]) -> None:
+    for route in routes or ():
+        contexts = getattr(route, "effective_route_contexts", None)
+        if callable(contexts):
+            for context in contexts():
+                template = getattr(context, "path", "") or getattr(
+                    getattr(context, "starlette_route", None), "path", ""
+                )
+                if isinstance(template, str) and template:
+                    out.append(template)
+            continue
+        template = getattr(route, "path", None)
+        if isinstance(template, str) and template:
+            out.append(template)
+
+
+def _lookup_template(scope: Scope) -> str | None:
+    """Шаблон для запроса, отклонённого до маршрутизации (например, 429 rate limit)."""
+    app = scope.get("app")
+    router = getattr(app, "router", None)
+    if router is None:
+        return None
+    compiled = _template_cache.get(app)
+    if compiled is None:
+        templates: list[str] = []
+        try:
+            _collect_templates(getattr(router, "routes", None), templates)
+            compiled = [(compile_path(template)[0], template) for template in templates]
+        except Exception:  # noqa: BLE001 - внутренности роутера другой версии
+            compiled = []
+        _template_cache[app] = compiled
+    path = str(scope.get("path") or "")
+    for pattern, template in compiled:
+        if pattern.match(path):
+            return template
+    return None
+
+
+def route_template(scope: Scope) -> str:
+    """Шаблон маршрута для логов и меток метрик; ``__unmatched__`` для неизвестных путей
+    (произвольный путь в метке метрики — неограниченная кардинальность)."""
+    return _context_template(scope) or _lookup_template(scope) or metrics.UNMATCHED_ROUTE
+
+
+def _with_correlation_header(message: Message, correlation_id: str) -> None:
+    headers = [
+        (key, value)
+        for key, value in message.get("headers") or ()
+        if key.lower() != CORRELATION_HEADER
+    ]
+    headers.append((CORRELATION_HEADER, correlation_id.encode("latin-1")))
+    message["headers"] = headers
+
+
+def internal_error_body(correlation_id: str) -> bytes:
+    return json.dumps(
+        {
+            "detail": {
+                "code": "INTERNAL_ERROR",
+                "message": "Internal server error",
+                "correlation_id": correlation_id,
+            }
+        }
+    ).encode()
+
+
+class CorrelationIdMiddleware:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            await self._http(scope, receive, send)
+        elif scope["type"] == "websocket":
+            await self._websocket(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+    @staticmethod
+    def _bind(scope: Scope) -> str:
+        correlation_id = normalize_correlation_id(_header(scope, CORRELATION_HEADER))
+        scope.setdefault("state", {})["correlation_id"] = correlation_id
+        return correlation_id
+
+    async def _http(self, scope: Scope, receive: Receive, send: Send) -> None:
+        correlation_id = self._bind(scope)
+        token = correlation_id_var.set(correlation_id)
+        method = str(scope.get("method", "GET")).upper()
+        if method not in KNOWN_METHODS:
+            method = "OTHER"
+        response: dict[str, Any] = {"status": 500, "started": False}
+        started = time.perf_counter()
+
+        async def send_with_correlation(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                response["started"] = True
+                response["status"] = int(message["status"])
+                _with_correlation_header(message, correlation_id)
+            await send(message)
+
+        metrics.HTTP_IN_FLIGHT.inc()
+        try:
+            await self.app(scope, receive, send_with_correlation)
+        except Exception:
+            response["status"] = 500
+            error_logger.exception(
+                "unhandled exception",
+                extra={
+                    "method": method,
+                    "route": route_template(scope),
+                    "correlation_id": correlation_id,
+                },
+            )
+            if response["started"]:
+                raise
+            body = internal_error_body(correlation_id)
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 500,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(body)).encode()),
+                        (b"cache-control", b"no-store"),
+                        (CORRELATION_HEADER, correlation_id.encode("latin-1")),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": body})
+        finally:
+            duration = time.perf_counter() - started
+            metrics.HTTP_IN_FLIGHT.dec()
+            self._observe(scope, method, int(response["status"]), duration, correlation_id)
+            correlation_id_var.reset(token)
+
+    @staticmethod
+    def _observe(
+        scope: Scope, method: str, status: int, duration: float, correlation_id: str
+    ) -> None:
+        try:
+            route = route_template(scope)
+            metrics.HTTP_REQUESTS.labels(method, route, str(status)).inc()
+            metrics.HTTP_DURATION.labels(method, route).observe(duration)
+            if status >= 500:
+                metrics.HTTP_SERVER_ERRORS.labels(method, route).inc()
+            level = logging.INFO
+            if status >= 500:
+                level = logging.WARNING
+            elif route in QUIET_ROUTES and status < 400:
+                level = logging.DEBUG
+            access_logger.log(
+                level,
+                "%s %s %s",
+                method,
+                route,
+                status,
+                extra={
+                    "method": method,
+                    "route": route,
+                    "status": status,
+                    "duration_ms": round(duration * 1000, 1),
+                    "correlation_id": correlation_id,
+                },
+            )
+        except Exception:  # noqa: BLE001 - наблюдаемость не должна ломать ответ
+            error_logger.debug("access log/metrics failed", exc_info=True)
+
+    async def _websocket(self, scope: Scope, receive: Receive, send: Send) -> None:
+        correlation_id = self._bind(scope)
+        token = correlation_id_var.set(correlation_id)
+        state = {"accepted": False}
+        started = time.perf_counter()
+
+        async def send_tracking(message: Message) -> None:
+            if message["type"] == "websocket.accept" and not state["accepted"]:
+                state["accepted"] = True
+                metrics.ws_connection_opened()
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_tracking)
+        finally:
+            if state["accepted"]:
+                metrics.ws_connection_closed()
+            access_logger.info(
+                "WS %s closed",
+                route_template(scope),
+                extra={
+                    "method": "WS",
+                    "route": route_template(scope),
+                    "accepted": state["accepted"],
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                    "correlation_id": correlation_id,
+                },
+            )
+            correlation_id_var.reset(token)

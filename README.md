@@ -1,119 +1,79 @@
-# Платформа онлайн-прокторинга и контролируемых дистанционных экзаменов
+# Платформа онлайн-прокторинга
 
-Монорепозиторий реализации по техническому заданию `ТЗ_Система_онлайн_прокторинга_AI_полная_версия.pdf` (далее — ТЗ). ТЗ — единственный обязательный источник требований; каждое решение в коде и документации ссылается на его разделы (§N). Порядок работы с ТЗ и принятые допущения зафиксированы в [docs/adr](docs/adr/README.md).
+Монорепозиторий университетской платформы контролируемых дистанционных экзаменов. Главный источник требований — `ТЗ_Система_онлайн_прокторинга_AI_полная_версия.pdf`; порядок инженерной работы закреплён в `master promt.md`; контракты API и клиентских модулей — в `docs/api/contracts.md`; эксплуатация — в `docs/operations/`.
 
-**Ключевой принцип (ТЗ §1, §38):** единичный AI-сигнал не является доказанным нарушением. AI обнаруживает события, оценивает их качество и устойчивость во времени, объединяет независимые сигналы в объяснимую риск-оценку; окончательное решение принимает проктор, преподаватель или экзаменационная комиссия.
+## Быстрый старт (чистый сервер, Docker Engine 24+ с Compose v2.24+)
+
+Камера, микрофон, демонстрация экрана и `crypto.subtle` доступны браузеру только в защищённом контексте, поэтому стек сразу поднимается с TLS в веб-шлюзе (443, редирект с 80). Все команды — из корня репозитория, значение `-p` совпадает с `COMPOSE_PROJECT_NAME` в `.env` и уникально на хосте.
+
+```bash
+cd /opt/proctoring                                                  # клон репозитория или распакованный комплект поставки
+infra/scripts/generate-env.sh .env && vi .env                       # production-значения + сгенерированные секреты; проверьте BOOTSTRAP_*, WEB_*
+infra/tls/make-dev-cert.sh --dns exam.university.local --ip 10.0.1.26   # либо сертификат вуза / Let's Encrypt (docs/operations/tls.md)
+sudo chown 101:101 infra/tls/certs/tls.key && sudo chmod 0400 infra/tls/certs/tls.key
+docker compose --env-file .env -p proctoring -f infra/docker/compose.yml up -d --build --wait
+read -rs BOOTSTRAP_ADMIN_PASSWORD && export BOOTSTRAP_ADMIN_PASSWORD   # пароль не попадает в argv и историю
+docker compose --env-file .env -p proctoring -f infra/docker/compose.yml --profile bootstrap run --rm bootstrap
+unset BOOTSTRAP_ADMIN_PASSWORD
+curl -fsS --cacert infra/tls/certs/ca.crt https://10.0.1.26/api/v1/ready
+```
+
+Первая сборка занимает ~10 минут: MinIO и mc собираются из закреплённых исходников (upstream больше не публикует образы). Для серверов без интернета — `infra/release/make-bundle.sh` / `load-bundle.sh` и `compose.offline.yml` (docs/operations/deployment.md). При учебном сертификате `ca.crt` устанавливается в доверенные корневые на машинах студентов (инструкция печатается скриптом).
+
+Первый вход: откройте `https://<адрес сервера>/`, в поле «Организация» введите `BOOTSTRAP_ORGANIZATION_SLUG` (по умолчанию `university`), e-mail `BOOTSTRAP_ADMIN_EMAIL` и введённый пароль. Система сразу потребует сменить пароль, затем подключить MFA (TOTP): отсканируйте QR-код приложением-аутентификатором, подтвердите код и сохраните коды восстановления. После этого открывается администрирование.
+
+Что где после запуска:
+
+- единственная публичная точка входа — шлюз `web` (443/80); API, MySQL, Redis и MinIO наружу не публикуются, внутренняя сеть `backend` без выхода наружу;
+- API: `https://<хост>/api/v1/health`, `/api/v1/ready` (MySQL, Redis, MinIO); OpenAPI — `/api/v1/docs` только при `APP_ENV != production`;
+- файлы evidence и снимки личности браузер получает через API (`/api/v1/media/<token>`), MinIO закрыт; объекты шифруются на стороне сервера (SSE-S3, ключ `MINIO_KMS_SECRET_KEY` храните в хранилище секретов — без него данные тома MinIO не прочитать);
+- метрики — внутренний порт 9100 у `api` и `worker`; мониторинг — `--profile monitoring` (Prometheus, Alertmanager, Grafana на `127.0.0.1`, docs/operations/monitoring.md).
+
+Обновление: бэкап → новая версия (`APP_VERSION`) → `up -d --build --wait` (сначала одноразовый `migrate`) → повторный `bootstrap` без пароля (новые права системных ролей) → назначение сотрудников экзаменов после обновления с версии до миграции 0012. Подробно, включая разовые шаги перехода на эту версию инфраструктуры, — docs/operations/deployment.md.
+
+Резервное копирование: `infra/backup/backup.sh` (дамп + binlog по `server_uuid` + поштучно зашифрованные объекты evidence по штампам), `restore.sh`, `pitr.sh`, `evidence-reconcile.sh`; учения с замерами — docs/operations/backup-restore.md.
 
 ## Что реализовано
 
-| Область ТЗ | Реализация |
-|---|---|
-| §4 Роли и RBAC | 6 ролей, permissions на backend и frontend, MFA для админ-ролей, аудит с hash-chain — `apps/api/app/core/{rbac,audit}.py` |
-| §5 Режимы | Manual / Hybrid (по умолчанию) / Full AI / Recorded Review — шаблоны политик в `app/bootstrap.py` |
-| §7–§10 Функции ролей | `apps/web/src/features/{student,teacher,proctor,committee,admin}` |
-| §11 Модуль тестирования | 10 типов вопросов, серверное время, autosave с версиями и IndexedDB, offline-синхронизация, автооценивание — `app/services/{sessions,grading,questions}.py` |
-| §12 Идентификация | face verification + liveness, порог из политики, retry при низком качестве, ручное подтверждение проктором — `app/services/identity.py` |
-| §13–§14 Client AI и контроль браузера | `packages/client-ai` (MediaPipe / ONNX Runtime Web, WebGPU→WASM/CPU, Web Workers, 2–10 FPS, temporal confirmation, browser guard) |
-| §15 Risk Engine | `packages/risk-engine` — Python (сервер) и TypeScript (браузер) с эквивалентностью по `vectors.json`; профили Low/Balanced/Strict/Custom; объяснимость |
-| §16 Event-based evidence | encrypted ring buffer в браузере, presigned upload / backend streaming, SHA-256, retention, аудит просмотра — `app/services/media.py` |
-| §17–§18 Сервисы, REST, WebSocket | FastAPI `/api/v1/*`, WebSocket `/api/v1/ws/*` (Redis Pub/Sub), спецификация `packages/contracts/ws-events.md` |
-| §19 Интеграции | adapter layer: Platonus, LTI 1.3, LDAP(S), OIDC, SAML, SMTP, SMS — `services/integrations` |
-| §20–§21 Данные | MySQL 8 (SQLAlchemy 2.0, Alembic `db/migrations`), MinIO (object key `tenant/{tenant}/exam/{exam}/session/{session}/...`) |
-| §22–§23 Безопасность, offline | Argon2id, JWT + refresh rotation, CSP/HSTS, rate limiting, идемпотентность, heartbeat/TEMP_OFFLINE, server deadline |
-| §24–§26 Масштабирование, observability, DevOps | Docker Compose (пилот), Helm (Medium/Large), Prometheus/Grafana/Loki, CI/CD, k6 500→10k, backup/PITR — `infra/`, `.github/`, `tests/load` |
-| §29 Тестирование | pytest (API), vitest (web, client-ai, risk-engine), Playwright (`tests/e2e`), k6, security (`tests/security`) |
-| §32 Комплект поставки | см. [docs/README.md](docs/README.md) |
+- **Аутентификация**: JWT access-токены (15 мин) в памяти клиента, refresh-токен только в HttpOnly-cookie с ротацией и детектом повторного использования, CSRF-заголовок для cookie-flow, MFA для административных ролей, лимиты входа по учётной записи и по IP (настраиваются: `LOGIN_RATE_LIMIT_PER_MINUTE`, `LOGIN_IP_RATE_LIMIT_PER_MINUTE`).
+- **RBAC и область доступа**: permission задаёт действие, `exam_staff`/владелец/`exams.oversee` — область. Преподаватель и проктор видят только свои экзамены; биометрия (`identity.review`) отделена от результатов.
+- **Exam Core**: банки вопросов, десять типов вопросов, публикация, назначения, сессии с версионированным autosave (`expected_version` + `idempotency_key`), серверный дедлайн с grace-периодом и автозавершением worker'ом, запрет изменений после submit.
+- **Прокторинг**: приём событий с монотонными sequence, серьёзность по типу события на сервере, группировка в инциденты, объяснимый Risk Engine, human review, evidence с SHA-256 в закрытом MinIO, выдача медиа через API короткоживущими токенами, retention с legal hold.
+- **Realtime**: WebSocket-каналы разделены — студент получает служебные сообщения, проверяющий — риск и инциденты.
+- **Frontend**: студенческий поток (назначения → согласие → проверка оборудования → проверка личности → экзамен → сдача), офлайн-очередь ответов в IndexedDB, outbox событий, зашифрованная очередь evidence, мониторинг для проктора, i18n RU/KK/EN.
+- **Клиентский AI** (ADR-001): MediaPipe Tasks Vision в Web Worker — детекция лиц и предметов, RMS-VAD по микрофону; модели и WASM отдаются с origin приложения.
+- **Эксплуатация**: TLS 1.2/1.3 + HTTP/2 + HSTS в шлюзе, доверие `X-Forwarded-For` только адресу шлюза, минимальные привилегии (DML-учётка MySQL, учётка MinIO на один бакет, root только у одноразовых заданий), healthcheck каждого сервиса (worker — по heartbeat-файлу), лимиты памяти/CPU/PID, JSON-логи с correlation_id без PII и query string, JSON-ответ 500 с correlation_id, метрики Prometheus ТЗ §25 на внутреннем порту, 6 дашбордов Grafana и алерты, зашифрованные бэкапы с PITR, закреплённые по digest образы и хэши Python-зависимостей.
 
-## Интерфейс
-
-Визуальный язык платформы построен на казахстанской традиции: **көк** (небесная синева) как основной цвет,
-**алтын** (золото) в орнаменте, тонкий декоративный слой **ою-өрнек** — қошқар мүйіз, шаңырақ, ботагөз, су.
-Орнамент всегда декоративен: он скрыт от screen reader, не перекрывает контент и отключается в режиме
-повышенного контраста.
-
-- Дизайн-токены и орнаментальные текстуры: `packages/ui` (`tokens.css`, `ornaments.css`).
-- Компоненты и правила: [docs/architecture/design-system.md](docs/architecture/design-system.md).
-- Айдентика и применение орнамента: [docs/architecture/visual-identity.md](docs/architecture/visual-identity.md).
-- Четыре темы: системная, светлая, тёмная, повышенного контраста; три языка: ru / kk / en.
-- Проверка контраста токенов (WCAG 2.1 AA, ТЗ §27): `npm run check:contrast --workspace apps/web`.
-- Быстрая навигация в интерфейсе: `Ctrl/⌘ + K`.
-
-## Структура репозитория (ТЗ §33)
-
-```
-apps/            web (React 18 + TS + Vite), api (FastAPI), worker (Celery)
-packages/        client-ai, risk-engine, contracts, ui
-services/        integrations (adapter layer), reporting
-infra/           docker (Compose), helm, terraform, ansible, monitoring
-db/migrations/   Alembic
-tests/           e2e (Playwright), load (k6), security
-docs/            ADR, архитектура (C4, ER, data dictionary), безопасность, AI model cards, API, руководства, runbook
-```
-
-## Быстрый старт (пилот, Docker Compose — ТЗ §6.1, §24)
+## Проверки
 
 ```bash
-cp .env.example .env            # замените секреты
-make up                          # mysql, redis, minio, api, worker, web, gateway
-make up-monitoring               # prometheus, grafana, loki (профиль monitoring)
+# backend (зависимости закреплены по хэшам: apps/api/requirements-dev.lock)
+uv pip install --python .venv/bin/python --require-hashes -r apps/api/requirements-dev.lock && uv pip install --python .venv/bin/python --no-deps -e apps/api
+.venv/bin/ruff check apps/api && .venv/bin/ruff format --check apps/api
+.venv/bin/python -m pytest -q                                   # SQLite
+TEST_DATABASE_URL=mysql+asyncmy://root:<pw>@127.0.0.1:3306/proctoring_test .venv/bin/python -m pytest -q   # MySQL 8.4
+
+# frontend
+cd apps/web && npm ci && npm run lint && npm run typecheck && npm test && npm run build
+
+# нагрузочный тест (тестовый стек, данные — tests/load/seed.py)
+SSL_CERT_FILE=infra/tls/certs/ca.crt k6 run -e PROFILE=pilot tests/load/k6-proctoring.js
+
+# E2E (Playwright, tests/e2e/README.md)
 ```
 
-После запуска:
+Зависимости API после изменения `apps/api/pyproject.toml` перезакрепляются командами из заголовков `apps/api/requirements*.lock` (`uv pip compile … --generate-hashes`).
 
-- Web UI: <https://localhost:8088> (без TLS — <http://localhost:8080>)
+## Структура
 
-  Проверка оборудования перед экзаменом (камера, микрофон, захват экрана) работает только
-  в secure context, поэтому со сторонней машины стенд нужно открывать по https. Сертификат
-  самоподписанный, выпускается `make dev-cert` (в него попадают localhost и IP-адреса машины;
-  дополнительные хосты — `make dev-cert HOSTS="exam.example.edu 10.0.1.26"`). Браузер один раз
-  покажет предупреждение — его нужно принять. Для боевого стенда нужен доверенный сертификат,
-  см. `infra/docker/nginx/tls.conf.example` (ТЗ §22).
-- API / OpenAPI: <https://localhost:8088/api/v1/health>, <http://localhost:8010/docs>
-- Grafana: <http://localhost:3031>, Prometheus: <http://localhost:9091>, MinIO Console: <http://localhost:9011>
+- `apps/web` — React/TypeScript интерфейс и конфигурация шлюза nginx (`nginx.conf`, `nginx/`).
+- `apps/api` — FastAPI backend, Alembic-миграции, фоновый worker `app.maintenance`.
+- `infra/docker` — Compose (`compose.yml`, `compose.ha.yml`, `compose.offline.yml`), сборка MinIO/mc/backup-tools из исходников, init-скрипт MySQL.
+- `infra/tls` — локальный CA и серверный сертификат, deploy-hook certbot.
+- `infra/backup` — шифрованные бэкапы, restore, PITR, сверка объектов с БД.
+- `infra/monitoring` — Prometheus (правила алертов), Alertmanager, Grafana (provisioning, дашборды).
+- `infra/release`, `infra/scripts` — комплект поставки для закрытого контура, генерация `.env`.
+- `docs/api` — контракты, `docs/adr` — архитектурные решения, `docs/operations` — runbook'и (deployment, tls, backup-restore, monitoring, scaling).
+- `tests/load` — k6-сценарии и засев тестовых данных, `tests/e2e` — Playwright.
 
-Порты выбраны так, чтобы не конфликтовать с другими сервисами на хосте (см. `.env.example`, ADR-016).
-
-Миграции и bootstrap (роли, организация, администратор, шаблоны политик, AI-профили, retention) выполняются при старте контейнера API (`RUN_MIGRATIONS`, `RUN_BOOTSTRAP`). Демо-данные создаются при `SEED_DEMO_DATA=true` (только вне production):
-
-| Роль | Логин | Пароль |
-|---|---|---|
-| Администратор | admin@example.edu | из `BOOTSTRAP_ADMIN_PASSWORD` (требуется настроить MFA при первом входе) |
-| Преподаватель | teacher@example.edu | Demo-Pass-123! |
-| Проктор | proctor@example.edu | Demo-Pass-123! |
-| Комиссия | committee@example.edu | Demo-Pass-123! |
-| Студенты | student@example.edu, student2@…, student3@… | Demo-Pass-123! |
-
-Модели Client AI (MediaPipe Face Landmarker, ONNX object detector, face embedder) не входят в репозиторий: см. `packages/client-ai/models/README.md` и `make models-sync`. Без моделей движок работает в режиме browser guard + liveness-only и сообщает `client_ai_fallback`.
-
-## Разработка
-
-```bash
-# backend
-cd apps/api && uv sync --all-extras && uv run pytest -q && uv run ruff check app
-# frontend и пакеты
-npm install && npm run typecheck --workspaces --if-present && npm test --workspaces --if-present
-# risk engine (Python)
-cd packages/risk-engine/python && PYTHONPATH=. python -m pytest -q tests
-# OpenAPI
-make openapi   # → docs/api/openapi.json
-```
-
-Конвенции бэкенда: [docs/architecture/backend-conventions.md](docs/architecture/backend-conventions.md). Развёртывание, backup/PITR, DR: [docs/operations/deployment.md](docs/operations/deployment.md).
-
-## Документация
-
-- [docs/README.md](docs/README.md) — индекс и соответствие комплекту поставки (ТЗ §32)
-- [docs/adr](docs/adr/README.md) — архитектурные решения (ADR-001…008 из ТЗ §36 + допущения)
-- [docs/architecture](docs/architecture/overview.md) — C4, sequence, state machines, ER, data dictionary, масштабирование, observability
-- [docs/security](docs/security/threat-model.md) — threat model, чек-лист ASVS, RBAC-матрица, шаблон privacy notice
-- [docs/ai](docs/ai/model-cards.md) — model cards, каталог событий, Risk Engine, протокол оценки (ТЗ §37)
-- [docs/api](docs/api/README.md) — REST и WebSocket
-- [docs/manuals](docs/manuals/) — руководства администратора, преподавателя, проктора и студента
-- [docs/operations](docs/operations/) — deployment, runbook, backup/restore/DR
-- [CHANGELOG.md](CHANGELOG.md)
-
-## Ограничения текущей версии
-
-- Live-видео и просмотр экрана в реальном времени (WebRTC) не входят в базовую поставку: интерфейс показывает флаги разрешения по политике, трансляция подключается отдельно (ТЗ §6.1: WebRTC только при необходимости).
-- Строгий lockdown (Safe Exam Browser / desktop shell) предусмотрен как следующая версия (ТЗ §14); в web-режиме невозможно гарантировать блокировку ОС.
-- SAML2 требует установки optional-зависимости `python3-saml` (extras `saml`).
+Kubernetes/Helm, Loki (описан способ отправки JSON-логов), Celery-воркеры и пакеты `packages/*` из целевой структуры ТЗ ещё не добавлены; фоновые задачи сейчас выполняет `app.maintenance`.

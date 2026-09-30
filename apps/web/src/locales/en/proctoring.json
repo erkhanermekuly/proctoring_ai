@@ -1,0 +1,173 @@
+{
+  "proctoring": {
+    "eventType": {
+      "FACE_MISSING": "Face not visible",
+      "MULTIPLE_FACES": "Several faces in view",
+      "HEAD_AWAY": "Head turned away for a long time",
+      "PHONE_DETECTED": "Phone in view",
+      "BOOK_PAPER_DETECTED": "Book or papers in view",
+      "VOICE_ACTIVITY": "Speech near the candidate",
+      "MULTIPLE_SPEAKERS": "Several voices",
+      "TAB_HIDDEN": "Exam tab hidden",
+      "WINDOW_BLUR": "Exam window lost focus",
+      "FULLSCREEN_EXIT": "Left full screen",
+      "SCREEN_SHARE_STOP": "Screen sharing stopped",
+      "SCREEN_TRACK_ENDED": "Screen stream interrupted",
+      "COPY_PASTE": "Copy or paste",
+      "CAMERA_LOST": "Camera unavailable",
+      "MIC_LOST": "Microphone unavailable",
+      "NETWORK_LOST": "Network connection lost",
+      "PROCTOR_MANUAL": "Proctor note"
+    },
+    "bar": {
+      "onlineLive": "Online · connected to the proctor",
+      "aiDisabledByPolicy": "Not used in this exam",
+      "aiNeedsCamera": "Waiting for the camera",
+      "aiEngine": "Engine: {{engine}} · {{fps}} fps",
+      "engine": {
+        "mediapipe": "MediaPipe",
+        "shape-detection": "built-in browser detector"
+      },
+      "fullscreen": "Full screen",
+      "fullscreenOn": "On",
+      "fullscreenOff": "Off",
+      "fullscreenHint": "This exam runs in full screen.",
+      "returnFullscreen": "Return to full screen",
+      "cameraLostTitle": "The camera was disconnected.",
+      "cameraOffTitle": "The camera is not connected.",
+      "cameraLostText": "Make sure the camera is plugged in and not used by another app, then reconnect it.",
+      "reconnectCamera": "Reconnect camera",
+      "reconnecting": "Connecting…",
+      "reconnectFailed": "The device could not be connected. Check the browser permissions and try again."
+    },
+    "ready": {
+      "devicesStarting": "Connecting the camera and microphone…",
+      "devicesMissing": "The exam needs active devices: {{list}}. Allow access in the browser and connect them again.",
+      "retryDevices": "Connect devices",
+      "fullscreenNotice": "When you press “Start exam”, the page switches to full screen."
+    },
+    "systemCheck": {
+      "errorItem": "{{check}}: {{message}}",
+      "check": {
+        "camera": "Camera",
+        "microphone": "Microphone",
+        "screen_share": "Screen sharing",
+        "network": "Network"
+      },
+      "error": {
+        "NotAllowedError": "access is not allowed — allow it in the browser settings",
+        "NotFoundError": "device not found",
+        "NotReadableError": "the device is used by another application",
+        "OverconstrainedError": "the device does not support the required mode",
+        "AbortError": "the request was interrupted — try again",
+        "SecurityError": "the browser blocked access on this page",
+        "TypeError": "the browser does not support this request",
+        "MEDIA_UNAVAILABLE": "device unavailable",
+        "MEDIA_UNSUPPORTED": "the browser does not support device access",
+        "SCREEN_SHARE_UNAVAILABLE": "screen sharing is unavailable",
+        "SCREEN_SHARE_UNSUPPORTED": "the browser does not support screen sharing",
+        "DISPLAY_SURFACE_NOT_MONITOR": "choose the entire screen, not a window or a tab",
+        "CAMERA_DARK": "the camera shows a black frame — open the lens cover or turn on the light",
+        "MICROPHONE_SILENT": "the microphone sends no sound — check that it is not muted by a button or in system settings",
+        "NETWORK_TIMEOUT": "the server did not respond in time",
+        "NETWORK_UNAVAILABLE": "no connection to the server",
+        "FETCH_UNSUPPORTED": "the browser does not support network requests",
+        "HTTP": "the server is temporarily unavailable",
+        "UNKNOWN": "unknown error — please try again"
+      }
+    },
+    "identity": {
+      "intro": "Sit facing the camera in good light. First slowly turn your head to one side and then to the other, then take a photo. The system compares the photo with your reference photo; if they do not match, an authorised staff member decides.",
+      "analyzing": "Checking the picture…",
+      "detectorUnavailable": "Automatic picture check is not available in this browser — a staff member will check the photo.",
+      "qualityOk": "Your face is clearly visible — you can continue.",
+      "issue": {
+        "NO_FACE": "Your face is not visible. Sit directly in front of the camera.",
+        "MULTIPLE_FACES": "More than one person is in view. Only you should be in the photo.",
+        "TOO_DARK": "Too dark or too bright. Add even lighting.",
+        "TOO_FAR": "Your face is too far away. Move closer to the camera.",
+        "LOW_CONFIDENCE": "Your face is not clear. Avoid glare and keep your head still."
+      },
+      "livenessTitle": "Movement check",
+      "livenessHint": "Press the button and slowly turn your head to one side, then to the other.",
+      "livenessStart": "Start movement check",
+      "livenessRunning": "Turn your head…",
+      "turnOneSide": "One side: {{value}}%",
+      "turnOtherSide": "Other side: {{value}}%",
+      "livenessPassed": "Movement confirmed.",
+      "livenessRetry_one": "The turn was not recognised ({{count}} attempt). Please try again more slowly.",
+      "livenessRetry_other": "The turn was not recognised ({{count}} attempts). Please try again more slowly.",
+      "skipHint": "The automatic check does not work — this is not a violation.",
+      "skip": "Continue without the movement check",
+      "skipped": "Movement check skipped: a staff member will check the photo.",
+      "mismatchTitle": "Your face did not match the reference photo",
+      "mismatchText": "Check the lighting, take off glasses or a hat and take the photo again. If it still does not work, wait: the photo has been passed to a reviewer, and once they confirm it the exam becomes available on this page."
+    },
+    "recapture": {
+      "title": "New photo for identity check",
+      "intro": "A staff member asked for a new photo. The exam continues: take a photo in good light and send it.",
+      "done": "The new photo has been sent. Thank you!"
+    },
+    "messages": {
+      "fromProctor": "Message from the proctor ({{time}})",
+      "ack": "Got it",
+      "archive_one": "Read messages ({{count}})",
+      "archive_other": "Read messages ({{count}})"
+    }
+  },
+  "exam": {
+    "runner": {
+      "notice": {
+        "TECHNICAL_EVENTS": "A technical issue was detected (network or device). This is not a violation: check the connection — your answers are saved.",
+        "IDENTITY_RECAPTURE_REQUIRED": "A new identity photo is needed — see the form below. The exam continues."
+      }
+    }
+  },
+  "errors": {
+    "codes": {
+      "EVENT_TIMESTAMP_OUT_OF_RANGE": "The event time did not match the server; the clock has been synchronised.",
+      "EVENT_TYPE_UNKNOWN": "Unknown event type.",
+      "RISK_NOT_AVAILABLE": "The risk score has not been calculated yet.",
+      "EVIDENCE_NOT_ACCEPTED": "Recordings are no longer accepted for this session.",
+      "EVIDENCE_NOT_AVAILABLE": "The recording has not been uploaded yet or was removed by retention.",
+      "EVIDENCE_TRIGGER_UNKNOWN": "The server has not received the event for this recording yet.",
+      "STORAGE_UNAVAILABLE": "Storage is temporarily unavailable. Please try again later.",
+      "INCIDENT_NOT_REVIEWABLE": "No decision can be made on this incident now (technical events are not treated as violations).",
+      "INCIDENT_NOT_ESCALATABLE": "This incident cannot be escalated in its current status.",
+      "INCIDENT_STATUS_UNKNOWN": "Unknown incident status.",
+      "INCIDENT_KIND_UNKNOWN": "Unknown incident kind.",
+      "REVIEW_ALREADY_RECORDED": "The decision has already been saved.",
+      "SESSION_NOT_STARTED": "The session has not started yet.",
+      "SESSION_NOT_ACTIVE": "The session has already finished.",
+      "MESSAGE_NOT_FOUND": "Message not found.",
+      "IDENTITY_CAPTURE_FORMAT": "The photo must be a JPEG or PNG image.",
+      "IDENTITY_CAPTURE_TOO_LARGE": "The photo is too large. Please take it again.",
+      "IDENTITY_CAPTURE_INTEGRITY": "The photo was damaged while sending. Please send it again.",
+      "IDENTITY_DETAILS_INVALID": "The check details could not be sent. Please take the photo again.",
+      "IDENTITY_CHECK_NOT_EXPECTED": "A photo is not needed right now.",
+      "IDENTITY_CHECK_NOT_FOUND": "Photo not found.",
+      "IDENTITY_CHECK_DELETED": "The photo was removed by retention — no decision can be made on it.",
+      "IDENTITY_ALREADY_REVIEWED": "A decision on this photo has already been made.",
+      "INCIDENT_NOT_FOUND": "Incident not found.",
+      "APPEAL_NOT_ALLOWED": "An appeal can be submitted after the exam has finished.",
+      "INCIDENT_NOT_APPEALABLE": "Only confirmed episodes can be appealed.",
+      "APPEAL_EXISTS": "An appeal for this episode has already been submitted.",
+      "APPEAL_NOT_FOUND": "Appeal not found.",
+      "APPEAL_STATUS_UNKNOWN": "Unknown appeal status.",
+      "INCIDENT_NOT_APPEALED": "There is no open appeal for this incident.",
+      "APPEAL_ALREADY_RESOLVED": "A decision on the appeal has already been made.",
+      "SEPARATION_OF_DUTIES": "Another staff member must resolve this appeal: you confirmed the incident.",
+      "CONTENT_LENGTH_REQUIRED": "The file size could not be determined. Please send it again.",
+      "EVENT_SEQUENCE_DUPLICATE": "Duplicate event numbers in one batch; the queue will be sent again.",
+      "EVIDENCE_CONFLICT": "The recording is already registered.",
+      "EVIDENCE_DELETED": "The recording was removed by retention.",
+      "EVIDENCE_FORMAT_INVALID": "The recording file has an unsupported format.",
+      "EVIDENCE_IDEMPOTENCY_MISMATCH": "A recording with this identifier was already sent with different content.",
+      "EVIDENCE_INTEGRITY_FAILED": "The recording was damaged while sending; it will be sent again.",
+      "EVIDENCE_NOT_FOUND": "Recording not found.",
+      "EVIDENCE_SIZE_MISMATCH": "The recording size does not match the declared size; it will be sent again.",
+      "EVIDENCE_TOO_LARGE": "The recording exceeds the allowed size.",
+      "FACE_REFERENCE_NOT_FOUND": "The student has no reference photo."
+    }
+  }
+}

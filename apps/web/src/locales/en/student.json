@@ -1,0 +1,159 @@
+{
+  "student": {
+    "header": {
+      "duration_one": "{{count}} minute",
+      "duration_other": "{{count}} minutes",
+      "durationExtra": "{{minutes}} + {{extra}} min",
+      "questions_one": "{{count}} question",
+      "questions_other": "{{count}} questions"
+    },
+    "stepper": {
+      "label": "Exam preparation",
+      "stepOf": "Step {{current}} of {{total}}",
+      "state": {
+        "done": "done",
+        "current": "current step",
+        "todo": "to do"
+      },
+      "hint": {
+        "consent": {
+          "done": "Consent given",
+          "current": "Read the terms and confirm",
+          "todo": "Data processing terms"
+        },
+        "systemCheck": {
+          "done": "Devices are ready",
+          "current": "Camera, microphone, browser and network",
+          "todo": "Camera, microphone, browser and network"
+        },
+        "identity": {
+          "done": "Photo sent",
+          "current": "Photo and comparison with the reference",
+          "todo": "Comparison with the reference photo"
+        },
+        "ready": {
+          "done": "Exam started",
+          "current": "Rules and start",
+          "todo": "Rules and start"
+        },
+        "inProgress": {
+          "done": "Exam",
+          "current": "Exam",
+          "todo": "Exam"
+        },
+        "result": {
+          "done": "Result",
+          "current": "Result",
+          "todo": "Result"
+        }
+      },
+      "examDetail_one": "{{minutes}} min · {{count}} question",
+      "examDetail_other": "{{minutes}} min · {{count}} questions",
+      "note": "The check does not affect your grade. The timer starts only when you press “Start exam”. If something does not work, contact your teacher or proctor."
+    },
+    "check": {
+      "cameraFailed": "camera unavailable",
+      "microphoneFailed": "microphone unavailable",
+      "screenFailed": "screen unavailable",
+      "browserFailed": "browser not supported",
+      "networkOk": "network OK",
+      "networkLatency": "network {{ms}} ms",
+      "networkFailed": "no connection to the server",
+      "latency": "server response {{ms}} ms",
+      "cores_one": "{{count}} CPU core",
+      "cores_other": "{{count}} CPU cores",
+      "surface": {
+        "monitor": "entire screen selected",
+        "window": "a window selected",
+        "browser": "a tab selected"
+      },
+      "notRun": "Not checked",
+      "names": {
+        "camera": "camera",
+        "microphone": "microphone",
+        "screen": "screen",
+        "browser": "browser"
+      },
+      "allOk": "{{list}} — ready",
+      "cameraSeen": "picture received",
+      "cameraDark": "frame is black",
+      "micHeard": "sound detected",
+      "micSilent": "no sound"
+    },
+    "face": {
+      "badge": "Picture check in your browser",
+      "cameraOff": "The camera is off",
+      "cameraOffHint": "Frames are analysed in your browser; only the photo you send goes to the server.",
+      "stat": {
+        "liveness": "Movement",
+        "quality": "Picture quality",
+        "faces": "Faces in view",
+        "livenessIdle": "not started",
+        "livenessRunning": "{{left}}% · {{right}}%",
+        "livenessPassed": "passed",
+        "livenessTimeout": "not recognised",
+        "livenessSkipped": "skipped",
+        "unavailable": "unavailable",
+        "analyzing": "analysing…",
+        "qualityOk": "{{value}}% · good",
+        "issue": {
+          "NO_FACE": "no face",
+          "MULTIPLE_FACES": "several faces",
+          "TOO_DARK": "{{value}}% · light",
+          "TOO_FAR": "too far",
+          "LOW_CONFIDENCE": "unclear"
+        }
+      },
+      "referenceTitle": "Reference photo",
+      "referenceMeta": "SFace · 128-number template · stored encrypted",
+      "identityMeta": "Compared with the reference on the server · SFace, 128 numbers",
+      "snapshotTaken": "Photo taken",
+      "snapshotEmpty": "Your photo will appear here",
+      "referenceNote": "Before every exam the server compares a new photo with this one.",
+      "identityNote": "The photo is compared with the reference photo taken at your first sign-in. Disputed cases are decided by a staff member.",
+      "result": {
+        "matchTitle": "Identity confirmed",
+        "matchText": "The photo matches your reference photo.",
+        "reviewTitle": "A staff member will check the photo",
+        "reviewText": "The automatic comparison was not performed — you can start the exam; an authorised staff member will look at the photo.",
+        "next": "Moving on to the next step…",
+        "continue": "Continue to the next step"
+      }
+    },
+    "runner": {
+      "aiActive": "AI proctoring is on",
+      "remaining": "left",
+      "questionArea": "Current question",
+      "questions": "Questions",
+      "prev": "Back",
+      "flag": "Come back later",
+      "flagged": "Marked: come back later",
+      "flaggedState": "marked to come back to",
+      "legendAnswered": "Answered",
+      "legendFlagged": "Marked to come back to",
+      "autosave": "Answers are saved automatically.",
+      "lastSave": "Last saved: {{time}}",
+      "nothingSaved": "No answers saved yet.",
+      "savePending_one": "{{count}} answer is waiting to be sent.",
+      "savePending_other": "{{count}} answers are waiting to be sent.",
+      "submitFlagged_one": "{{count}} question is marked to come back to.",
+      "submitFlagged_other": "{{count}} questions are marked to come back to."
+    },
+    "selfCam": {
+      "title": "Your camera",
+      "ok": "Working",
+      "starting": "Connecting…",
+      "attention": "Attention",
+      "off": "The camera is not working",
+      "show": "Show the camera",
+      "hide": "Collapse the camera"
+    },
+    "list": {
+      "subtitle": "Before you start, pass the equipment check and, if required, the identity check."
+    },
+    "live": {
+      "title": "A proctor is watching your camera",
+      "text": "Watching now: {{names}}. The video goes directly to the proctor and is not recorded."
+    }
+  }
+}

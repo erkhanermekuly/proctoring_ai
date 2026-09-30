@@ -1,30 +1,33 @@
-# syntax=docker/dockerfile:1.7
-# Immutable versioned image (ТЗ §26): собирать с тегом версии, latest в production запрещён.
-FROM python:3.12-slim AS base
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.4.30 /uv /usr/local/bin/uv
-WORKDIR /srv
+# syntax=docker/dockerfile:1
+# Базовый образ закреплён по digest, зависимости — по хэшам (requirements.lock, uv pip compile):
+# сборка воспроизводима и не тянет неожиданных версий (ТЗ §26).
+ARG PYTHON_IMAGE=python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+FROM ${PYTHON_IMAGE} AS runtime
 
-# Монорепозиторий: пакеты-зависимости по путям
-COPY packages/risk-engine /srv/packages/risk-engine
-COPY packages/contracts /srv/packages/contracts
-COPY services/integrations /srv/services/integrations
-COPY services/reporting /srv/services/reporting
-COPY db/migrations /srv/db/migrations
-COPY apps/api /srv/apps/api
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
-WORKDIR /srv/apps/api
-RUN uv sync --no-dev --frozen 2>/dev/null || uv sync --no-dev
-ENV PATH="/srv/apps/api/.venv/bin:$PATH" \
-    PROCTORING_CONTRACTS_DIR=/srv/packages/contracts \
-    RISK_ENGINE_PROFILES=/srv/packages/risk-engine/profiles.json \
-    PROCTORING_EVENT_CATALOG=/srv/packages/contracts/events.json
+WORKDIR /app
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.lock \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
+# Код принадлежит root и только читается процессом приложения.
+COPY app ./app
+# Модели сверки лица (OpenCV Zoo, контрольные суммы — в app/face_engine.py и MODELS.md).
+COPY models ./models
+COPY alembic.ini ./
+COPY migrations ./migrations
 
-RUN useradd -r -u 10001 proctoring && chown -R proctoring:proctoring /srv
-USER proctoring
-EXPOSE 8000
-HEALTHCHECK --interval=15s --timeout=5s --retries=5 CMD curl -fsS http://localhost:8000/api/v1/health || exit 1
-COPY --chown=proctoring:proctoring apps/api/entrypoint.sh /srv/apps/api/entrypoint.sh
-ENTRYPOINT ["/bin/sh", "/srv/apps/api/entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]
+USER app
+# 8000 — HTTP API (только за шлюзом), 9100 — внутренние метрики Prometheus (METRICS_PORT).
+EXPOSE 8000 9100
+
+# Healthcheck задаётся в compose для каждого сервиса отдельно: этот образ запускает api,
+# worker, migrate и bootstrap, и HTTP-проверка API для них неверна.
+# Миграции выполняет отдельный одноразовый сервис (`alembic upgrade head`). X-Forwarded-*
+# принимаются только от IP шлюза (FORWARDED_ALLOW_IPS); access-лог пишет app.middleware.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1} --no-access-log --no-server-header"]

@@ -1,0 +1,24 @@
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests"]
+pythonpath = ["apps/api"]
+asyncio_mode = "auto"
+cache_dir = "/tmp/proctoring-pytest-cache"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+cache-dir = "/tmp/proctoring-ruff-cache"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"apps/api/tests/**/*.py" = ["S101", "S105", "S106"]
+# FastAPI объявляет зависимости через Depends(...) в значениях по умолчанию.
+"apps/api/app/*_api.py" = ["B008"]
+"apps/api/app/dependencies.py" = ["B008"]
+"apps/api/app/schemas.py" = ["S105"]
+"apps/api/app/config.py" = ["S105"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]

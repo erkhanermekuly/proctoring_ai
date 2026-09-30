@@ -1,86 +1,180 @@
-"""Интеграции: подключения без секретов, Platonus sync (inline без брокера), SSO OIDC, LTI, LDAP (ТЗ §19)."""
-
-from __future__ import annotations
-
-import uuid
-
 import pytest
+from fastapi.testclient import TestClient
+
+from app.integration_secrets import decrypt_secret, encrypt_secret
+from app.integrations_api import mask_sensitive
+from app.schemas import validate_public_endpoint
+from tests.conftest import bearer
 
 
-@pytest.mark.asyncio
-async def test_connections_and_platonus_sync(client, admin_headers, teacher_headers):
-    assert (await client.get("/api/v1/integrations/connections", headers=teacher_headers)).status_code == 403
-    # секреты в config запрещены — только secret_ref
-    r = await client.post("/api/v1/integrations/connections", json={"provider": "platonus", "name": "Platonus", "config": {"base_url": "https://platonus.example", "token": "abc"}}, headers=admin_headers)
-    assert r.status_code == 422
-    assert (await client.post("/api/v1/integrations/connections", json={"provider": "nope", "name": "x"}, headers=admin_headers)).status_code == 422
-    r = await client.post("/api/v1/integrations/connections", json={"provider": "platonus", "name": "Platonus mock", "config": {"mock": True, "mock_students": 3}, "secret_ref": "env:PLATONUS_TOKEN"}, headers=admin_headers)
-    assert r.status_code == 201, r.text
-    conn = r.json()
-    assert conn["has_secret"] is True and conn["status"] == "unknown"
-    r = await client.post(f"/api/v1/integrations/connections/{conn['id']}/test", headers=admin_headers)
-    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["status"] == "ok"
-    r = await client.patch(f"/api/v1/integrations/connections/{conn['id']}", json={"schedule_cron": "0 3 * * *"}, headers=admin_headers)
-    assert r.json()["schedule_cron"] == "0 3 * * *"
-
-    key = uuid.uuid4().hex
-    r = await client.post("/api/v1/integrations/platonus/sync", json={"scope": "all"}, headers={**admin_headers, "Idempotency-Key": key})
-    assert r.status_code == 200, r.text
-    job = r.json()
-    assert job["status"] == "done" and job["stats"]["students_created"] == 3 and job["stats"]["groups_created"] >= 1 and job["stats"]["courses_created"] + job["stats"]["courses_updated"] == 2 and job["stats"]["exams_created"] == 2, job
-    r = await client.post("/api/v1/integrations/platonus/sync", json={"scope": "all"}, headers={**admin_headers, "Idempotency-Key": key})
-    assert r.json()["id"] == job["id"]  # идемпотентность
-    r = await client.post("/api/v1/integrations/platonus/sync", json={"scope": "students"}, headers=admin_headers)
-    assert r.json()["stats"]["students_created"] == 0 and r.json()["stats"]["students_skipped"] + r.json()["stats"]["students_updated"] == 3
-    r = await client.get("/api/v1/users?search=platonus1", headers=admin_headers)
-    u = (await client.get(f"/api/v1/users/{r.json()['items'][0]['id']}", headers=admin_headers)).json()
-    assert u["auth_provider"] == "platonus" and u["student_id"] == "P2026001" and u["roles"] == ["student"] and u["groups"]
-    assert (await client.post("/api/v1/integrations/platonus/sync", json={"scope": "results"}, headers=admin_headers)).status_code == 422
-    r = await client.get(f"/api/v1/integrations/sync-jobs?connection_id={conn['id']}", headers=admin_headers)
-    assert r.json()["total"] >= 2
-    r = await client.get(f"/api/v1/integrations/sync-jobs/{job['id']}", headers=admin_headers)
-    assert r.status_code == 200 and r.json()["finished_at"]
-    r = await client.get(f"/api/v1/integrations/connections/{conn['id']}", headers=admin_headers)
-    assert r.json()["last_sync_at"] and r.json()["status"] == "ok"
-    r = await client.get("/api/v1/audit?action=integration.sync", headers=admin_headers)
-    assert r.json()["total"] >= 2
-    # LDAP login без подключения → 404; sync без подключения → 404
-    assert (await client.post("/api/v1/integrations/ldap/login", json={"username": "u", "password": "p"})).status_code == 404
-    assert (await client.post("/api/v1/integrations/ldap/sync", headers=admin_headers)).status_code == 404
+def test_config_secrets_are_masked_in_responses(
+    client: TestClient, admin_tokens: dict[str, str]
+) -> None:
+    created = client.post(
+        "/api/v1/integrations",
+        headers=bearer(admin_tokens),
+        json={
+            "provider": "OIDC",
+            "name": "Campus SSO",
+            "endpoint": "https://sso.example.edu/realms/campus",
+            "config": {
+                "client_id": "proctoring",
+                "client_secret": "super-secret-value",
+                "nested": {"bind_password": "ldap-pass", "base_dn": "dc=example"},
+            },
+            "secret": "integration-secret",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert "super-secret-value" not in created.text
+    assert "ldap-pass" not in created.text
+    assert created.json()["config"]["client_secret"] == "***"
+    assert created.json()["config"]["client_id"] == "proctoring"
+    assert created.json()["config"]["nested"]["base_dn"] == "dc=example"
+    listed = client.get("/api/v1/integrations", headers=bearer(admin_tokens))
+    assert "super-secret-value" not in listed.text
+    assert listed.json()[0]["has_secret"] is True
 
 
-@pytest.mark.asyncio
-async def test_sso_oidc_lti_saml(client, admin_headers):
-    discovery = {"issuer": "https://idp.example", "authorization_endpoint": "https://idp.example/auth", "token_endpoint": "https://idp.example/token", "jwks_uri": "https://idp.example/jwks"}
-    r = await client.post("/api/v1/integrations/connections", json={"provider": "oidc", "name": "Университетский SSO", "config": {"issuer": "https://idp.example", "client_id": "proctoring", "discovery": discovery}, "secret_ref": "env:OIDC_CLIENT_SECRET"}, headers=admin_headers)
-    assert r.status_code == 201, r.text
-    oidc_id = r.json()["id"]
-    r = await client.get(f"/api/v1/integrations/sso/oidc/start?connection_id={oidc_id}")
-    assert r.status_code == 200, r.text
-    url = r.json()["authorization_url"]
-    assert url.startswith("https://idp.example/auth?") and "client_id=proctoring" in url and f"state={r.json()['state']}" in url and "code_challenge=" in url and "sso%2Foidc%2Fcallback" in url
-    r = await client.get(f"/api/v1/integrations/sso/oidc/start?connection_id={oidc_id}&redirect=true", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"].startswith("https://idp.example/auth")
-    # callback с неизвестным state → redirect на фронтенд с ошибкой
-    r = await client.get("/api/v1/integrations/sso/oidc/callback?code=x&state=unknown", follow_redirects=False)
-    assert r.status_code == 302 and "/auth/sso/callback?error=sso_state_invalid" in r.headers["location"]
-    assert (await client.post("/api/v1/integrations/sso/exchange", json={"code": "not-a-valid-code"})).status_code == 401
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://169.254.169.254/latest/meta-data",
+        "https://metadata.google.internal/computeMetadata/v1",
+        "https://100.100.100.200/latest",
+        "https://127.0.0.1:8443/",
+        "https://[::1]/api",
+        "https://[::ffff:127.0.0.1]/api",
+        "https://0.0.0.0/api",
+        "https://0x7f.0.0.1/api",
+        "https://2130706433/api",
+        "https://mysql:3306",
+        "https://localhost/api",
+        "https://api.localhost/",
+        "http://platonus.example.edu/api",
+        "https://user:pass@platonus.example.edu/api",
+        "https://@platonus.example.edu/api",
+    ],
+)
+def test_internal_or_insecure_endpoints_are_rejected(
+    client: TestClient, admin_tokens: dict[str, str], endpoint: str
+) -> None:
+    response = client.post(
+        "/api/v1/integrations",
+        headers=bearer(admin_tokens),
+        json={"provider": "PLATONUS", "name": "Bad", "endpoint": endpoint},
+    )
+    assert response.status_code == 422, endpoint
 
-    # LTI: jwks без ключа — пустой список; login init требует зарегистрированный iss
-    r = await client.post("/api/v1/integrations/connections", json={"provider": "moodle_lti", "name": "Moodle", "config": {"issuer": "https://moodle.example", "client_id": "tool-1", "auth_login_url": "https://moodle.example/mod/lti/auth.php", "jwks_url": "https://moodle.example/mod/lti/certs.php", "launch_url": "http://testserver/lti/launch", "deployment_ids": ["1"]}}, headers=admin_headers)
-    assert r.status_code == 201, r.text
-    r = await client.get("/api/v1/integrations/lti/jwks")
-    assert r.status_code == 200 and r.json() == {"keys": []}
-    r = await client.get("/api/v1/integrations/lti/login?iss=https://moodle.example&login_hint=42&target_link_uri=http://testserver/lti/launch", follow_redirects=False)
-    assert r.status_code == 302 and r.headers["location"].startswith("https://moodle.example/mod/lti/auth.php?") and "login_hint=42" in r.headers["location"]
-    assert (await client.get("/api/v1/integrations/lti/login?iss=https://other.example&login_hint=1")).status_code == 404
-    r = await client.post("/api/v1/integrations/lti/launch", data={"id_token": "bad", "state": "unknown"}, follow_redirects=False)
-    assert r.status_code == 302 and "error=" in r.headers["location"]
 
-    # SAML: metadata → 501, если не установлен python3-saml, иначе 200/422
-    r = await client.post("/api/v1/integrations/connections", json={"provider": "saml", "name": "SAML", "config": {"sp": {"entity_id": "https://proctoring.example/sp", "acs_url": "https://proctoring.example/api/v1/integrations/sso/saml/acs"}, "idp": {"entity_id": "https://idp.example/saml", "sso_url": "https://idp.example/saml/sso"}}}, headers=admin_headers)
-    assert r.status_code == 201
-    r = await client.get("/api/v1/integrations/sso/saml/metadata")
-    assert r.status_code in (200, 422, 501)
-    if r.status_code == 501:
-        assert r.json()["error"]["code"] == "adapter_unavailable"
+@pytest.mark.parametrize(
+    ("provider", "endpoint"),
+    [
+        ("PLATONUS", "https://10.0.0.5/api"),
+        ("PLATONUS", "https://platonus.university.local/api"),
+        ("LDAP", "ldaps://dc01.campus.corp:636"),
+        ("OIDC", "https://sso.internal/realms/campus"),
+    ],
+)
+def test_on_premise_private_endpoints_are_allowed_by_default(
+    client: TestClient, admin_tokens: dict[str, str], provider: str, endpoint: str
+) -> None:
+    response = client.post(
+        "/api/v1/integrations",
+        headers=bearer(admin_tokens),
+        json={"provider": provider, "name": f"On-prem {provider}", "endpoint": endpoint},
+    )
+    assert response.status_code == 201, response.text
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["https://10.0.0.5/api", "https://192.168.1.10/api", "https://platonus.university.local/"],
+)
+def test_private_endpoints_are_rejected_when_disabled(endpoint: str) -> None:
+    with pytest.raises(ValueError):
+        validate_public_endpoint(endpoint, allowed_schemes={"https"}, allow_private=False)
+    assert validate_public_endpoint(
+        "https://platonus.example.edu/api", allowed_schemes={"https"}, allow_private=False
+    )
+
+
+def test_mask_sensitive_recurses_into_lists() -> None:
+    masked = mask_sensitive(
+        {"servers": [{"host": "dc01", "bind_password": "p"}, ["x", {"api_key": "k"}]]}
+    )
+    assert masked == {
+        "servers": [{"host": "dc01", "bind_password": "***"}, ["x", {"api_key": "***"}]]
+    }
+
+
+def test_platonus_sync_is_idempotent_and_batches_lookups(
+    client: TestClient, admin_tokens: dict[str, str]
+) -> None:
+    connection = client.post(
+        "/api/v1/integrations",
+        headers=bearer(admin_tokens),
+        json={
+            "provider": "PLATONUS",
+            "name": "Основной Platonus",
+            "endpoint": "https://platonus.example.edu/api",
+            "config": {"tenant": "demo"},
+            "secret": "integration-secret",
+        },
+    )
+    assert connection.status_code == 201
+    duplicate_name = client.post(
+        "/api/v1/integrations",
+        headers=bearer(admin_tokens),
+        json={
+            "provider": "PLATONUS",
+            "name": "Основной Platonus",
+            "endpoint": "https://platonus.example.edu/api",
+        },
+    )
+    assert duplicate_name.status_code == 409
+    entities = [
+        {"entity_type": "STUDENT", "external_id": f"s-{i}", "payload": {"n": i}} for i in range(50)
+    ]
+    payload = {
+        "connection_id": connection.json()["id"],
+        "idempotency_key": "platonus-sync-0001",
+        "entities": entities,
+    }
+    synced = client.post(
+        "/api/v1/integrations/platonus/sync", headers=bearer(admin_tokens), json=payload
+    )
+    assert synced.status_code == 200, synced.text
+    assert synced.json()["created"] == 50
+    replay = client.post(
+        "/api/v1/integrations/platonus/sync", headers=bearer(admin_tokens), json=payload
+    )
+    assert replay.json()["job_id"] == synced.json()["job_id"]
+    changed = client.post(
+        "/api/v1/integrations/platonus/sync",
+        headers=bearer(admin_tokens),
+        json={
+            **payload,
+            "idempotency_key": "platonus-sync-0002",
+            "entities": entities[:10] + [{**entities[10], "payload": {"n": "changed"}}],
+        },
+    )
+    assert changed.json() == {
+        "job_id": changed.json()["job_id"],
+        "status": "COMPLETED",
+        "created": 0,
+        "updated": 1,
+        "unchanged": 10,
+    }
+    jobs = client.get(
+        f"/api/v1/integrations/{connection.json()['id']}/sync-jobs", headers=bearer(admin_tokens)
+    )
+    assert jobs.status_code == 200
+    assert [job["counts"]["created"] for job in jobs.json()] == [0, 50]
+
+
+def test_secret_cipher_roundtrip() -> None:
+    token = encrypt_secret("value")
+    assert token and token != "value"
+    assert decrypt_secret(token) == "value"
+    assert decrypt_secret("not-a-token") is None

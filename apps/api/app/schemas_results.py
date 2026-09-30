@@ -1,0 +1,146 @@
+"""Схемы проверки работ, результатов студента и статистики экзамена (F2a)."""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel
+
+from app.schemas import AnswerOptionResponse
+from app.schemas_exams import QuestionAttachmentInfo
+
+# --- Проверка ---------------------------------------------------------------------------------
+
+
+class GradingQueueItem(BaseModel):
+    session_id: str
+    exam_id: str
+    exam_title: str
+    student_id: str
+    student_name: str
+    attempt_number: int
+    status: str
+    submitted_at: datetime | None
+    grading_status: str | None
+    pending_count: int
+    score_earned: float | None
+    score_possible: float | None
+
+
+class AnswerFileInfo(BaseModel):
+    id: str
+    filename: str
+    media_type: str
+    size_bytes: int
+    sha256: str
+    url: str | None
+    expires_at: datetime | None
+
+
+class GradingItem(BaseModel):
+    question_id: str
+    # Номер вопроса в попытке (порядок экзамена, с учётом случайной выборки), с 1.
+    number: int
+    question_type: str
+    prompt: str
+    content_json: dict[str, Any] | None
+    options: list[AnswerOptionResponse]
+    correct_answer: Any | None
+    max_points: float
+    # Тип вопроса оценивается вручную (эссе, краткий ответ, файл).
+    manual: bool
+    answered: bool
+    value: Any | None
+    version: int | None
+    answered_at: datetime | None
+    is_correct: bool | None
+    awarded_points: float | None
+    requires_manual_grading: bool
+    graded_at: datetime | None
+    graded_by: str | None
+    grader_comment: str | None
+    # Автоматическая оценка изменена проверяющим вручную.
+    overridden: bool
+    file: AnswerFileInfo | None
+    attachments: list[QuestionAttachmentInfo]
+
+
+class GradingSessionInfo(BaseModel):
+    id: str
+    exam_id: str
+    exam_title: str
+    student_id: str
+    student_name: str
+    student_email: str
+    attempt_number: int
+    status: str
+    started_at: datetime | None
+    submitted_at: datetime | None
+    grading_status: str | None
+    score_earned: float | None
+    score_possible: float | None
+
+
+class SessionGradingResponse(BaseModel):
+    session: GradingSessionInfo
+    items: list[GradingItem]
+
+
+# --- Результаты студента ---------------------------------------------------------------------
+
+VisibilityState = Literal["NOT_FINISHED", "HIDDEN", "AWAITING_GRADING", "PRELIMINARY", "FINAL"]
+
+
+class MyResultResponse(BaseModel):
+    session_id: str
+    exam_id: str
+    exam_title: str
+    attempt_number: int
+    status: str
+    started_at: datetime | None
+    submitted_at: datetime | None
+    grading_status: str | None
+    results_visibility: str
+    # Балл показывается только по правилам видимости экзамена (фильтр на сервере).
+    score_visible: bool
+    visibility_state: VisibilityState
+    score_earned: float | None
+    score_possible: float | None
+
+
+# --- Статистика ------------------------------------------------------------------------------
+
+
+class QuestionStatRow(BaseModel):
+    question_id: str
+    number: int
+    question_type: str
+    prompt: str
+    max_points: float
+    # Сколько завершённых попыток получили вопрос (с учётом случайной выборки).
+    presented: int
+    answered: int
+    graded: int
+    correct: int
+    correct_rate: float | None
+    average_points_fraction: float | None
+    pending_manual: int
+
+
+class ExamStatsTotals(BaseModel):
+    assigned: int
+    sessions: int
+    finished: int
+    in_progress: int
+    graded: int
+    pending_manual: int
+    average_score_fraction: float | None
+    min_score_fraction: float | None
+    max_score_fraction: float | None
+
+
+class ExamStatsResponse(BaseModel):
+    exam_id: str
+    exam_title: str
+    generated_at: datetime
+    totals: ExamStatsTotals
+    questions: list[QuestionStatRow]

@@ -1,0 +1,52 @@
+{
+  "reports": {
+    "intro": "Exam and question-quality statistics, student attempts, session report and CSV.",
+    "exam": "Exam",
+    "chooseExam": "Select an exam",
+    "sessionReport": "Session report",
+    "scopeHint": "Exams you manage are listed; the exam committee sees every exam of the organization. Reports contain results; viewing them is recorded in the audit log.",
+    "exportHint": "CSV with every attempt: full name, e-mail, status, points, risk, incidents.",
+    "stats": {
+      "title": "Exam statistics",
+      "number": "No.",
+      "assigned": "Assigned",
+      "finished": "Finished attempts",
+      "inProgress": "In progress",
+      "pendingManual": "Awaiting grading",
+      "average": "Average result",
+      "range": "Minimum – maximum",
+      "questions": "Question quality",
+      "question": "Question",
+      "presented": "Presented",
+      "answered": "Answered",
+      "correctRate": "Correct rate",
+      "averagePoints": "Average points",
+      "pending": "Awaiting grading",
+      "maxPoints": "max {{max}}",
+      "note": "Correct rate and average points are based on graded answers of finished attempts; “Presented” accounts for random question selection."
+    },
+    "sessions": {
+      "title": "Student attempts",
+      "none": "No attempts yet.",
+      "student": "Student",
+      "submitted": "Submitted",
+      "attempt": "attempt {{number}}",
+      "openNamed": "Open report: {{name}}"
+    },
+    "identity": "Identity check",
+    "termination": "Terminated early",
+    "reopen": {
+      "open": "Reopen attempt",
+      "help": "Administrative procedure: use it for a confirmed technical failure. The reason and the previous results go to the audit log; after the new submission the attempt is graded again and manual grades are set again.",
+      "reason": "Reason (at least 10 characters)",
+      "minutes": "Time to continue, minutes",
+      "submit": "Reopen",
+      "done": "The attempt was reopened: the student can continue until the new deadline."
+    }
+  },
+  "errors": {
+    "codes": {
+      "SESSION_NOT_REOPENABLE": "Only the student's latest finished attempt can be reopened, and only if there is no other unfinished attempt."
+    }
+  }
+}

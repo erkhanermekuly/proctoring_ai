@@ -1,54 +1,151 @@
 # Документация платформы онлайн-прокторинга
 
-Источник требований — ТЗ «Платформа онлайн-прокторинга и контролируемых дистанционных экзаменов» (`ТЗ_Система_онлайн_прокторинга_AI_полная_версия.pdf` в корне репозитория). Ссылки вида «§N» указывают на его разделы. Вся документация — на русском; диаграммы — Mermaid (рендерятся GitHub/GitLab/VS Code).
+Главный источник требований — `ТЗ_Система_онлайн_прокторинга_AI_полная_версия.pdf` в корне
+репозитория; порядок инженерной работы — `master promt.md`; обзор проекта, быстрый старт и
+проверки — [../README.md](../README.md). Документы этого каталога описывают систему **так, как она
+реализована**; всё запланированное, но не реализованное, помечено явно (разделы «Ограничения» и
+«Не реализовано»).
 
-## Начать отсюда
+## Как читать
 
-1. [Обзор архитектуры](architecture/overview.md) — цели, роли, режимы, стек, карта сервисов.
-2. [ADR](adr/README.md) — 18 архитектурных решений с обоснованием и ссылками на код.
-3. [Конвенции бэкенда](architecture/backend-conventions.md) — обязательные правила для всех доменов.
-4. [REST API](api/README.md) и [WebSocket](api/websocket.md).
-5. [Глоссарий](glossary.md).
-
-## Структура
-
-| Раздел | Содержание |
+| Если нужно… | Начните с |
 |---|---|
-| `adr/` | [Индекс и шаблон](adr/README.md); ADR-001…008 (таблица §36), ADR-009…018 (решения, принятые в коде) |
-| `architecture/` | [overview](architecture/overview.md), C4: [context](architecture/c4-context.md) · [container](architecture/c4-container.md) · [component API](architecture/c4-component-api.md); [sequence-diagrams](architecture/sequence-diagrams.md); [state-machines](architecture/state-machines.md); [er-diagram](architecture/er-diagram.md); [data-dictionary](architecture/data-dictionary.md); [data-flow-privacy](architecture/data-flow-privacy.md); [scaling](architecture/scaling.md); [observability](architecture/observability.md); [backend-conventions](architecture/backend-conventions.md); `tools/gen_data_dictionary.py` |
-| `architecture/` (UI) | [design-system](architecture/design-system.md), [visual-identity](architecture/visual-identity.md) — дизайн-система и орнамент ою-өрнек |
-| `security/` | [threat-model](security/threat-model.md) (STRIDE), [security-checklist](security/security-checklist.md) (§22 + OWASP), [rbac-matrix](security/rbac-matrix.md), [privacy-notice-template](security/privacy-notice-template.md) (ru/kk/en) |
-| `ai/` | [model-cards](ai/model-cards.md), [evaluation-protocol](ai/evaluation-protocol.md) (§37), [risk-engine](ai/risk-engine.md) (§15), [event-catalog](ai/event-catalog.md) (§34), [detectors](ai/detectors.md) (§13) |
-| `api/` | [README](api/README.md) (REST), [websocket](api/websocket.md), [openapi.json](api/openapi.json) (генерируется `make openapi`) |
-| `operations/` | [deployment](operations/deployment.md), [runbook](operations/runbook.md), [backup/restore/DR](operations/backup-restore-dr.md) |
-| `manuals/` | [администратор](manuals/admin.md), [преподаватель](manuals/teacher.md), [проктор](manuals/proctor.md), [студент](manuals/student.md) (§31) |
+| понять архитектуру и потоки данных | [architecture/c4.md](architecture/c4.md) |
+| найти таблицу, колонку, срок хранения, класс данных | [architecture/data-model.md](architecture/data-model.md) |
+| понять статусы сессии, инцидента, апелляции и кто их меняет | [architecture/state-machines.md](architecture/state-machines.md) |
+| интегрироваться с API или WebSocket | [api/contracts.md](api/contracts.md), [api/websocket.md](api/websocket.md), [api/openapi.json](api/openapi.json) |
+| оценить угрозы и меры защиты | [security/threat-model.md](security/threat-model.md), [security/checklist.md](security/checklist.md) |
+| узнать, как работают и чем ограничены AI-детекторы и Risk Engine | [ai/model-cards.md](ai/model-cards.md) |
+| понять, почему принято архитектурное решение | [adr/](#архитектурные-решения-adr) |
+| развернуть, масштабировать, сделать резервную копию | [operations/](#эксплуатация) |
+
+## Архитектура
+
+- [architecture/c4.md](architecture/c4.md) — модель C4 (контекст, контейнеры, компоненты API,
+  браузерного клиента и worker'а) и диаграммы потоков: аутентификация, автосохранение ответов,
+  outbox событий, evidence, realtime-каналы, проверка личности, оценивание, апелляции.
+- [architecture/data-model.md](architecture/data-model.md) — ER-диаграммы всех таблиц, полный
+  список внешних ключей, словарь данных (типы, NULL, смысл, класс ПДн/биометрии, кто пишет,
+  retention), неизменяемые таблицы, соглашения `DATETIME(6)` UTC и `utf8mb4_bin`.
+- [architecture/state-machines.md](architecture/state-machines.md) — автоматы состояний сессии,
+  инцидента, апелляции, evidence и проверки личности (ТЗ §35) с инициаторами переходов.
+
+## API и контракты
+
+- [api/contracts.md](api/contracts.md) — контракты REST и WebSocket между `apps/api`, `apps/web` и
+  инфраструктурой, коды ошибок, форматы ответов, политика прокторинга, модули и владельцы.
+- [api/websocket.md](api/websocket.md) — спецификация WebSocket-событий (ТЗ §32): подключение и
+  аутентификация первым сообщением, коды закрытия, аудитории и каналы, все сообщения сервера с
+  полями и примерами, порядок и гарантии доставки, восстановление через REST, лимиты.
+- [api/openapi.json](api/openapi.json) — зафиксированная схема OpenAPI 3.1 REST API. Пишется
+  `apps/api/scripts/export_openapi.py` (`.venv/bin/python apps/api/scripts/export_openapi.py`),
+  расхождение с кодом ловит тест `apps/api/tests/test_openapi_export.py`. Работающее приложение
+  отдаёт схему и по `/api/v1/openapi.json`, `/api/v1/docs` (кроме `APP_ENV=production`).
+
+## Безопасность и приватность
+
+- [security/threat-model.md](security/threat-model.md) — активы, нарушители, границы доверия,
+  STRIDE по компонентам и потокам, остаточные риски.
+- [security/checklist.md](security/checklist.md) — чеклист по разделам OWASP ASVS 5.0 и OWASP
+  Top 10:2021 со статусами и ссылками на код, privacy by design.
+
+## AI
+
+- [ai/model-cards.md](ai/model-cards.md) — карточки моделей BlazeFace short-range, EfficientDet-Lite0,
+  резервного детектора Shape Detection, RMS-VAD, правил Risk Engine `risk-rules-v2`; версии и
+  SHA-256, пороги временного подтверждения, ограничения, fairness, план оценки (ТЗ §37), запуск
+  `apps/web/scripts/ai-browser-check.mjs` и его результаты.
+- [../apps/web/public/models/MODELS.md](../apps/web/public/models/MODELS.md) — реестр файлов
+  моделей, поставляемых с фронтендом.
+
+## Архитектурные решения (ADR)
+
+Номера ADR-001…ADR-008 закреплены ТЗ §36; дальнейшие решения нумеруются с ADR-009.
+
+| ADR | Решение | Основание ТЗ |
+|---|---|---|
+| [ADR-001](adr/ADR-001-local-browser-ai.md) | Локальный AI в браузере | privacy, снижение server cost |
+| [ADR-002](adr/ADR-002-event-based-evidence.md) | Событийная запись evidence | privacy by design, объём хранения |
+| [ADR-003](adr/ADR-003-human-in-the-loop.md) | Human-in-the-loop | снижение риска ложного обвинения |
+| [ADR-004](adr/ADR-004-webgpu-wasm-fallback.md) | Ускоренный inference с переходом на WASM/CPU | совместимость устройств |
+| [ADR-005](adr/ADR-005-mysql-minio.md) | MySQL для метаданных, закрытый MinIO для бинарных объектов | разделение transactional metadata и binary evidence |
+| [ADR-006](adr/ADR-006-stateless-backend-redis.md) | Stateless backend, Redis, отдельный worker | горизонтальное масштабирование |
+| [ADR-007](adr/ADR-007-versioned-model-policy.md) | Версии моделей, правил и политики фиксируются в сессии | воспроизводимость, научная оценка |
+| [ADR-008](adr/ADR-008-adapter-layer.md) | Интеграции через adapter/provider layer (реализовано частично) | независимость от поставщиков |
+| [ADR-009](adr/ADR-009-exam-scope-authorization.md) | Область доступа к экзамену (ранее ADR-004) | RBAC, разделение прав |
+| [ADR-010](adr/ADR-010-refresh-token-cookie.md) | Refresh-токен в HttpOnly cookie, access в памяти (ранее ADR-005) | безопасность сеанса |
+| [ADR-011](adr/ADR-011-same-origin-media-delivery.md) | Выдача медиа через `/api/v1/media/{token}` вместо presigned URL | закрытый MinIO, аудит доступа |
+| [ADR-012](adr/ADR-012-mysql-datetime6-read-committed.md) | `DATETIME(6)` UTC и READ COMMITTED в MySQL | точность времени, отсутствие взаимоблокировок |
+
+## Эксплуатация
+
+- [operations/deployment.md](operations/deployment.md) — развёртывание (Docker Compose, pilot):
+  компоненты, переменные окружения, первый запуск, обновления, TLS, закрытый MinIO.
+- [operations/backup-restore.md](operations/backup-restore.md) — резервное копирование, PITR,
+  восстановление, учения.
+- [operations/scaling.md](operations/scaling.md) — масштабирование, HA-профиль, нагрузочное
+  тестирование.
+- [operations/tls.md](operations/tls.md) — сертификаты и TLS на шлюзе.
+- [operations/monitoring.md](operations/monitoring.md) — метрики, дашборды и алерты (профиль
+  compose `monitoring`).
+- Инфраструктура: `infra/docker/compose.yml`, `infra/docker/compose.ha.yml`, `infra/backup/`,
+  `infra/tls/`, мониторинг — `infra/monitoring/` (профиль compose `monitoring`).
+
+## Руководства пользователей
+
+Руководства для каждой роли (ТЗ §31, §32 «User manuals»), версия 0.1.0:
+
+- [user/README.md](user/README.md) — кому что читать, разделы меню по ролям, вход, системные
+  требования, глоссарий;
+- [user/student.md](user/student.md) — студент: подготовка, проверка оборудования и личности,
+  экзамен, сдача, результаты, апелляция, что записывается, решение проблем;
+- [user/teacher.md](user/teacher.md) — преподаватель: банк вопросов и 10 типов вопросов,
+  импорт/экспорт, экзамены, назначения и индивидуальные условия, проверка работ, отчёты и CSV;
+- [user/proctor.md](user/proctor.md) — проктор: мониторинг, оценка риска, инциденты, evidence,
+  проверка личности, сообщения, завершение попытки;
+- [user/administrator.md](user/administrator.md) — администратор: первый вход, пользователи, роли и
+  права, группы, импорт CSV, аудит, политики прокторинга, интеграции, безопасность;
+- [user/committee.md](user/committee.md) — экзаменационная комиссия: апелляции и спорные случаи.
+
+Журнал изменений и известные ограничения выпуска (ТЗ §32 «Release notes/changelog») —
+[../CHANGELOG.md](../CHANGELOG.md).
+
+## Тесты и проверки
+
+- [../tests/e2e/README.md](../tests/e2e/README.md) — сквозные сценарии Playwright (ТЗ §29).
+- [../tests/load/README.md](../tests/load/README.md) — нагрузочные сценарии k6.
+- `apps/api/tests/` — тесты API (SQLite по умолчанию, MySQL — с `TEST_DATABASE_URL`).
+- `apps/web/src/**/*.test.ts` — модульные тесты фронтенда (Vitest).
+- `apps/web/scripts/ai-browser-check.mjs` — проверка клиентского AI в реальном Chromium
+  ([ai/model-cards.md](ai/model-cards.md), раздел 10).
+- CI — `.github/workflows/ci.yml`.
 
 ## Соответствие комплекту поставки (ТЗ §32)
 
-| Позиция §32 | Где | Статус |
+| Пункт ТЗ §32 | Где | Состояние |
 |---|---|---|
-| Frontend source code | `apps/web`, `packages/ui`, `packages/contracts` | в разработке |
-| Backend source code | `apps/api`, `apps/worker`, `services/*`, `packages/risk-engine/python` | Sprint 0–1 готовы; домены параллельно |
-| Client AI package | `packages/client-ai`, `packages/risk-engine/src` | в разработке |
-| MySQL migrations | `db/migrations` (Alembic, `apps/api/alembic.ini`) | инфраструктура готова |
-| Docker/Helm manifests | `infra/docker`, `infra/helm`, `apps/*/Dockerfile`, [deployment](operations/deployment.md) | пилот Compose |
-| OpenAPI specification | `docs/api/openapi.json` (+ [api/README](api/README.md)) | генерируется из кода |
-| WebSocket event specification | [api/websocket.md](api/websocket.md), `packages/contracts/ws-events.md` | готово |
-| ER diagram и data dictionary | [architecture/er-diagram.md](architecture/er-diagram.md), [architecture/data-dictionary.md](architecture/data-dictionary.md) (генерируются по моделям) | готово, 43 таблицы |
-| C4/UML diagrams | [c4-context](architecture/c4-context.md), [c4-container](architecture/c4-container.md), [c4-component-api](architecture/c4-component-api.md), [sequence-diagrams](architecture/sequence-diagrams.md), [state-machines](architecture/state-machines.md) | готово |
-| Threat model и security checklist | [security/threat-model.md](security/threat-model.md), [security/security-checklist.md](security/security-checklist.md) | готово (статусы по коду) |
-| AI model cards/versions/metrics/limitations | [ai/model-cards.md](ai/model-cards.md), [ai/evaluation-protocol.md](ai/evaluation-protocol.md), реестр `ai_models`/`ai_model_versions` | карты готовы; метрики — после измерения §37 |
-| Unit, integration, E2E, load tests | `apps/api/tests`, `packages/*/test(s)`, `tests/e2e`, `tests/load`, `tests/security` | по спринтам §30 |
-| Operations runbook | [operations/runbook.md](operations/runbook.md) | готово |
-| Backup/restore/DR documentation | [operations/backup-restore-dr.md](operations/backup-restore-dr.md), `infra/docker/backup/`, `Makefile backup` | готово |
-| User manuals | [manuals/](manuals/) — admin, teacher, proctor, student | готово |
-| Release notes/changelog | `CHANGELOG.md` (корень) | по релизам |
+| Frontend source code | `apps/web` | есть |
+| Backend source code | `apps/api` | есть |
+| Client AI package | `apps/web/src/proctoring`, `apps/web/public/models` (отдельного пакета `packages/client-ai` нет) | есть, внутри фронтенда |
+| MySQL migrations | `apps/api/migrations/versions` | есть |
+| Docker/Helm manifests | `infra/docker` (Compose); Helm/Kubernetes | Compose есть; Helm — нет |
+| OpenAPI specification | [api/openapi.json](api/openapi.json) (экспорт `apps/api/scripts/export_openapi.py`, проверка — `apps/api/tests/test_openapi_export.py`), контракты — [api/contracts.md](api/contracts.md) | есть |
+| WebSocket event specification | [api/websocket.md](api/websocket.md), поток 4.5 в [architecture/c4.md](architecture/c4.md) | есть |
+| ER diagram и data dictionary | [architecture/data-model.md](architecture/data-model.md) | есть |
+| C4/UML diagrams | [architecture/c4.md](architecture/c4.md), [architecture/state-machines.md](architecture/state-machines.md) | есть |
+| Threat model и security checklist | [security/](#безопасность-и-приватность) | есть |
+| AI model cards/versions/metrics/limitations | [ai/model-cards.md](ai/model-cards.md) | есть; количественные метрики — план |
+| Unit, integration, E2E, load tests | `apps/api/tests`, `apps/web/src/**/*.test.ts`, `tests/e2e`, `tests/load` | есть |
+| Operations runbook | [operations/](#эксплуатация) | есть |
+| Backup/restore/DR documentation | [operations/backup-restore.md](operations/backup-restore.md) | есть |
+| User manuals | [user/](user/README.md) | есть (студент, преподаватель, проктор, администратор, комиссия) |
+| Release notes/changelog | [../CHANGELOG.md](../CHANGELOG.md) | есть (0.1.0) |
 
-## Как обновлять документацию
+## Правила ведения документации
 
-- ER-диаграмма и словарь данных: после изменения моделей выполнить
-  `cd apps/api && APP_ENV=test DATABASE_URL=sqlite+aiosqlite:///:memory: REDIS_URL= .venv/bin/python ../../docs/architecture/tools/gen_data_dictionary.py`
-  (генератор сообщит о колонках без описания — дополнить `COLUMN_DOCS`).
-- RBAC-матрица и каталог событий генерируются из `app/core/rbac.py`, `packages/contracts/events.json`, `packages/risk-engine/profiles.json` — при их изменении перегенерировать (см. заголовки файлов).
-- OpenAPI: `make openapi`.
-- Новое архитектурное решение — новый ADR по шаблону из [adr/README.md](adr/README.md).
+- Язык документации — русский; идентификаторы кода, API и таблиц — как в коде.
+- Диаграммы — Mermaid (GitHub отображает их в Markdown).
+- Документ обновляется в том же изменении, что и код, который он описывает (`master promt.md`,
+  Definition of Done); контракты API — в `docs/api/contracts.md`.
+- Решение, меняющее архитектуру, оформляется новым ADR; принятые ADR не переписываются, изменения
+  дописываются разделом «Уточнения после принятия» или новым ADR.

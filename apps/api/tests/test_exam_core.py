@@ -1,282 +1,345 @@
-"""Exam Core (Sprint 2–3): курсы, банк вопросов, экзамены, сессии, autosave, оценивание, результаты (ТЗ §7, §8, §11, §12, §35)."""
+import asyncio
+import hashlib
+from datetime import timedelta
 
-from __future__ import annotations
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-import uuid
-
-import pytest
-from sqlalchemy import select
-
-from app.core.db import get_session_factory
-from app.models import AuditLog, ExamSession, StudentAnswer, User
-
-DEMO_TITLE = "Demo: Архитектура ИС — итоговый тест"
-
-
-async def _demo_exam_id(client, headers) -> str:
-    r = await client.get("/api/v1/exams/available", headers=headers)
-    assert r.status_code == 200, r.text
-    items = [e for e in r.json() if e["title"] == DEMO_TITLE]
-    assert items, "demo-экзамен должен быть назначен группе студента"
-    return items[0]["id"]
+from app.models import (
+    AnswerRevision,
+    IncidentReview,
+    ProctoringEvent,
+    ProctoringIncident,
+    StudentAnswer,
+)
+from app.risk_engine import RULE_VERSION
+from app.timeutils import utc_now
+from tests.conftest import FakeStorage, bearer
+from tests.helpers import assign, create_published_exam, event, iso, start_session
 
 
-def _answers_for(questions: list[dict]) -> list[dict]:
-    """Правильные ответы на demo-вопросы всех 10 типов."""
-    out = []
-    for q in questions:
-        t = q["question_type"]
-        opts = {o["text"]: o["id"] for o in q["options"]}
-        if t == "single_choice":
-            a = {"option_id": opts["HTTPS"]}
-        elif t == "multiple_choice":
-            a = {"option_ids": [opts["MySQL"], opts["PostgreSQL"]]}
-        elif t == "true_false":
-            a = {"option_id": opts["Неверно"]}
-        elif t == "short_text":
-            a = {"text": " utc "}
-        elif t == "essay":
-            a = {"text": "Human-in-the-loop означает, что окончательное решение принимает человек. " * 6}
-        elif t == "numeric":
-            a = {"value": "5"}
-        elif t == "matching":
-            a = {"matches": {"0": 0, "1": 1, "2": 2}}
-        elif t == "ordering":
-            a = {"order": [0, 1, 2, 3, 4]}
-        elif t == "fill_in_the_blank":
-            a = {"blanks": {"b1": "balanced"}}
-        else:
-            a = {"media_id": "demo-file", "comment": "схема приложена"}
-        out.append({"question_id": q["question_id"], "answer": a, "idempotency_key": uuid.uuid4().hex, "client_timestamp": "2026-09-09T10:00:00Z"})
-    return out
+def test_exam_core_autosave_and_final_lock(
+    client: TestClient,
+    admin_tokens: dict[str, str],
+    teacher_tokens: dict[str, str],
+    student_tokens: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+    storage: FakeStorage,
+) -> None:
+    # «После проверки»: до ручной проверки эссе балл студенту не показывается.
+    exam = create_published_exam(client, teacher_tokens, results_visibility="AFTER_GRADING")
+    exam_id, question_id, essay_id = exam["exam_id"], exam["question_id"], exam["essay_id"]
+    correct_option, wrong_option = exam["correct_option_id"], exam["wrong_option_id"]
+    exam_view = client.get(f"/api/v1/exams/{exam_id}", headers=bearer(teacher_tokens))
+    assert exam_view.status_code == 200
+    assert "correct_answer_json" not in exam_view.text
+    assert exam_view.json()["starts_at"].endswith("Z")
 
+    assignment_id = assign(client, teacher_tokens, exam_id, "student-a")
+    assignments = client.get("/api/v1/me/assignments", headers=bearer(student_tokens))
+    assert assignments.status_code == 200
+    assert assignments.json()[0]["id"] == assignment_id
+    assert assignments.json()[0]["can_start"] is True
+    assert "questions" not in assignments.json()[0]["exam"]
 
-@pytest.mark.asyncio
-async def test_full_student_flow(client, student_headers, teacher_headers, admin_headers):
-    exam_id = await _demo_exam_id(client, student_headers)
-    # ТЗ §18 GET /exams/{id} — студенту без правильных ответов
-    r = await client.get(f"/api/v1/exams/{exam_id}", headers=student_headers)
-    assert r.status_code == 200 and r.json()["can_start"] is True and "sections" not in r.json()
+    started = start_session(client, student_tokens, assignment_id)
+    session_id = started["session_id"]
+    assert started["status"] == "IN_PROGRESS"
+    assert started["server_deadline"].endswith("Z")
 
-    r = await client.post("/api/v1/sessions", json={"exam_id": exam_id, "client_info": {"browser": "Chrome 128"}}, headers=student_headers)
-    assert r.status_code == 201, r.text
-    s = r.json()
-    sid = s["id"]
-    assert s["status"] == "CREATED" and s["questions"] == [] and s["requirements"]["proctoring_mode"] == "HYBRID"
-    assert s["policy_version"] and s["ai_profile_version"] and s["requirements"]["model_versions"]
+    heartbeat = client.post(
+        f"/api/v1/sessions/{session_id}/heartbeat", headers=bearer(student_tokens)
+    )
+    assert heartbeat.status_code == 200
+    assert heartbeat.json()["server_deadline"].endswith("Z")
+    assert heartbeat.json()["server_deadline"] == started["server_deadline"]
 
-    # повторный POST возвращает ту же активную сессию
-    r2 = await client.post("/api/v1/sessions", json={"exam_id": exam_id}, headers=student_headers)
-    assert r2.status_code == 201 and r2.json()["id"] == sid
+    detail = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens))
+    assert detail.status_code == 200
+    assert {q["id"] for q in detail.json()["exam"]["questions"]} == {question_id, essay_id}
+    assert detail.json()["server_time"].endswith("Z")
 
-    r = await client.post(f"/api/v1/sessions/{sid}/system-check", json={"passed": True, "ai_backend": "wasm", "ai_fallback": True, "camera": {"ok": True}}, headers=student_headers)
-    assert r.status_code == 200 and r.json()["status"] == "IDENTITY_CHECK", r.text
+    event_batch = {"events": [event(1, severity="medium")]}
+    ingested = client.post(
+        f"/api/v1/sessions/{session_id}/events", headers=bearer(student_tokens), json=event_batch
+    )
+    assert ingested.status_code == 200, ingested.text
+    assert ingested.json()["accepted"] == 1
+    assert ingested.json()["last_confirmed_sequence"] == 1
+    assert set(ingested.json()["event_ids"]) == {"1"}
+    replayed = client.post(
+        f"/api/v1/sessions/{session_id}/events", headers=bearer(student_tokens), json=event_batch
+    )
+    assert replayed.status_code == 200
+    assert replayed.json()["accepted"] == 0
+    assert replayed.json()["event_ids"] == ingested.json()["event_ids"]
+    sync_state = client.get(
+        f"/api/v1/sessions/{session_id}/sync-state", headers=bearer(student_tokens)
+    )
+    assert sync_state.status_code == 200
+    assert sync_state.json()["last_confirmed_event_sequence"] == 1
+    assert sync_state.json()["server_deadline"].endswith("Z")
 
-    # старт до идентификации/согласия запрещён
-    r = await client.post(f"/api/v1/sessions/{sid}/start", headers=student_headers)
-    assert r.status_code == 409
+    risk = client.get(f"/api/v1/sessions/{session_id}/risk", headers=bearer(teacher_tokens))
+    assert risk.status_code == 200
+    assert risk.json()["rule_version"] == RULE_VERSION
+    assert risk.json()["factors"][0]["event_type"] == "TAB_HIDDEN"
+    incidents = client.get(
+        f"/api/v1/sessions/{session_id}/incidents", headers=bearer(teacher_tokens)
+    )
+    assert incidents.status_code == 200
+    assert len(incidents.json()) == 1
+    incident_id = incidents.json()[0]["id"]
+    assert incidents.json()[0]["status"] == "NEEDS_REVIEW"
+    assert incidents.json()[0]["events"][0]["event_type"] == "TAB_HIDDEN"
+    queue = client.get("/api/v1/incidents?status=NEEDS_REVIEW", headers=bearer(teacher_tokens))
+    assert queue.status_code == 200
+    assert [item["id"] for item in queue.json()] == [incident_id]
 
-    r = await client.post(f"/api/v1/sessions/{sid}/consent", json={"notice_version": "2026-09", "scopes": ["camera", "mic", "screen"]}, headers=student_headers)
-    assert r.status_code == 200 and r.json()["consent_accepted_at"]
+    review_payload = {
+        "decision": "INCONCLUSIVE",
+        "rationale": "Недостаточно контекста для подтверждения нарушения.",
+        "idempotency_key": "incident-review-0001",
+    }
+    reviewed = client.post(
+        f"/api/v1/incidents/{incident_id}/review",
+        headers=bearer(teacher_tokens),
+        json=review_payload,
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["status"] == "INCONCLUSIVE"
+    review_replay = client.post(
+        f"/api/v1/incidents/{incident_id}/review",
+        headers=bearer(teacher_tokens),
+        json=review_payload,
+    )
+    assert review_replay.status_code == 200
 
-    # низкое качество → retry, не нарушение (ТЗ §12)
-    r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "face_verify", "confidence": 0.9, "quality_score": 0.2}, headers=student_headers)
-    assert r.status_code == 200 and r.json()["check"]["result"] == "retry" and r.json()["identity_status"] == "RETRY"
-    r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "face_verify", "confidence": 0.91, "quality_score": 0.9, "model_version": "face_embedder-1.0"}, headers=student_headers)
-    assert r.json()["check"]["result"] == "passed" and r.json()["identity_status"] == "RETRY"  # ждём liveness
-    r = await client.post(f"/api/v1/sessions/{sid}/identity", json={"check_type": "liveness_active", "client_result": "passed", "confidence": 0.95, "quality_score": 0.9, "challenge": {"kind": "blink"}}, headers=student_headers)
-    assert r.json()["identity_status"] == "VERIFIED" and r.json()["session_status"] == "READY"
+    async def event_id() -> str:
+        async with session_factory() as db:
+            value = await db.scalar(
+                select(ProctoringEvent.id).where(ProctoringEvent.session_id == session_id)
+            )
+            assert value is not None
+            return value
 
-    r = await client.post(f"/api/v1/sessions/{sid}/start", headers=student_headers)
-    assert r.status_code == 200, r.text
-    s = r.json()
-    assert s["status"] == "IN_PROGRESS" and s["deadline_at"] and s["remaining_seconds"] > 0
-    assert len(s["questions"]) == 10
-    types = {q["question_type"] for q in s["questions"]}
-    assert len(types) == 10  # все 10 типов из ТЗ §11
-    for q in s["questions"]:
-        for o in q["options"]:
-            assert "is_correct" not in o
+    evidence_bytes = b"\x1a\x45\xdf\xa3evidence-bytes"  # сигнатура EBML (WebM)
+    now = utc_now()
+    evidence = client.post(
+        f"/api/v1/sessions/{session_id}/evidence",
+        headers=bearer(student_tokens),
+        json={
+            "idempotency_key": "evidence-upload-0001",
+            "media_type": "video/webm",
+            "codec": "VP9",
+            "sha256": hashlib.sha256(evidence_bytes).hexdigest(),
+            "size_bytes": len(evidence_bytes),
+            "duration_ms": 14_000,
+            "started_at": iso(now - timedelta(seconds=7)),
+            "ended_at": iso(now + timedelta(seconds=7)),
+            "trigger_event_ids": [asyncio.run(event_id())],
+        },
+    )
+    assert evidence.status_code == 201, evidence.text
+    evidence_id = evidence.json()["id"]
+    upload = client.put(
+        f"/api/v1/sessions/{session_id}/evidence/{evidence_id}/content",
+        headers={**bearer(student_tokens), "Content-Type": "video/webm"},
+        content=evidence_bytes,
+    )
+    assert upload.status_code == 204
+    stored_keys = [key for key in storage.objects if evidence_id in key]
+    assert len(stored_keys) == 1
+    # Ключ объекта по ТЗ §21: tenant/{org}/exam/{exam}/session/{session}/...
+    assert stored_keys[0].startswith(f"tenant/org-a/exam/{exam_id}/session/{session_id}/")
+    assert storage.objects[stored_keys[0]] == evidence_bytes
+    listed = client.get(f"/api/v1/sessions/{session_id}/evidence", headers=bearer(teacher_tokens))
+    assert listed.status_code == 200
+    assert listed.json()[0]["sha256"] == hashlib.sha256(evidence_bytes).hexdigest()
+    download = client.post(
+        f"/api/v1/sessions/{session_id}/evidence/{evidence_id}/download-url",
+        headers=bearer(teacher_tokens),
+    )
+    assert download.status_code == 200
+    media_url = download.json()["url"]
+    assert media_url.startswith("/api/v1/media/")
+    played = client.get(media_url)
+    assert played.status_code == 200
+    assert played.content == evidence_bytes
+    assert played.headers["content-type"] == "video/webm"
+    partial = client.get(media_url, headers={"Range": "bytes=2-5"})
+    assert partial.status_code == 206
+    assert partial.content == evidence_bytes[2:6]
+    assert partial.headers["content-range"] == f"bytes 2-5/{len(evidence_bytes)}"
+    assert client.get(media_url.replace("/media/", "/media/x")).status_code == 404
 
-    answers = _answers_for(s["questions"])
-    r = await client.patch(f"/api/v1/sessions/{sid}/answers", json={"answers": answers}, headers=student_headers)
-    assert r.status_code == 200, r.text
-    acks = r.json()["results"]
-    assert all(a["accepted"] and a["version"] == 1 for a in acks)
+    first_payload = {
+        "question_id": question_id,
+        "value": correct_option,
+        "expected_version": 0,
+        "idempotency_key": "answer-save-0001",
+        "client_timestamp": iso(now),
+    }
+    first = client.patch(
+        f"/api/v1/sessions/{session_id}/answers", headers=bearer(student_tokens), json=first_payload
+    )
+    assert first.status_code == 200
+    assert first.json()["version"] == 1
+    assert first.json()["server_timestamp"].endswith("Z")
 
-    # идемпотентность: тот же ключ → дубликат без новой версии
-    r = await client.patch(f"/api/v1/sessions/{sid}/answers", json={"answers": answers[:2]}, headers=student_headers)
-    assert all(a["duplicate"] and a["version"] == 1 for a in r.json()["results"])
-    # новое изменение → version 2 с server timestamp
-    upd = {**answers[0], "idempotency_key": uuid.uuid4().hex}
-    r = await client.patch(f"/api/v1/sessions/{sid}/answers", json={"answers": [upd], "source": "offline_sync"}, headers=student_headers)
-    assert r.json()["results"][0]["version"] == 2 and r.json()["results"][0]["server_timestamp"]
+    replay = client.patch(
+        f"/api/v1/sessions/{session_id}/answers", headers=bearer(student_tokens), json=first_payload
+    )
+    assert replay.status_code == 200
+    assert replay.json()["version"] == 1
 
-    # heartbeat REST (ТЗ §18)
-    r = await client.post(f"/api/v1/sessions/{sid}/heartbeat", json={"seq": 3, "sensor_status": {"camera": "ok", "network": "ok"}}, headers=student_headers)
-    assert r.status_code == 200 and r.json()["status"] == "IN_PROGRESS" and r.json()["acked_event_seq"] == 0
-    r = await client.get(f"/api/v1/sessions/{sid}/sync", headers=student_headers)
-    assert r.status_code == 200 and len(r.json()["answers"]) == 10
+    stale = client.patch(
+        f"/api/v1/sessions/{session_id}/answers",
+        headers=bearer(student_tokens),
+        json={**first_payload, "value": wrong_option, "idempotency_key": "answer-save-0002"},
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "ANSWER_VERSION_CONFLICT"
 
-    # submit с подтверждением
-    r = await client.post(f"/api/v1/sessions/{sid}/submit", json={"confirm": False}, headers=student_headers)
-    assert r.status_code == 422
-    r = await client.post(f"/api/v1/sessions/{sid}/submit", json={"confirm": True}, headers=student_headers)
-    assert r.status_code == 200 and r.json()["status"] == "COMPLETED" and r.json()["grading_status"] == "PENDING_MANUAL"
-    assert r.json()["score"] == pytest.approx(11.0) and r.json()["max_score"] == pytest.approx(21.0)
+    second = client.patch(
+        f"/api/v1/sessions/{session_id}/answers",
+        headers=bearer(student_tokens),
+        json={
+            **first_payload,
+            "value": wrong_option,
+            "expected_version": 1,
+            "idempotency_key": "answer-save-0003",
+        },
+    )
+    assert second.status_code == 200
+    assert second.json()["version"] == 2
 
-    # после submit изменения запрещены (ТЗ §11)
-    r = await client.patch(f"/api/v1/sessions/{sid}/answers", json={"answers": [{**answers[3], "idempotency_key": uuid.uuid4().hex}]}, headers=student_headers)
-    assert r.status_code == 409 and r.json()["error"]["code"] == "session_locked"
+    essay_saved = client.patch(
+        f"/api/v1/sessions/{session_id}/answers",
+        headers=bearer(student_tokens),
+        json={
+            "question_id": essay_id,
+            "value": "Detailed explanation",
+            "expected_version": 0,
+            "idempotency_key": "answer-save-essay-0001",
+        },
+    )
+    assert essay_saved.status_code == 200
 
-    # результаты: AFTER_REVIEW → скрыты до публикации
-    r = await client.get(f"/api/v1/sessions/{sid}/results", headers=student_headers)
-    assert r.json()["visible"] is False and r.json()["visibility_reason"] == "awaiting_review"
+    monitor = client.get(f"/api/v1/exams/{exam_id}/sessions", headers=bearer(teacher_tokens))
+    assert monitor.status_code == 200
+    assert monitor.json()[0]["id"] == session_id
+    assert monitor.json()[0]["open_incidents"] == 0
+    assert monitor.json()[0]["student_name"] == "Student A"
 
-    # преподаватель: очередь ручной проверки и оценивание
-    r = await client.get(f"/api/v1/exams/{exam_id}/grading", headers=teacher_headers)
-    assert r.status_code == 200
-    pending = [g for g in r.json() if g["session_id"] == sid]
-    assert len(pending) == 2 and {g["question_type"] for g in pending} == {"essay", "file_upload"}
-    for g in pending:
-        r = await client.post(f"/api/v1/sessions/{sid}/answers/{g['question_id']}/grade", json={"score": 4 if g["question_type"] == "essay" else 5, "comment": "ok"}, headers=teacher_headers)
-        assert r.status_code == 200, r.text
-    r = await client.get(f"/api/v1/exams/{exam_id}/results", headers=teacher_headers)
-    row = next(x for x in r.json() if x["session_id"] == sid)
-    assert row["score"] == pytest.approx(20.0) and row["grading_status"] == "GRADED"
-    r = await client.post(f"/api/v1/exams/{exam_id}/results/release", json={"session_ids": [sid]}, headers=teacher_headers)
-    assert r.status_code == 200 and r.json()["data"]["released"] == 1
-    r = await client.get(f"/api/v1/sessions/{sid}/results", headers=student_headers)
-    assert r.json()["visible"] is True and r.json()["percent"] == pytest.approx(round(20 / 21 * 100, 2))
+    submitted = client.post(f"/api/v1/sessions/{session_id}/submit", headers=bearer(student_tokens))
+    assert submitted.status_code == 200
+    assert submitted.json()["status"] == "COMPLETED"
+    assert submitted.json()["grading_status"] == "PENDING_MANUAL"
+    # AFTER_GRADING (по умолчанию): пока есть непроверенные ответы, балл студенту скрыт.
+    assert submitted.json()["score_earned"] is None
+    assert submitted.json()["score_possible"] is None
 
-    # административная процедура изменения ответа после submit — только с обоснованием и аудитом (ТЗ §11)
-    short = next(q for q in s["questions"] if q["question_type"] == "short_text")
-    r = await client.post(f"/api/v1/sessions/{sid}/answers/{short['question_id']}/override", json={"answer": {"text": "GMT"}, "reason": "Апелляция №1: техническая ошибка при вводе"}, headers=teacher_headers)
-    assert r.status_code == 403  # у преподавателя нет results:override
-    r = await client.post(f"/api/v1/sessions/{sid}/answers/{short['question_id']}/override", json={"answer": {"text": "GMT"}, "reason": "Апелляция №1: техническая ошибка при вводе"}, headers=admin_headers)
-    assert r.status_code == 200 and r.json()["version"] == 2
-    async with get_session_factory()() as db:
-        sess = (await db.execute(select(ExamSession).where(ExamSession.id == sid))).scalar_one()
-        assert sess.score == pytest.approx(19.0)
-        audit = (await db.execute(select(AuditLog).where(AuditLog.action == "answer.override"))).scalars().all()
-        assert audit and audit[-1].old_values["answer"] == {"text": " utc "} and audit[-1].new_values["reason"].startswith("Апелляция")
-        ans = (await db.execute(select(StudentAnswer).where(StudentAnswer.session_id == sid, StudentAnswer.question_id == short["question_id"]))).scalar_one()
-        assert ans.auto_score == 0.0
+    after_submit = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens))
+    assert after_submit.json()["exam"]["questions"] == []
 
-    # статистика экзамена и качество вопросов
-    r = await client.get(f"/api/v1/exams/{exam_id}/stats", headers=teacher_headers)
-    assert r.status_code == 200 and r.json()["completed"] >= 1 and r.json()["questions"]
+    graded = client.patch(
+        f"/api/v1/sessions/{session_id}/answers/{essay_id}/grade",
+        headers=bearer(teacher_tokens),
+        json={"awarded_points": 1.5},
+    )
+    assert graded.status_code == 200
+    assert graded.json()["awarded_points"] == 1.5
+    assert graded.json()["grading_status"] == "GRADED"
+    # После проверки балл виден студенту: 0 за неверный выбор + 1.5 за эссе из 3.
+    after_grading = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens))
+    assert after_grading.json()["score_earned"] == 1.5
+    assert after_grading.json()["score_possible"] == 3
 
+    locked = client.patch(
+        f"/api/v1/sessions/{session_id}/answers",
+        headers=bearer(student_tokens),
+        json={**first_payload, "expected_version": 2, "idempotency_key": "answer-save-0004"},
+    )
+    assert locked.status_code == 409
 
-@pytest.mark.asyncio
-async def test_rbac_negatives(client, student_headers, teacher_headers, proctor_headers):
-    r = await client.post("/api/v1/exams", json={"title": "x"}, headers=student_headers)
-    assert r.status_code == 403
-    r = await client.post("/api/v1/sessions", json={"exam_id": "nope"}, headers=teacher_headers)
-    assert r.status_code == 403
-    r = await client.get("/api/v1/questions/banks", headers=proctor_headers)
-    assert r.status_code == 403
+    async def revision_counts() -> tuple[int, int, int]:
+        async with session_factory() as db:
+            revisions = await db.scalar(
+                select(func.count(AnswerRevision.id)).where(AnswerRevision.session_id == session_id)
+            )
+            answers = await db.scalar(
+                select(func.count())
+                .select_from(StudentAnswer)
+                .where(StudentAnswer.session_id == session_id)
+            )
+            version = await db.scalar(
+                select(func.max(StudentAnswer.version)).where(
+                    StudentAnswer.session_id == session_id
+                )
+            )
+            return int(revisions or 0), int(answers or 0), int(version or 0)
 
+    assert asyncio.run(revision_counts()) == (3, 2, 2)
 
-@pytest.mark.asyncio
-async def test_teacher_authoring_and_randomization(client, teacher_headers, student2_headers, student_headers):
-    r = await client.post("/api/v1/courses", json={"code": f"T-{uuid.uuid4().hex[:6]}", "title": "Тестовый курс"}, headers=teacher_headers)
-    assert r.status_code == 201, r.text
-    course_id = r.json()["id"]
-    r = await client.post("/api/v1/questions/banks", json={"title": "Bank R", "course_id": course_id}, headers=teacher_headers)
-    bank_id = r.json()["id"]
-    qids = []
-    for i in range(3):
-        r = await client.post(f"/api/v1/questions/banks/{bank_id}/questions", json={"question_type": "single_choice", "text": f"Q{i}", "difficulty": 2, "options": [{"text": "A", "is_correct": True}, {"text": "B"}, {"text": "C"}]}, headers=teacher_headers)
-        assert r.status_code == 201, r.text
-        qids.append(r.json()["id"])
-    # валидация типа
-    r = await client.post(f"/api/v1/questions/banks/{bank_id}/questions", json={"question_type": "single_choice", "text": "bad", "options": [{"text": "A"}, {"text": "B"}]}, headers=teacher_headers)
-    assert r.status_code == 422
-    # экспорт/импорт
-    r = await client.get(f"/api/v1/questions/banks/{bank_id}/export?format=json", headers=teacher_headers)
-    assert r.status_code == 200 and len(r.json()["questions"]) == 3
-    r = await client.post(f"/api/v1/questions/banks/{bank_id}/import", files={"file": ("q.json", r.content, "application/json")}, headers=teacher_headers)
-    assert r.status_code == 200 and r.json()["created"] == 3
-    r = await client.get(f"/api/v1/questions/banks/{bank_id}/questions", headers=teacher_headers)
-    assert r.json()["total"] == 6
+    async def incident_counts() -> tuple[int, int, str]:
+        async with session_factory() as db:
+            incident_count = await db.scalar(select(func.count(ProctoringIncident.id)))
+            review_count = await db.scalar(select(func.count(IncidentReview.id)))
+            original_event_type = await db.scalar(
+                select(ProctoringEvent.event_type).where(ProctoringEvent.session_id == session_id)
+            )
+            return int(incident_count or 0), int(review_count or 0), str(original_event_type)
 
-    r = await client.post("/api/v1/exams", json={"title": "Random exam", "course_id": course_id, "duration_minutes": 10, "max_attempts": 1, "shuffle_questions": True, "shuffle_options": True, "require_identity": False, "results_visibility": "immediately"}, headers=teacher_headers)
-    assert r.status_code == 201, r.text
-    exam_id = r.json()["id"]
-    r = await client.post(f"/api/v1/exams/{exam_id}/publish", headers=teacher_headers)
-    assert r.status_code == 422  # без вопросов
-    r = await client.post(f"/api/v1/exams/{exam_id}/sections", json={"title": "S1", "random_count": 2, "questions": [{"question_id": q} for q in qids]}, headers=teacher_headers)
-    assert r.status_code == 201 and r.json()["question_count"] == 2 and r.json()["max_score"] == pytest.approx(2.0)
-    r = await client.post(f"/api/v1/exams/{exam_id}/publish", headers=teacher_headers)
-    assert r.status_code == 200 and r.json()["status"] == "PUBLISHED"
-    async with get_session_factory()() as db:
-        s2 = (await db.execute(select(User).where(User.email == "student2@example.edu"))).scalar_one()
-    r = await client.post(f"/api/v1/exams/{exam_id}/assignments", json={"user_ids": [s2.id], "extra_time_minutes": 5, "accommodations": {"disabled_detectors": ["gaze_proxy"]}}, headers=teacher_headers)
-    assert r.status_code == 201
-    # student (не назначен) не видит, student2 видит
-    r = await client.get("/api/v1/exams/available", headers=student_headers)
-    assert all(e["id"] != exam_id for e in r.json())
-    r = await client.get("/api/v1/exams/available", headers=student2_headers)
-    view = next(e for e in r.json() if e["id"] == exam_id)
-    assert view["can_start"] and view["question_count"] == 2
-    r = await client.post("/api/v1/sessions", json={"exam_id": exam_id}, headers=student2_headers)
-    sid = r.json()["id"]
-    assert r.json()["extra_time_minutes"] == 5
-    assert r.json()["requirements"]["detectors"]["gaze_proxy"] is False
-    assert "gaze_away" in r.json()["requirements"]["risk_profile"]["disabled_signals"]
-    await client.post(f"/api/v1/sessions/{sid}/system-check", json={"passed": True}, headers=student2_headers)
-    await client.post(f"/api/v1/sessions/{sid}/consent", json={"notice_version": "2026-09"}, headers=student2_headers)
-    r = await client.post(f"/api/v1/sessions/{sid}/start", headers=student2_headers)
-    assert r.status_code == 200, r.text
-    qs = r.json()["questions"]
-    assert len(qs) == 2 and r.json()["max_score"] == pytest.approx(2.0)
-    # детерминированность snapshot
-    from app.services.randomization import build_snapshot
+    assert asyncio.run(incident_counts()) == (1, 1, "TAB_HIDDEN")
 
-    async with get_session_factory()() as db:
-        from app.models import Exam
-        from app.services.exams import EXAM_LOAD
+    policy = client.post(
+        "/api/v1/policies",
+        headers=bearer(admin_tokens),
+        json={
+            "name": "Основная политика",
+            "mode": "HYBRID",
+            "risk_profile": "STRICT",
+            "settings": {"retention_days": 30, "offline_action": "CONTINUE"},
+        },
+    )
+    assert policy.status_code == 201
+    assert policy.json()["version"] == 1
+    second_version = client.post(
+        "/api/v1/policies",
+        headers=bearer(admin_tokens),
+        json={"name": "Основная политика", "mode": "HYBRID", "risk_profile": "STRICT"},
+    )
+    assert second_version.json()["version"] == 2
+    activated = client.post(
+        f"/api/v1/policies/{policy.json()['id']}/activate", headers=bearer(admin_tokens)
+    )
+    assert activated.status_code == 200
+    assert activated.json()["is_active"] is True
 
-        exam = (await db.execute(select(Exam).options(*EXAM_LOAD).where(Exam.id == exam_id))).scalar_one()
-        o1, _ = build_snapshot(exam, sid)
-        o2, _ = build_snapshot(exam, sid)
-        assert o1 == o2 and [q["question_id"] for q in o1] == [q["question_id"] for q in qs]
-    r = await client.post(f"/api/v1/sessions/{sid}/submit", json={"confirm": True}, headers=student2_headers)
-    assert r.json()["status"] == "COMPLETED"
-    r = await client.get(f"/api/v1/sessions/{sid}/results", headers=student2_headers)
-    assert r.json()["visible"] is True  # immediately
-    # попытки исчерпаны
-    r = await client.post("/api/v1/sessions", json={"exam_id": exam_id}, headers=student2_headers)
-    assert r.status_code == 409 and r.json()["error"]["code"] == "exam_no_attempts_left"
+    # Активная политика фиксируется в снимке следующей сессии и меняет профиль риска.
+    exam_two = create_published_exam(client, teacher_tokens, with_essay=False)
+    assignment_two = assign(client, teacher_tokens, exam_two["exam_id"], "student-a")
+    started_two = start_session(client, student_tokens, assignment_two)
+    client.post(
+        f"/api/v1/sessions/{started_two['session_id']}/events",
+        headers=bearer(student_tokens),
+        json={"events": [event(1, "PHONE_DETECTED", source="client_ai", confidence=0.9)]},
+    )
+    strict_risk = client.get(
+        f"/api/v1/sessions/{started_two['session_id']}/risk", headers=bearer(teacher_tokens)
+    )
+    assert strict_risk.json()["profile"] == "STRICT"
 
-
-@pytest.mark.asyncio
-async def test_terminate_by_proctor(client, student_headers, proctor_headers, teacher_headers):
-    # отдельный экзамен, чтобы не зависеть от других тестов
-    r = await client.post("/api/v1/questions/banks", json={"title": "Bank T"}, headers=teacher_headers)
-    bank_id = r.json()["id"]
-    r = await client.post(f"/api/v1/questions/banks/{bank_id}/questions", json={"question_type": "true_false", "text": "2+2=4", "options": [{"text": "Верно", "is_correct": True}, {"text": "Неверно"}]}, headers=teacher_headers)
-    qid = r.json()["id"]
-    r = await client.post("/api/v1/exams", json={"title": "Terminate exam", "duration_minutes": 5, "require_identity": False}, headers=teacher_headers)
-    exam_id = r.json()["id"]
-    await client.post(f"/api/v1/exams/{exam_id}/sections", json={"title": "S", "questions": [{"question_id": qid}]}, headers=teacher_headers)
-    await client.post(f"/api/v1/exams/{exam_id}/publish", headers=teacher_headers)
-    async with get_session_factory()() as db:
-        st = (await db.execute(select(User).where(User.email == "student@example.edu"))).scalar_one()
-    await client.post(f"/api/v1/exams/{exam_id}/assignments", json={"user_ids": [st.id]}, headers=teacher_headers)
-    r = await client.post("/api/v1/sessions", json={"exam_id": exam_id}, headers=student_headers)
-    sid = r.json()["id"]
-    await client.post(f"/api/v1/sessions/{sid}/system-check", json={"passed": True}, headers=student_headers)
-    await client.post(f"/api/v1/sessions/{sid}/consent", json={"notice_version": "2026-09"}, headers=student_headers)
-    r = await client.post(f"/api/v1/sessions/{sid}/start", headers=student_headers)
-    assert r.json()["status"] == "IN_PROGRESS"
-    r = await client.post(f"/api/v1/sessions/{sid}/terminate?reason=proctor+decision", headers=proctor_headers)
-    assert r.status_code == 200
-    r = await client.get(f"/api/v1/sessions/{sid}", headers=proctor_headers)
-    assert r.json()["status"] == "TERMINATED" and r.json()["termination_reason"] == "proctor decision"
-    r = await client.get(f"/api/v1/sessions/{sid}", headers=student_headers)
-    assert r.status_code == 200
-    # чужой студент не видит сессию
-    r2 = await client.get(f"/api/v1/sessions/{sid}", headers=student_headers)
-    assert r2.status_code == 200
+    report = client.get(f"/api/v1/reports/sessions/{session_id}", headers=bearer(teacher_tokens))
+    assert report.status_code == 200
+    assert report.json()["human_review_required"] is True
+    assert report.json()["incident_counts"] == {"INCONCLUSIVE": 1}
+    assert report.json()["evidence_count"] == 1
+    exported = client.get(
+        f"/api/v1/reports/exams/{exam_id}/export.csv", headers=bearer(teacher_tokens)
+    )
+    assert exported.status_code == 200
+    assert "session_id,student_id,status" in exported.text
+    assert session_id in exported.text

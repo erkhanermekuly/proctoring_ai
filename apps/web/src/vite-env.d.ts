@@ -1,14 +1,10 @@
 /// <reference types="vite/client" />
 
+/** Build-time settings of the web client (all optional; see lib/demoLogin.ts). */
 interface ImportMetaEnv {
   readonly VITE_DEMO_LOGIN?: string;
-  readonly VITE_DEMO_PASSWORD?: string;
-  readonly VITE_DEMO_ADMIN_EMAIL?: string;
-  readonly VITE_DEMO_ADMIN_PASSWORD?: string;
-  readonly VITE_API_BASE_URL?: string;
-  readonly VITE_WS_BASE_URL?: string;
-  readonly VITE_MODELS_BASE_URL?: string;
-  readonly VITE_APP_VERSION?: string;
+  readonly VITE_DEMO_ORGANIZATION?: string;
+  readonly VITE_DEMO_ACCOUNTS?: string;
 }
 
 interface ImportMeta {

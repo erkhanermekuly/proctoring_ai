@@ -1,0 +1,136 @@
+{
+  "analytics": {
+    "title": "Analytics and reports",
+    "subtitle": {
+      "organization": "Whole university",
+      "mine": "My exams",
+      "group": "Group {{name}}"
+    },
+    "exportCsv": "Summary CSV",
+    "print": "Print / PDF",
+    "principle": "AI flags are signals for human review. Only a reviewer's decision makes a violation; trust index = 100 − risk score.",
+    "filters": {
+      "label": "Analytics filters",
+      "scope": "Scope",
+      "group": "Group",
+      "allGroups": "All groups",
+      "allExams": "All exams",
+      "period": "Period",
+      "from": "From",
+      "to": "To",
+      "rangeHelp": "Enter the first and last day; at most {{days}} days."
+    },
+    "scope": {
+      "exam": "Exam",
+      "group": "Group",
+      "organization": "Whole university",
+      "mine": "All mine"
+    },
+    "period": {
+      "7": "Last 7 days",
+      "30": "Last 30 days",
+      "90": "Last 90 days",
+      "365": "Last 12 months",
+      "custom": "Custom period"
+    },
+    "kpi": {
+      "label": "Period indicators",
+      "exams": "Exams held",
+      "attempts": "Student attempts",
+      "trust": "Average trust index",
+      "violations": "Violations per 100 attempts",
+      "vsPrevious": "{{value}} vs previous period",
+      "withoutTechnical": "{{value}} without technical failures",
+      "trustSample_one": "over {{count}} attempt with a risk score",
+      "trustSample_other": "over {{count}} attempts with a risk score",
+      "violationsCount_one": "{{count}} confirmed violation",
+      "violationsCount_other": "{{count}} confirmed violations",
+      "noAttempts": "No attempts in the period",
+      "noPrevious": "No data for the previous period"
+    },
+    "types": {
+      "title": "AI flags by type",
+      "total": "{{value}} in total",
+      "none": "No automatic flags in the period.",
+      "split": "confirmed {{confirmed}} · rejected {{rejected}}",
+      "note": "Automatic flags of the AI and browser detectors by primary event; technical failures are not counted."
+    },
+    "trend": {
+      "title": "Dynamics per 100 attempts",
+      "legend": "Chart lines",
+      "ai": "AI flags",
+      "violations": "Confirmed violations",
+      "summary": "Weeks on the chart: {{weeks}}. Peak AI flags {{ai}}, confirmed violations {{vio}} per 100 attempts. Details are in the table below the chart.",
+      "empty": "No attempts in the period — nothing to chart.",
+      "weekOf": "Week of {{date}}",
+      "attempts_one": "{{count}} attempt",
+      "attempts_other": "{{count}} attempts",
+      "table": "Show as a table",
+      "week": "Week of"
+    },
+    "top": {
+      "title": "Top risks: exams and groups",
+      "shown": "{{shown}} of {{total}} shown",
+      "none": "No attempts in the period.",
+      "caption": "Exams and groups by the share of attempts with a confirmed violation",
+      "group": "Group",
+      "attempts": "Attempts",
+      "violations": "Violations",
+      "noGroup": "No group",
+      "rateTitle": "Attempts with a confirmed violation: {{count}} of {{attempts}}",
+      "open": "Details",
+      "openNamed": "Open the reports of the exam “{{exam}}”",
+      "note": "“Violations” is the share of attempts where a reviewer confirmed at least one violation. A student in several groups counts in each."
+    },
+    "decisions": {
+      "title": "Decisions on AI flags",
+      "none": "No AI flags in the period.",
+      "flags_one": "flag",
+      "flags_other": "flags",
+      "rejected": "False (rejected)",
+      "confirmed": "Violations",
+      "pending": "No decision yet",
+      "inconclusive": "Inconclusive"
+    },
+    "insight": {
+      "rejected": "Flags of type “{{type}}” are rejected most often: {{rejected}} of {{decided}} reviewed ({{share}}).",
+      "pending_one": "{{count}} AI flag of the period is still waiting for a reviewer's decision.",
+      "pending_other": "{{count}} AI flags of the period are still waiting for a reviewer's decision.",
+      "openReview": "Open session review"
+    },
+    "details": {
+      "title": "Session report and export",
+      "exam": "Reports of the exam “{{title}}”",
+      "hint": "Choose an exam in the filter above or in “Top risks” to see question statistics and student attempts."
+    },
+    "csv": {
+      "period": "Period",
+      "kpi": "Indicator",
+      "value": "Value",
+      "previous": "Previous period",
+      "exams": "Exams held",
+      "attempts": "Attempts",
+      "attemptsWithoutTechnical": "Attempts without technical failures",
+      "trust": "Average trust index",
+      "aiFlags": "AI flags",
+      "violations": "Confirmed violations",
+      "aiPer100": "AI flags per 100 attempts",
+      "violationsPer100": "Violations per 100 attempts",
+      "type": "Flag type",
+      "eventType": "Event code",
+      "count": "Count",
+      "confirmed": "Confirmed",
+      "rejected": "Rejected",
+      "week": "Week of",
+      "exam": "Exam",
+      "group": "Group",
+      "violationAttempts": "Attempts with a violation",
+      "violationRate": "Share of attempts with a violation"
+    }
+  },
+  "errors": {
+    "codes": {
+      "ANALYTICS_RANGE_INVALID": "Invalid period: the start must not be after the end, and the period is at most a year."
+    }
+  }
+}

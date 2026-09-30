@@ -1,0 +1,233 @@
+{
+  "adminUi": {
+    "exam": {
+      "stepsLabel": "Exam steps",
+      "steps": {
+        "basics": "Basics",
+        "rules": "Proctoring rules",
+        "participants": "Assignments",
+        "publication": "Publication"
+      },
+      "stepDone": "done",
+      "stepTodo": "not done yet",
+      "stepNeedsDraft": "available after the draft is created",
+      "breadcrumb": "Breadcrumb",
+      "crumbExams": "Exams",
+      "crumbNew": "New exam",
+      "crumbExam": "Exam",
+      "next": "Next: {{step}}",
+      "unsaved": "Unsaved changes",
+      "allSaved": "All changes are saved",
+      "basicsTitle": "Basics and schedule",
+      "orderTitle": "Question order and selection",
+      "untitled": "Untitled",
+      "edit": "Edit",
+      "questionCount_one": "{{count}} question",
+      "questionCount_few": "{{count}} questions",
+      "questionCount_many": "{{count}} questions",
+      "questionCount_other": "{{count}} questions",
+      "attemptCount_one": "{{count}} attempt",
+      "attemptCount_few": "{{count}} attempts",
+      "attemptCount_many": "{{count}} attempts",
+      "attemptCount_other": "{{count}} attempts",
+      "checksTitle": "Checks before the exam",
+      "checksHint": "What the student goes through before the attempt starts. These settings belong to the exam.",
+      "check": {
+        "camera": "Camera",
+        "microphone": "Microphone",
+        "screen": "Screen sharing",
+        "identity": "Identity check"
+      },
+      "checkHint": {
+        "camera": "Video is needed for the AI detectors",
+        "microphone": "Sound is analysed but not recorded",
+        "screen": "The student shares the whole screen",
+        "identity": "A snapshot is compared with the student's reference photo"
+      },
+      "required": "Required",
+      "notRequired": "Not required",
+      "aiTitle": "What the AI tracks",
+      "aiPerPolicy": "Detectors, mode and sensitivity are set in the proctoring policy, not in the exam.",
+      "openPolicies": "Open “Policies”",
+      "allowedTitle": "Allowed during the exam",
+      "nothingAllowed": "No additional materials are allowed."
+    },
+    "policy": {
+      "sourceEXAM": "Exam policy: “{{name}}”, version {{version}}",
+      "sourceACTIVE": "The organisation's active policy: “{{name}}”, version {{version}}",
+      "sourceDEFAULT": "No policy is chosen: the default settings apply."
+    },
+    "detectors": {
+      "modelTitle": "Version of the model that produces the events",
+      "rules": "browser rules",
+      "on": "On",
+      "off": "Off",
+      "offManual": "Off in manual mode"
+    },
+    "profile": {
+      "title": "AI sensitivity",
+      "name": {
+        "LOW": "Lenient",
+        "BALANCED": "Balanced",
+        "STRICT": "Strict",
+        "CUSTOM": "Custom signal weights"
+      },
+      "soft": "Lenient",
+      "strict": "Strict",
+      "customCount_one": "{{count}} signal weight is changed, the rest are default.",
+      "customCount_few": "{{count}} signal weights are changed, the rest are default.",
+      "customCount_many": "{{count}} signal weights are changed, the rest are default.",
+      "customCount_other": "{{count}} signal weights are changed, the rest are default.",
+      "seg": {
+        "LOW": "Lenient",
+        "BALANCED": "Balanced",
+        "STRICT": "Strict",
+        "CUSTOM": "Custom"
+      }
+    },
+    "mode": {
+      "title": "When the AI notices a violation",
+      "current": "selected",
+      "offline": "Connection loss",
+      "fullscreen": "Full screen",
+      "copyPaste": "Copy and paste",
+      "required": "required",
+      "notRequired": "not required",
+      "allowed": "allowed",
+      "recorded": "recorded as an event"
+    },
+    "participants": {
+      "partsLabel": "Exam participants",
+      "parts": {
+        "students": "Students and groups",
+        "staff": "Staff"
+      },
+      "groupsTitle": "Groups on the exam",
+      "studentsTotal_one": "{{count}} student",
+      "studentsTotal_few": "{{count}} students",
+      "studentsTotal_many": "{{count}} students",
+      "studentsTotal_other": "{{count}} students",
+      "noneYet": "The exam is not assigned to anyone yet. Choose groups below — all students of a group are assigned.",
+      "ofMembers_one": "{{count}} of {{total}} students assigned",
+      "ofMembers_few": "{{count}} of {{total}} students assigned",
+      "ofMembers_many": "{{count}} of {{total}} students assigned",
+      "ofMembers_other": "{{count}} of {{total}} students assigned",
+      "assignedCount_one": "{{count}} student assigned",
+      "assignedCount_few": "{{count}} students assigned",
+      "assignedCount_many": "{{count}} students assigned",
+      "assignedCount_other": "{{count}} students assigned",
+      "individual": "Without a group",
+      "partial": "The summary covers the first {{count}} assignments.",
+      "accommodations": "Accommodations for the selected students (optional)"
+    },
+    "publish": {
+      "title": "Publication",
+      "lead": {
+        "DRAFT": "Check the readiness. After publication the assigned students see the exam, and its questions and rules can no longer be changed.",
+        "PUBLISHED": "The exam is published. Assignments can still be changed on the “Assignments” step.",
+        "ARCHIVED": "The exam is archived."
+      },
+      "questions_one": "{{count}} question in the exam",
+      "questions_few": "{{count}} questions in the exam",
+      "questions_many": "{{count}} questions in the exam",
+      "questions_other": "{{count}} questions in the exam",
+      "noQuestions": "The exam has no questions — add them on the “Basics” step.",
+      "window": "Window: {{from}} — {{to}}, {{minutes}} min per attempt",
+      "windowPassed": "The exam window has already closed — change the dates.",
+      "selection_one": "Each student gets {{count}} random question",
+      "selection_few": "Each student gets {{count}} random questions",
+      "selection_many": "Each student gets {{count}} random questions",
+      "selection_other": "Each student gets {{count}} random questions",
+      "allQuestions": "Each student gets all questions",
+      "selectionTooLarge": "The selection of {{count}} exceeds the number of questions ({{total}})",
+      "assigned_one": "{{count}} student assigned",
+      "assigned_few": "{{count}} students assigned",
+      "assigned_many": "{{count}} students assigned",
+      "assigned_other": "{{count}} students assigned",
+      "notAssigned": "Not assigned to anyone yet — you can assign after publication too.",
+      "assignedUnknown": "Assignments are visible to the owner, exam teachers and administrators.",
+      "unsaved": "The form has unsaved changes — they will not be published. Save the draft first.",
+      "tone": {
+        "ok": "Ready",
+        "warn": "Attention",
+        "bad": "Blocks publication"
+      }
+    },
+    "examList": {
+      "filter": "Filter by status",
+      "status": {
+        "ALL": "All",
+        "DRAFT": "Drafts",
+        "PUBLISHED": "Published",
+        "ARCHIVED": "Archived"
+      },
+      "noneInFilter": "No exams with this status."
+    },
+    "policies": {
+      "immutable": "Versions are immutable",
+      "saveHint": "A new version is saved; the active policy changes only with “Activate”.",
+      "none": "No versions yet — new attempts get the default settings."
+    },
+    "users": {
+      "title": "Users and integrations",
+      "intro": "Roles, access and synchronisation with the university systems",
+      "importCsv": "Import CSV",
+      "add": "Add user",
+      "closeCreate": "Close the new user form",
+      "colUser": "User",
+      "colGroup": "Group",
+      "segment": {
+        "ALL": "All",
+        "STUDENT": "Students",
+        "TEACHER": "Teachers",
+        "PROCTOR": "Proctors",
+        "ADMINISTRATOR": "Administrators"
+      },
+      "searchPlaceholder": "Name or e-mail",
+      "noFace": "No reference photo",
+      "mfaMissing": "2FA required, not set up",
+      "actionsFor": "Actions: {{name}}"
+    },
+    "groups": {
+      "kpiGroups": "My groups",
+      "kpiStudents": "Students in the groups",
+      "students_one": "{{count}} student",
+      "students_few": "{{count}} students",
+      "students_many": "{{count}} students",
+      "students_other": "{{count}} students"
+    },
+    "integrations": {
+      "cardsLabel": "Connected university systems",
+      "kind": {
+        "PLATONUS": "Student information system · students and groups",
+        "LDAP": "Directory · LDAP / Active Directory",
+        "MOODLE": "LMS · Moodle",
+        "OIDC": "Single sign-on · OpenID Connect",
+        "SAML2": "Single sign-on · SAML 2.0"
+      },
+      "lastSync": "Last data delivery",
+      "received": "Received",
+      "counts": "{{created}} created, {{updated}} updated",
+      "never": "none yet",
+      "unknown": "unavailable",
+      "exchange": "Exchange",
+      "flow": {
+        "LDAP": "settings stored, sign-in not enabled",
+        "OIDC": "settings stored, sign-in not enabled",
+        "SAML2": "settings stored, sign-in not enabled",
+        "MOODLE": "settings stored, exchange not enabled",
+        "other": "settings stored"
+      },
+      "secret": "Secret",
+      "secretStored": "encrypted",
+      "secretMissing": "not set",
+      "configure": "Configure",
+      "configureNamed": "Configure: {{name}}",
+      "emptyTitle": "No integrations connected",
+      "emptyKind": "Platonus, LDAP and other university systems",
+      "notConnected": "Not connected",
+      "emptyText": "For now users and groups are added by hand or by CSV import.",
+      "connect": "Connect"
+    }
+  }
+}

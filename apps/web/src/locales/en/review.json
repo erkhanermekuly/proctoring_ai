@@ -1,0 +1,159 @@
+{
+  "review": {
+    "queue": {
+      "eyebrow": "Human review",
+      "title": "Session review",
+      "intro": "Attempts with AI and browser events. A human decides every event.",
+      "bucketsLabel": "Review state",
+      "bucket": {
+        "needs_review": "Awaiting decision",
+        "inconclusive": "Inconclusive",
+        "escalated": "Escalated",
+        "resolved": "Review complete",
+        "all": "All"
+      },
+      "exam": "Exam",
+      "allExams": "All exams",
+      "eventType": "Event type",
+      "allTypes": "All types",
+      "listLabel": "Attempts to review",
+      "count_one": "{{count}} attempt",
+      "count_other": "{{count}} attempts",
+      "empty": "No attempts match the selected filters.",
+      "emptyPending": "Everything has been reviewed — no attempts are awaiting a decision.",
+      "pending_one": "{{count}} event awaits a decision",
+      "pending_other": "{{count}} events await a decision",
+      "matched_one": "{{count}} event matches the filter",
+      "matched_other": "{{count}} events match the filter",
+      "noPending": "All decided",
+      "escalated_one": "{{count}} escalated",
+      "escalated_other": "{{count}} escalated",
+      "top": "Main: {{title}}",
+      "lastEvent": "last event {{time}}",
+      "open": "Open review",
+      "loadMore": "Show more ({{shown}} of {{total}})",
+      "autoRefresh": "The list refreshes every 20 seconds.",
+      "noGroup": "no group"
+    },
+    "session": {
+      "breadcrumbLabel": "Breadcrumb",
+      "breadcrumb": "Session review",
+      "statusPending_one": "Awaiting decision · {{count}} event",
+      "statusPending_other": "Awaiting decision · {{count}} events",
+      "statusDone": "Review complete",
+      "statusEmpty": "No events to review",
+      "attempt": "attempt {{number}}",
+      "inProgress": "in progress",
+      "notStarted": "not started",
+      "score": "test result {{earned}} / {{possible}}",
+      "protocol": "Protocol CSV",
+      "protocolBusy": "Preparing the protocol…",
+      "finish": "Finish review",
+      "finishPending_one": "{{count}} event left to decide",
+      "finishPending_other": "{{count}} events left to decide",
+      "finishHint": "The review can be finished once every event has a decision.",
+      "loading": "Loading the attempt…",
+      "refresh": "Refresh"
+    },
+    "player": {
+      "title": "Event recording",
+      "noSelection": "Choose an event on the timeline or in the list on the right.",
+      "noClip": "There is no recording for this event",
+      "noClipHint": "Video clips are kept only when the exam policy enables event recording and the student's browser managed to upload them.",
+      "clipPending": "The clip is still uploading from the student's device.",
+      "chip": "{{lane}} · {{time}}",
+      "clipsLabel": "Recording clips of the event",
+      "clip": "Clip {{time}} · {{seconds}} s",
+      "onlyPending": "Only pending",
+      "shown": "On the timeline: {{shown}} of {{total}}"
+    },
+    "timeline": {
+      "label": "Attempt event timeline",
+      "title": "Attempt timeline",
+      "legend": "Colour shows event severity",
+      "lanes": {
+        "video": "Camera",
+        "audio": "Microphone",
+        "screen": "Browser",
+        "proctor": "Proctor"
+      },
+      "hints": {
+        "video": "face, gaze, phone",
+        "audio": "voices and speech",
+        "screen": "tabs, window, copying",
+        "proctor": "manual marks"
+      },
+      "laneEmpty": "no events",
+      "count_one": "{{count}} event",
+      "count_other": "{{count}} events",
+      "marker": "{{title}}, {{time}}, {{band}}, {{status}}",
+      "empty": "There are no events on the timeline.",
+      "axis": "Time since the attempt started"
+    },
+    "trust": {
+      "hint": "100 − attempt risk"
+    },
+    "summary": {
+      "title": "Automatic summary",
+      "note": "Compiled from the attempt's events without human input; it is not a decision.",
+      "events_one": "{{count}} event over {{minutes}} min of the attempt.",
+      "events_other": "{{count}} events over {{minutes}} min of the attempt.",
+      "none": "No events to review were recorded during the attempt.",
+      "main": "The most serious is “{{title}}” at {{time}} (level “{{band}}”).",
+      "progress": "Decided {{decided}} of {{total}}, awaiting — {{pending}}.",
+      "allDone": "Every event has a decision.",
+      "technical_one": "Plus {{count}} technical failure — not a violation.",
+      "technical_other": "Plus {{count}} technical failures — not violations.",
+      "confirmed": "Confirmed {{count}}",
+      "rejected": "False {{count}}",
+      "pending": "Awaiting {{count}}"
+    },
+    "incident": {
+      "selected": "{{band}} · selected",
+      "technical": "Technical failure",
+      "range": "{{from}} – {{to}}",
+      "confidence": "AI confidence",
+      "noConfidence": "Confidence was not estimated",
+      "facts": "Events: {{count}} · duration {{seconds}} s · source: {{source}}.",
+      "quality": "Input quality — {{value}}%.",
+      "note": "Proctor's note: {{note}}",
+      "escalated": "Escalated: {{to}}. {{note}}",
+      "comment": "Proctor's comment",
+      "commentPlaceholder": "For example: a relative entered the frame, the student did not react",
+      "commentHint": "At least 10 characters. The comment is stored with the decision and written to the audit log.",
+      "confirm": "Confirm the violation",
+      "reject": "False positive",
+      "saving": "Saving…",
+      "more": "Other decisions",
+      "inconclusive": "Mark as inconclusive",
+      "inconclusiveHint": "The event stays in review; the decision can be revisited.",
+      "saved": "Decision saved: {{decision}}.",
+      "decision": "Decision: {{decision}}",
+      "decisionBy": "{{name}}, {{time}}",
+      "decisionComment": "Comment: {{text}}",
+      "decided": "A decision on this event has already been made.",
+      "technicalHint": "A technical failure is not a violation and cannot be confirmed.",
+      "clipsLabel": "Event recordings",
+      "clipShow": "Show clip {{time}}",
+      "decisions": {
+        "CONFIRMED": "violation confirmed",
+        "REJECTED": "false positive",
+        "INCONCLUSIVE": "inconclusive"
+      }
+    },
+    "events": {
+      "title": "All events · {{count}}",
+      "order": "by time",
+      "select": "{{title}}, {{time}}",
+      "status": {
+        "pending": "Pending",
+        "confirmed": "Violation",
+        "rejected": "False",
+        "inconclusive": "Unclear",
+        "appealed": "Appeal",
+        "resolved": "Closed",
+        "technical": "Tech. failure"
+      }
+    }
+  }
+}

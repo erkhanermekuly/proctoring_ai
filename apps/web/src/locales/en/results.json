@@ -1,0 +1,22 @@
+{
+  "results": {
+    "eyebrow": "Student area",
+    "title": "My results",
+    "intro": "All your attempts and results, following the rules chosen by your teacher.",
+    "attempt": "Attempt {{number}}",
+    "submittedAt": "Submitted",
+    "score": "Result",
+    "scoreValue": "{{earned}} of {{possible}}",
+    "grading": "Answer review",
+    "state": {
+      "NOT_FINISHED": "The attempt is not finished yet.",
+      "HIDDEN": "Your teacher does not publish scores for this exam.",
+      "AWAITING_GRADING": "The result will appear after your teacher has reviewed the answers.",
+      "PRELIMINARY": "Preliminary result: some answers are still being reviewed.",
+      "FINAL": "Final result."
+    },
+    "none": "Your attempts will appear here once an exam starts.",
+    "noneTitle": "No attempts yet",
+    "privacy": "Automatic proctoring signals do not affect your score: a person reviews any disputed episode, and confirmed incidents can be appealed."
+  }
+}

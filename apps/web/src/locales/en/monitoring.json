@@ -1,0 +1,231 @@
+{
+  "monitoring": {
+    "selectedSessionOf": "Session: {{name}}",
+    "selected": "Selected",
+    "autoRefresh": "Refreshes every {{seconds}} s; the selected session updates in real time.",
+    "sort": {
+      "label": "Sort",
+      "risk": "By risk",
+      "name": "By name",
+      "status": "By status",
+      "created": "By start time"
+    },
+    "view": {
+      "label": "List view",
+      "table": "Table",
+      "cards": "Cards"
+    },
+    "sensors": {
+      "title": "Devices",
+      "camera": "Camera",
+      "microphone": "Microphone",
+      "screen": "Screen",
+      "ai": "AI",
+      "fullscreen": "Full screen",
+      "network": {
+        "active": "connected",
+        "inactive": "no connection",
+        "not_required": "—"
+      },
+      "identity": "Identity",
+      "fps": "{{fps}} fps",
+      "updated": "Updated {{time}}",
+      "none": "No device status received yet.",
+      "state": {
+        "active": "working",
+        "inactive": "not working",
+        "starting": "connecting",
+        "not_required": "not required",
+        "unavailable": "unavailable",
+        "stopped": "stopped",
+        "disabled": "disabled by policy",
+        "unknown": "no data"
+      },
+      "fullscreenState": {
+        "on": "on",
+        "off": "off"
+      }
+    },
+    "identityStatus": {
+      "NONE": "not completed",
+      "CAPTURED": "awaiting review",
+      "VERIFIED": "verified",
+      "REJECTED": "new photo needed"
+    },
+    "identityCheckStatus": {
+      "CAPTURED": "Awaiting decision",
+      "VERIFIED": "Verified",
+      "REJECTED": "Rejected"
+    },
+    "identityReview": {
+      "noPermission": "Only staff with the identity review permission can view the photos.",
+      "livenessPassed": "Movement check passed",
+      "livenessFailed": "Movement check not passed ({{reason}})",
+      "livenessMissing": "No movement check details",
+      "livenessReason": {
+        "TIMEOUT": "the turn was not recognised in time",
+        "DETECTOR_UNAVAILABLE": "the detector is unavailable in the browser",
+        "QUALITY_NOT_REACHED": "picture quality was insufficient",
+        "NOT_ATTEMPTED": "not performed",
+        "UNKNOWN": "no reason given"
+      },
+      "quality": "picture quality {{value}}",
+      "rationale": "Decision rationale",
+      "rationaleHint": "At least 3 characters; recorded in the audit log.",
+      "rationaleShown": "Rationale: {{text}}",
+      "verify": "Verify identity",
+      "reject": "Reject and request a new photo",
+      "deleted": "The photo was removed by retention.",
+      "reference": "Student's reference photo (taken at first sign-in)",
+      "faceDecision": {
+        "MATCH": "Match",
+        "MISMATCH": "No match",
+        "MANUAL_REVIEW": "Manual check needed"
+      },
+      "face": {
+        "MATCH": "Reference comparison: similarity {{similarity}} (threshold {{threshold}}).",
+        "MISMATCH": "Reference comparison: similarity {{similarity}} is below the threshold {{threshold}} — compare the photo with the reference and an ID document."
+      },
+      "faceManual": {
+        "NO_REFERENCE": "The student has no reference photo — compare the photo with an ID document.",
+        "ENGINE_UNAVAILABLE": "Automatic comparison was unavailable — compare the photo with the reference.",
+        "REFERENCE_INCOMPATIBLE": "The reference was taken with another model version — compare by hand or ask an administrator to reset it.",
+        "UNKNOWN": "No automatic comparison — a manual check is needed."
+      },
+      "autoVerified": "Confirmed automatically against the reference. The decision can be reviewed."
+    },
+    "escalatedCount_one": "{{count}} escalation",
+    "escalatedCount_other": "{{count}} escalations",
+    "cardIncidents": "Open incidents: {{open}} · technical: {{technical}}",
+    "sessionIncidents": "Session incidents",
+    "technicalList": "Technical events",
+    "technicalHint": "Lost network, camera or microphone are technical events: they are shown for context but are not treated as violations.",
+    "terminationReason": "reason for ending: {{reason}}",
+    "terminationReasons": {
+      "OFFLINE_POLICY": "no connection for too long (exam policy)",
+      "WINDOW_CLOSED": "the exam window closed before the attempt started"
+    },
+    "mode": {
+      "summary": "Proctoring mode: {{modes}}",
+      "label": "Mode: {{mode}}",
+      "recordedNote": "Review of recordings: there is no live monitoring. While the attempt is running, messages, manual incidents, escalation and early termination are unavailable; incidents are reviewed after it ends.",
+      "reviewAfterExam": "A decision on this incident can be made after the attempt ends: in “Review of recordings” mode incidents are reviewed after the exam."
+    },
+    "incidentKind": {
+      "AUTO": "Automatic",
+      "MANUAL": "Proctor note",
+      "TECHNICAL": "Technical"
+    },
+    "filters": {
+      "all": "All",
+      "status": "Status",
+      "eventType": "Event type",
+      "kind": "Kind",
+      "escalated": "Escalated",
+      "onlyExam": "Selected exam only"
+    },
+    "queueResults": "Incidents found",
+    "queueHint": "Refreshes automatically every 20 seconds.",
+    "loadMore": "Show more ({{shown}} of {{total}} shown)",
+    "risk": {
+      "noData": "no data",
+      "carryOver": "Previously recorded signals",
+      "contribution": "contribution {{value}} of 100",
+      "explain": "Each signal's contribution fades over time; the contributions add up to the score. A person makes the decision."
+    },
+    "timeline": {
+      "title": "Event timeline",
+      "hint": "All session events in time order; decisions never change the original records.",
+      "empty": "No events yet.",
+      "duration": "duration {{seconds}} s",
+      "source": {
+        "browser": "browser",
+        "sensor": "device",
+        "client_ai": "on-device AI",
+        "proctor": "proctor"
+      }
+    },
+    "evidence": {
+      "clipLabel": "Recording from {{time}}",
+      "codec": "codec {{codec}}",
+      "play": "Watch recording",
+      "showPhoto": "Show photo",
+      "hide": "Hide",
+      "download": "Download",
+      "notUploaded": "The recording is still uploading from the student's device.",
+      "status": {
+        "PENDING": "uploading",
+        "AVAILABLE": "available",
+        "DELETED": "deleted"
+      }
+    },
+    "control": {
+      "title": "Session control",
+      "messagesTitle": "Messages to the student",
+      "messagesHint": "Neutral messages; the student sees them on the exam screen and confirms reading.",
+      "messageLabel": "Message text",
+      "messageHint": "Up to 1000 characters. Keep it neutral, without accusations.",
+      "send": "Send message",
+      "messageSent": "Message sent.",
+      "acknowledged": "read {{time}}",
+      "notAcknowledged": "not read yet",
+      "manualTitle": "Manual incident",
+      "manualName": "What is observed",
+      "manualSeverity": "Severity",
+      "manualNote": "Comment (optional)",
+      "manualCreate": "Create incident",
+      "manualCreated": "The incident has been created and awaits a decision.",
+      "escalateTitle": "Escalate",
+      "escalateTarget": {
+        "TEACHER": "To the teacher",
+        "COMMITTEE": "To the exam committee"
+      },
+      "escalatedTo": {
+        "TEACHER": "With the teacher",
+        "COMMITTEE": "With the committee"
+      },
+      "escalateNote": "Comment for the recipient",
+      "escalate": "Escalate",
+      "escalated": "The incident has been escalated.",
+      "escalatedInfo": "Escalated: {{to}}. {{note}}",
+      "terminateTitle": "End the session early",
+      "terminateHint": "Use only for a confirmed serious violation. Answers will be graded and the reason recorded in the audit log.",
+      "terminate": "End session…",
+      "terminateConfirmTitle": "End the session of {{name}}?",
+      "terminateText": "The student will no longer be able to answer. This cannot be undone.",
+      "terminateReason": "Reason for ending",
+      "terminateReasonHint": "At least 10 characters; reviewers will see the reason.",
+      "terminateReasonTooShort": "Enter a reason of at least 10 characters.",
+      "terminateConfirm": "End session"
+    },
+    "partialList": "Showing the first {{shown}} of {{total}} participants in the selected sort order.",
+    "live": {
+      "title": "Live now",
+      "intro": "Exams with unfinished attempts across all exams you can access; refreshed every {{seconds}} s.",
+      "empty": "No attempts are in progress right now.",
+      "exam": "Exam",
+      "active": "In progress",
+      "offline": "Offline",
+      "waiting": "Preparing",
+      "incidents": "Incidents to review",
+      "maxRisk": "Highest risk",
+      "actions": "Actions",
+      "open": "Open",
+      "until": "window until {{time}}",
+      "escalated_one": "{{count}} escalation",
+      "escalated_other": "{{count}} escalations",
+      "truncated": "Only part of the attempts is shown: open the exam to see all participants."
+    }
+  },
+  "incidents": {
+    "countLabel_one": "{{count}} incident",
+    "countLabel_other": "{{count}} incidents"
+  },
+  "errors": {
+    "codes": {
+      "LIVE_PROCTORING_DISABLED": "In “Review of recordings” mode there is no live monitoring: messages, manual incidents, escalation and early termination are unavailable while the attempt is running.",
+      "REVIEW_AFTER_EXAM": "In “Review of recordings” mode a decision on an incident is made after the attempt ends.",
+      "MEDIA_NOT_FOUND": "The file was not found or is not available."
+    }
+  }
+}

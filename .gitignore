@@ -1,40 +1,30 @@
-# Python
-__pycache__/
-*.py[cod]
+.env
 .venv/
-*.egg-info/
+__pycache__/
 .pytest_cache/
 .ruff_cache/
-.mypy_cache/
-htmlcov/
-.coverage
-
-# Node
+*.py[cod]
 node_modules/
 dist/
-build/
-*.tsbuildinfo
-.vite/
-playwright-report/
-test-results/
-
-# Env / secrets
-.env
-.env.*
-!.env.example
-*.pem
-*.key
-
-# Data
-data/
-infra/docker/volumes/
-*.sqlite3
-*.db
-
-# IDE
-.idea/
-.vscode/
+coverage/
 .DS_Store
+*.log
 
-# Самоподписанные сертификаты стенда разработки (scripts/gen-dev-cert.sh)
-infra/docker/nginx/certs/
+
+# Build outputs and generated config that must not be committed
+*.tsbuildinfo
+apps/web/vite.config.js
+apps/web/vite.config.d.ts
+
+# Local environment overrides and backups
+.env.*.local
+*.age
+backups/
+
+# TLS material (infra/tls/make-dev-cert.sh output, issued certificates and keys)
+infra/tls/certs/
+*.key
+*.csr
+# Offline delivery bundles (infra/release/make-bundle.sh)
+proctoring-bundle*/
+proctoring-images-*.tar.gz
