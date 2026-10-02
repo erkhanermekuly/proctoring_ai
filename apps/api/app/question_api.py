@@ -11,11 +11,13 @@ from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.evidence_storage import EvidenceStorage, get_evidence_storage
+from app.exam_bank_sync import sync_bank_exams
 from app.models import AnswerOption, Question, QuestionType
 from app.question_attachments_api import copy_attachments, remove_quietly
 from app.question_attachments_api import router as attachments_router
 from app.question_bank_api import READ_PERMISSIONS
 from app.question_bank_api import router as banks_router
+from app.question_generation_api import router as generation_router
 from app.question_rules import normalize_tags
 from app.question_service import (
     authoring_response,
@@ -147,6 +149,7 @@ async def create_question(
         object_id=question.id,
         new_values={"bank_id": bank.id, "question_type": payload.question_type},
     )
+    await sync_bank_exams(db, bank.id)
     await db.commit()
     return await authoring_response(db, principal, await load_question(db, question.id))
 
@@ -230,6 +233,7 @@ async def set_active(
             old_values={"is_active": not active},
             new_values={"is_active": active},
         )
+        await sync_bank_exams(db, question.bank_id)
         await db.commit()
     return question
 
@@ -315,6 +319,7 @@ async def duplicate_question(
             object_id=copy_id,
             new_values={"source_question_id": question_id, "attachments": len(copied_keys)},
         )
+        await sync_bank_exams(db, copy.bank_id)
         await db.commit()
     except Exception:
         await db.rollback()
@@ -327,3 +332,4 @@ async def duplicate_question(
 router.include_router(banks_router)
 router.include_router(attachments_router)
 router.include_router(transfer_router)
+router.include_router(generation_router)

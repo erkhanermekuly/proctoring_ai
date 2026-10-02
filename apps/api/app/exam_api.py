@@ -16,6 +16,7 @@ from app.audit import add_audit_log
 from app.authz import (
     OVERSEE_PERMISSION,
     accessible_exam_filter,
+    authorize_bank,
     authorize_exam,
     can_manage_exam,
     managed_exam_ids,
@@ -24,12 +25,14 @@ from app.db import get_db
 from app.dependencies import Principal, current_principal, require_permission
 from app.errors import api_error
 from app.exam_assignments_api import router as assignments_router
+from app.exam_bank_sync import sync_exam_with_bank
 from app.exam_service import (
     ensure_policy,
     ensure_questions_available,
     ensure_window,
     exam_detail,
     exam_values,
+    load_exam_with_questions,
     not_editable,
     publish_problems,
     set_exam_questions,
@@ -95,6 +98,8 @@ async def create_exam(
     ensure_window(payload.starts_at, payload.ends_at)
     await ensure_questions_available(db, principal, payload.question_ids, set())
     await ensure_policy(db, organization_id, payload.policy_id)
+    if payload.question_bank_id is not None:
+        await authorize_bank(db, principal, payload.question_bank_id)
     exam = Exam(
         organization_id=organization_id,
         title=payload.title.strip(),
@@ -114,12 +119,14 @@ async def create_exam(
         results_visibility=payload.results_visibility,
         policy_id=payload.policy_id,
         questions_per_attempt=payload.questions_per_attempt,
+        question_bank_id=payload.question_bank_id,
         created_by=actor_id,
     )
     db.add(exam)
     await db.flush()
     exam_id = exam.id
     await set_exam_questions(db, exam_id, payload.question_ids)
+    await sync_exam_with_bank(db, exam)
     add_audit_log(
         db,
         request=request,
@@ -234,6 +241,8 @@ async def update_exam(
     ensure_window(starts_at, ends_at)
     if "policy_id" in changes:
         await ensure_policy(db, organization_id, changes["policy_id"])
+    if changes.get("question_bank_id") is not None:
+        await authorize_bank(db, principal, changes["question_bank_id"])
     old = exam_values(exam)
     old_question_ids = [question.id for question in exam.questions]
     if question_ids is not None:
@@ -247,6 +256,7 @@ async def update_exam(
     exam.updated_at = utc_now()
     if question_ids is not None and question_ids != old_question_ids:
         await set_exam_questions(db, exam_id, question_ids)
+    await sync_exam_with_bank(db, exam)
     new = exam_values(exam)
     old_values = {key: value for key, value in old.items() if new[key] != value}
     new_values = {key: new[key] for key in old_values}
@@ -292,6 +302,10 @@ async def publish_exam(
         return staff_exam_response(exam, True)
     if exam.status != ExamStatus.DRAFT:
         raise not_editable(exam)
+    if exam.question_bank_id:
+        # Экзамен по предмету: перед публикацией — актуальный состав вопросов банка.
+        await sync_exam_with_bank(db, exam)
+        exam = await load_exam_with_questions(db, exam_id) or exam
     problems = publish_problems(exam, list(exam.questions))
     if problems:
         raise api_error(409, "EXAM_NOT_READY", "Exam cannot be published yet", errors=problems)

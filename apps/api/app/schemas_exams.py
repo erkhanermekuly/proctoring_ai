@@ -214,6 +214,8 @@ class ExamUpdateRequest(BaseModel):
     results_visibility: ResultsVisibilityValue | None = None
     policy_id: str | None = Field(default=None, max_length=36)
     questions_per_attempt: int | None = Field(default=None, ge=1, le=1000)
+    # null — отвязать экзамен от банка (вопросы остаются в экзамене).
+    question_bank_id: str | None = Field(default=None, max_length=36)
 
     @model_validator(mode="after")
     def validate_nulls(self) -> "ExamUpdateRequest":
@@ -314,3 +316,43 @@ class RetakeSkipped(BaseModel):
 class RetakeResponse(BaseModel):
     granted: list[ExamAssignmentRow]
     skipped: list[RetakeSkipped]
+
+
+# --- ИИ-генерация вопросов банка ----------------------------------------------------------------
+
+
+class QuestionGenerationRequest(BaseModel):
+    """POST /question-banks/{id}/generation: тема и число вопросов с одним правильным ответом."""
+
+    topic: str = Field(min_length=3, max_length=500)
+    count: int = Field(default=40, ge=1, le=200)
+    language: Literal["ru", "kk", "en"] = "ru"
+
+    @model_validator(mode="after")
+    def validate_topic(self) -> "QuestionGenerationRequest":
+        if not self.topic.strip():
+            raise ValueError("topic must not be blank")
+        return self
+
+
+class QuestionGenerationJobResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    bank_id: str
+    topic: str
+    language: str
+    requested: int
+    created_count: int
+    status: str
+    error: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class QuestionGenerationStateResponse(BaseModel):
+    """Доступна ли генерация (настроена модель) и последние задания банка."""
+
+    enabled: bool
+    max_per_job: int
+    jobs: list[QuestionGenerationJobResponse]

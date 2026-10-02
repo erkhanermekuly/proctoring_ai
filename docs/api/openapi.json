@@ -2464,6 +2464,18 @@
             ],
             "title": "Policy Id"
           },
+          "question_bank_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Bank Id"
+          },
           "question_ids": {
             "items": {
               "type": "string"
@@ -2708,6 +2720,17 @@
               }
             ],
             "title": "Policy Id"
+          },
+          "question_bank_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Bank Id"
           },
           "question_count": {
             "anyOf": [
@@ -3089,6 +3112,17 @@
             ],
             "title": "Policy Id"
           },
+          "question_bank_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Bank Id"
+          },
           "question_count": {
             "anyOf": [
               {
@@ -3276,6 +3310,18 @@
               }
             ],
             "title": "Policy Id"
+          },
+          "question_bank_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Bank Id"
           },
           "question_ids": {
             "anyOf": [
@@ -7058,6 +7104,138 @@
           "tags"
         ],
         "title": "QuestionExportItem",
+        "type": "object"
+      },
+      "QuestionGenerationJobResponse": {
+        "properties": {
+          "bank_id": {
+            "title": "Bank Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "requested": {
+            "title": "Requested",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bank_id",
+          "topic",
+          "language",
+          "requested",
+          "created_count",
+          "status",
+          "created_at"
+        ],
+        "title": "QuestionGenerationJobResponse",
+        "type": "object"
+      },
+      "QuestionGenerationRequest": {
+        "description": "POST /question-banks/{id}/generation: тема и число вопросов с одним правильным ответом.",
+        "properties": {
+          "count": {
+            "default": 40,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "language": {
+            "default": "ru",
+            "enum": [
+              "ru",
+              "kk",
+              "en"
+            ],
+            "title": "Language",
+            "type": "string"
+          },
+          "topic": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "title": "QuestionGenerationRequest",
+        "type": "object"
+      },
+      "QuestionGenerationStateResponse": {
+        "description": "Доступна ли генерация (настроена модель) и последние задания банка.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionGenerationJobResponse"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "max_per_job": {
+            "title": "Max Per Job",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "max_per_job",
+          "jobs"
+        ],
+        "title": "QuestionGenerationStateResponse",
         "type": "object"
       },
       "QuestionImportError": {
@@ -15625,6 +15803,151 @@
           }
         ],
         "summary": "Export Bank",
+        "tags": [
+          "questions",
+          "questions"
+        ]
+      }
+    },
+    "/api/v1/question-banks/{bank_id}/generation": {
+      "get": {
+        "operationId": "generation_state_api_v1_question_banks__bank_id__generation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bank_id",
+            "required": true,
+            "schema": {
+              "title": "Bank Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionGenerationStateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: QUESTION_BANK_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generation State",
+        "tags": [
+          "questions",
+          "questions"
+        ]
+      },
+      "post": {
+        "description": "Ставит задание в очередь (202); вопросы появляются в банке по мере генерации.",
+        "operationId": "start_generation_api_v1_question_banks__bank_id__generation_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bank_id",
+            "required": true,
+            "schema": {
+              "title": "Bank Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionGenerationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionGenerationJobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: QUESTION_BANK_NOT_FOUND"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: GENERATION_IN_PROGRESS"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: GENERATION_TOO_LARGE"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: AI_GENERATION_DISABLED"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Generation",
         "tags": [
           "questions",
           "questions"

@@ -274,6 +274,8 @@ class ExamCreateRequest(BaseModel):
     policy_id: str | None = Field(default=None, max_length=36)
     # Случайная выборка: сколько вопросов получает попытка (None — все).
     questions_per_attempt: int | None = Field(default=None, ge=1, le=1000)
+    # Экзамен по предмету: все активные вопросы банка входят в экзамен автоматически.
+    question_bank_id: str | None = Field(default=None, max_length=36)
 
     @model_validator(mode="after")
     def validate_window(self) -> "ExamCreateRequest":
@@ -310,6 +312,7 @@ class ExamSummaryResponse(BaseModel):
     results_visibility: str = "IMMEDIATE"
     policy_id: str | None = None
     questions_per_attempt: int | None = None
+    question_bank_id: str | None = None
     updated_at: datetime | None = None
     # Заполняются в ответах сотрудникам: число вопросов и право управлять экзаменом.
     question_count: int | None = None

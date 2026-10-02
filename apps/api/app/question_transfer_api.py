@@ -17,6 +17,7 @@ from app.authz import authorize_bank
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.exam_bank_sync import sync_bank_exams
 from app.models import AnswerOption, Question, uuid_str
 from app.question_rules import normalize_tags, question_problems
 from app.question_service import clean_difficulty
@@ -190,6 +191,8 @@ async def import_bank(
             object_id=bank_id,
             new_values={"created": len(created_ids), "errors": len(errors)},
         )
+        await db.flush()
+        await sync_bank_exams(db, bank.id)
         await db.commit()
     return QuestionImportResponse(
         created=len(valid),

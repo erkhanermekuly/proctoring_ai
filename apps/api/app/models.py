@@ -379,6 +379,35 @@ class AnswerOption(Base):
     position: Mapped[int] = mapped_column(Integer)
 
 
+class QuestionGenerationStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+
+
+class QuestionGenerationJob(Base):
+    """Задание ИИ-генерации вопросов в банк по теме (выполняет app/question_generation.py)."""
+
+    __tablename__ = "question_generation_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    bank_id: Mapped[str] = mapped_column(ForeignKey("question_banks.id"), index=True)
+    topic: Mapped[str] = mapped_column(String(500))
+    language: Mapped[str] = mapped_column(String(8), default="ru")
+    requested: Mapped[int] = mapped_column(Integer)
+    created_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(
+        String(16), default=QuestionGenerationStatus.PENDING, index=True
+    )
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now, onupdate=utc_now)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
 class Exam(Base):
     __tablename__ = "exams"
 
@@ -408,6 +437,11 @@ class Exam(Base):
     )
     # Случайная выборка: сколько вопросов получает каждая попытка (NULL — все).
     questions_per_attempt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Экзамен «по предмету»: все активные вопросы банка входят в экзамен автоматически
+    # (app/exam_bank_sync.py), каждой попытке — случайные questions_per_attempt из них.
+    question_bank_id: Mapped[str | None] = mapped_column(
+        ForeignKey("question_banks.id"), nullable=True, index=True
+    )
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now, onupdate=utc_now)

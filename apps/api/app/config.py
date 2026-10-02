@@ -93,6 +93,15 @@ class Settings(BaseSettings):
     db_pool_size: int = 20
     db_max_overflow: int = 40
     db_pool_timeout_seconds: int = 10
+    # ИИ-генерация вопросов банка (app/question_generation.py): OpenAI-совместимый
+    # /chat/completions — локальный Ollama/vLLM внутри организации. Пусто — функция выключена.
+    ai_questions_base_url: str | None = None
+    ai_questions_model: str = "qwen2.5:3b"
+    ai_questions_api_key: str | None = None
+    # Один запрос к модели — пачка вопросов; на CPU пачка генерируется минутами.
+    ai_questions_batch_size: int = Field(default=5, ge=1, le=20)
+    ai_questions_timeout_seconds: int = Field(default=900, ge=30, le=3600)
+    ai_questions_max_per_job: int = Field(default=60, ge=1, le=200)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

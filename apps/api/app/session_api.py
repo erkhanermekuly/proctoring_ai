@@ -21,13 +21,13 @@ from app.delivery_view import (
 )
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.exam_bank_sync import attempt_question_pool
 from app.grading import grade_session
 from app.models import (
     ACTIVE_SESSION_STATUSES,
     OPEN_SESSION_STATUSES,
     Exam,
     ExamAssignment,
-    ExamQuestion,
     ExamSession,
     ExamStatus,
     ProctoringPolicy,
@@ -188,15 +188,13 @@ async def create_session(
             ProctoringPolicy.organization_id == principal.organization_id, policy_filter
         )
     )
-    exam_question_ids = list(
-        await db.scalars(
-            select(ExamQuestion.question_id)
-            .where(ExamQuestion.exam_id == exam.id)
-            .order_by(ExamQuestion.position, ExamQuestion.question_id)
-        )
-    )
+    exam_question_ids = await attempt_question_pool(db, exam)
     session_id = uuid_str()
     selected = select_question_ids(session_id, exam_question_ids, exam.questions_per_attempt)
+    if selected is None and exam.question_bank_id:
+        # Экзамен по предмету: в нём могут остаться удалённые из банка вопросы — попытке
+        # явно перечисляются только активные.
+        selected = exam_question_ids
     snapshot = build_policy_snapshot(exam, policy, assignment)
     session = ExamSession(
         id=session_id,

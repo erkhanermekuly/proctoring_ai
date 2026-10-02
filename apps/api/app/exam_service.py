@@ -204,6 +204,7 @@ EXAM_FIELDS = (
     "results_visibility",
     "policy_id",
     "questions_per_attempt",
+    "question_bank_id",
 )
 
 

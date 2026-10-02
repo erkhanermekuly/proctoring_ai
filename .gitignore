@@ -28,3 +28,6 @@ infra/tls/certs/
 # Offline delivery bundles (infra/release/make-bundle.sh)
 proctoring-bundle*/
 proctoring-images-*.tar.gz
+
+# Local language model for AI question generation (infra/scripts/fetch-llm-model.sh)
+models/llm/

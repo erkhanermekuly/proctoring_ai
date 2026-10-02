@@ -90,10 +90,15 @@ x-api-environment: &api-environment
   FACE_CAPTURE_RATE_LIMIT_PER_MINUTE: ${FACE_CAPTURE_RATE_LIMIT_PER_MINUTE:-10}
   LIVE_VIEW_ENABLED: ${LIVE_VIEW_ENABLED:-true}
   LIVE_ICE_SERVERS: ${LIVE_ICE_SERVERS:-}
-  LIVE_VIEW_ENABLED: ${LIVE_VIEW_ENABLED:-true}
-  LIVE_ICE_SERVERS: ${LIVE_ICE_SERVERS:-}
   ANSWER_VALUE_MAX_BYTES: ${ANSWER_VALUE_MAX_BYTES:-65536}
   EVENT_PAYLOAD_MAX_BYTES: ${EVENT_PAYLOAD_MAX_BYTES:-8192}
+  # AI question generation (profile "ai": services llm + question-ai). Empty URL — feature off.
+  AI_QUESTIONS_BASE_URL: ${AI_QUESTIONS_BASE_URL:-}
+  AI_QUESTIONS_MODEL: ${AI_QUESTIONS_MODEL:-qwen2.5:3b}
+  AI_QUESTIONS_API_KEY: ${AI_QUESTIONS_API_KEY:-}
+  AI_QUESTIONS_BATCH_SIZE: ${AI_QUESTIONS_BATCH_SIZE:-5}
+  AI_QUESTIONS_TIMEOUT_SECONDS: ${AI_QUESTIONS_TIMEOUT_SECONDS:-900}
+  AI_QUESTIONS_MAX_PER_JOB: ${AI_QUESTIONS_MAX_PER_JOB:-60}
   EVENT_PAST_TOLERANCE_MINUTES: ${EVENT_PAST_TOLERANCE_MINUTES:-5}
   EVENT_CLOCK_SKEW_SECONDS: ${EVENT_CLOCK_SKEW_SECONDS:-120}
   SUBMISSION_GRACE_SECONDS: ${SUBMISSION_GRACE_SECONDS:-60}
@@ -396,6 +401,65 @@ services:
           pids: 128
           cpus: "${WORKER_CPUS:-1}"
           memory: ${WORKER_MEMORY_LIMIT:-384M}
+
+  llm:
+    # Local language model for AI question generation: llama.cpp server, OpenAI-compatible
+    # /v1/chat/completions on CPU, internal network only (no egress). Profile "ai"; the GGUF file
+    # is fetched once with infra/scripts/fetch-llm-model.sh into LLM_MODEL_DIR.
+    image: ${LLM_IMAGE:-ghcr.io/ggml-org/llama.cpp:server}
+    profiles: ["ai"]
+    restart: unless-stopped
+    logging: *default-logging
+    command: ["-m", "/models/${LLM_MODEL_FILE:-qwen2.5-3b-instruct-q4_k_m.gguf}", "--host", "0.0.0.0", "--port", "8080", "-c", "${LLM_CONTEXT:-4096}", "-t", "${LLM_THREADS:-3}", "--alias", "${AI_QUESTIONS_MODEL:-qwen2.5:3b}"]
+    volumes:
+      - ${LLM_MODEL_DIR:-../../models/llm}:/models:ro
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 2m
+    deploy:
+      resources:
+        limits:
+          pids: 128
+          cpus: "${LLM_CPUS:-3}"
+          memory: ${LLM_MEMORY_LIMIT:-3G}
+
+  question-ai:
+    # AI question generation jobs (app.question_generation): takes queued jobs, asks the llm
+    # service in batches and saves questions into the bank. Profile "ai"; set
+    # AI_QUESTIONS_BASE_URL=http://llm:8080/v1 so that the API offers the feature.
+    image: *api-image
+    pull_policy: never
+    <<: *app-hardening
+    profiles: ["ai"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    command: ["python", "-m", "app.question_generation", "--loop"]
+    environment:
+      <<: *api-environment
+      SERVICE_NAME: question-ai
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      mysql:
+        condition: service_healthy
+      llm:
+        condition: service_started
+    networks:
+      - backend
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          pids: 64
+          cpus: "0.5"
+          memory: 256M
 
   bootstrap:
     # First run / after upgrades (idempotent): docker compose --profile bootstrap run --rm bootstrap
