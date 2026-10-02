@@ -35,6 +35,7 @@ from app.media import issue_media_url
 from app.metrics import record_evidence_upload, record_evidence_upload_failure
 from app.models import (
     EvidenceArtifact,
+    EvidenceKind,
     EvidenceStatus,
     IncidentEvent,
     uuid_str,
@@ -246,6 +247,7 @@ async def list_evidence(
             .where(
                 EvidenceArtifact.session_id == session.id,
                 EvidenceArtifact.status != EvidenceStatus.DELETED,
+                EvidenceArtifact.kind == EvidenceKind.CLIP,
             )
             .order_by(EvidenceArtifact.started_at)
         )

@@ -210,12 +210,17 @@ def test_retention_respects_legal_hold(
             artifact = await db.get(EvidenceArtifact, evidence_id)
             return removed, artifact.status
 
-    # Подтверждённый инцидент удерживает доказательства.
+    # Подтверждённый инцидент удерживает доказательства до конца окна апелляции:
+    # срок хранения строки сдвигается на эту дату.
     assert asyncio.run(expire_and_purge()) == (0, "AVAILABLE")
 
     async def release_hold_and_purge() -> tuple[int, str]:
         async with session_factory() as db:
+            # Спор закрыт без UPHELD (удержание снято) и срок хранения прошёл.
             await db.execute(update(ProctoringIncident).values(status="RESOLVED"))
+            await db.execute(
+                update(EvidenceArtifact).values(expires_at=utc_now() - timedelta(minutes=1))
+            )
             await db.commit()
             removed = await purge_expired_evidence(db, storage)
             artifact = await db.get(EvidenceArtifact, evidence_id)

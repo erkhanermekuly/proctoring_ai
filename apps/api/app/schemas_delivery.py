@@ -37,6 +37,9 @@ class ProctoringBlockResponse(BaseModel):
     # evidence — по снимку политики попытки, снимок проверки личности — по настройке сервера.
     evidence_retention_days: int | None = None
     identity_retention_days: int | None = None
+    # Полная запись попытки фрагментами (POST /sessions/{id}/recording) и её битрейт видео.
+    full_recording: bool = False
+    recording_video_bps: int | None = None
 
 
 class DeliveryLimitsResponse(BaseModel):

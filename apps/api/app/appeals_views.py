@@ -10,6 +10,7 @@ from app.incidents import incident_responses
 from app.models import (
     Appeal,
     EvidenceArtifact,
+    EvidenceKind,
     EvidenceStatus,
     Exam,
     ExamSession,
@@ -81,6 +82,7 @@ async def appeal_evidence(
         .where(
             EvidenceArtifact.session_id == incident.session_id,
             EvidenceArtifact.status == EvidenceStatus.AVAILABLE,
+            EvidenceArtifact.kind == EvidenceKind.CLIP,
         )
         .order_by(EvidenceArtifact.started_at)
     )

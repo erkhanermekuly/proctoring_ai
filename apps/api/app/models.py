@@ -694,6 +694,13 @@ class RiskSnapshot(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
 
+class EvidenceKind(StrEnum):
+    # Клип вокруг события (7 с до и после триггера).
+    CLIP = "CLIP"
+    # Фрагмент полной записи попытки (app/recording_api.py), по порядку segment_index.
+    RECORDING = "RECORDING"
+
+
 class EvidenceArtifact(Base):
     __tablename__ = "evidence_artifacts"
     __table_args__ = (
@@ -716,6 +723,8 @@ class EvidenceArtifact(Base):
     started_at: Mapped[datetime] = mapped_column(UTCDateTime)
     ended_at: Mapped[datetime] = mapped_column(UTCDateTime)
     trigger_event_ids: Mapped[list[str]] = mapped_column(JSON)
+    kind: Mapped[str] = mapped_column(String(16), default=EvidenceKind.CLIP, server_default="CLIP")
+    segment_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     uploaded_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)

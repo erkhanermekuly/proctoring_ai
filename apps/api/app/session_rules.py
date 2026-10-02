@@ -62,7 +62,8 @@ class PolicySettings(BaseModel):
     # пока нет связи) или завершить через offline_terminate_minutes.
     offline_action: Literal["CONTINUE", "PAUSE", "TERMINATE"] = "CONTINUE"
     offline_terminate_minutes: int = Field(default=15, ge=1, le=240)
-    retention_days: int = Field(default=30, ge=1, le=3650)
+    # Срок хранения записей = окно подачи апелляции (app/evidence_retention.py).
+    retention_days: int = Field(default=14, ge=1, le=3650)
     # Профиль риска CUSTOM: собственные веса академических сигналов (0–1) вместо весов по
     # умолчанию (risk_engine.WEIGHTS, GET /policies/risk-defaults); не указанные сигналы
     # сохраняют вес по умолчанию. Остальные профили это поле не используют.
@@ -261,6 +262,8 @@ def build_policy_snapshot(
         if assignment is not None and assignment.access_until is not None
         else None,
         "settings": settings.model_dump(),
+        # Полная запись попытки (настройка сервера на момент создания сессии).
+        "full_recording": get_settings().session_recording_enabled,
     }
 
 
@@ -359,6 +362,8 @@ def proctoring_block(session: ExamSession) -> dict[str, Any]:
         else None,
         "evidence_retention_days": snapshot_retention_days(session),
         "identity_retention_days": get_settings().identity_check_retention_days,
+        "full_recording": bool(snapshot.get("full_recording", False)),
+        "recording_video_bps": get_settings().session_recording_video_bps,
     }
 
 

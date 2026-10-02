@@ -15,10 +15,11 @@ from app.appeals_service import resolve
 from app.appeals_views import appeal_detail, appeal_rows_query, summary
 from app.audit import add_audit_log
 from app.authz import accessible_exam_filter, owned_session
-from app.broker import publish_session_event
+from app.broker import iso_z, publish_session_event
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.evidence_retention import appeal_window_end
 from app.models import (
     Appeal,
     AppealStatus,
@@ -55,8 +56,13 @@ APPEAL_STATUSES = {item.value for item in AppealStatus}
 
 
 def student_incident(
-    incident: ProctoringIncident, appeal: Appeal | None
+    incident: ProctoringIncident, appeal: Appeal | None, session: ExamSession | None = None
 ) -> StudentIncidentResponse:
+    appeal_until = (
+        appeal_window_end(session, incident)
+        if session is not None and appeal is None and incident.status == IncidentStatus.CONFIRMED
+        else None
+    )
     return StudentIncidentResponse(
         id=incident.id,
         title=incident.title,
@@ -71,6 +77,7 @@ def student_incident(
         appeal_rationale=appeal.rationale if appeal else None,
         resolution_rationale=appeal.resolution_rationale if appeal else None,
         resolved_at=appeal.resolved_at if appeal else None,
+        appeal_until=appeal_until,
     )
 
 
@@ -98,7 +105,7 @@ async def my_session_incidents(
         appeal.incident_id: appeal
         for appeal in await db.scalars(select(Appeal).where(Appeal.session_id == session.id))
     }
-    return [student_incident(item, appeals.get(item.id)) for item in incidents]
+    return [student_incident(item, appeals.get(item.id), session) for item in incidents]
 
 
 @router.post("/incidents/{incident_id}/appeal", response_model=StudentIncidentResponse)
@@ -112,7 +119,7 @@ async def appeal_incident(
     organization_id, student_id = principal.organization_id, principal.user.id
     row = (
         await db.execute(
-            select(ProctoringIncident, ExamSession.status)
+            select(ProctoringIncident, ExamSession)
             .join(ExamSession, ExamSession.id == ProctoringIncident.session_id)
             .where(
                 ProctoringIncident.id == incident_id,
@@ -124,14 +131,23 @@ async def appeal_incident(
     ).first()
     if row is None:
         raise api_error(404, "INCIDENT_NOT_FOUND", "Incident not found")
-    incident, session_status = row
-    if session_status not in FINISHED_SESSION_STATUSES:
+    incident, session = row
+    if session.status not in FINISHED_SESSION_STATUSES:
         raise api_error(409, "APPEAL_NOT_ALLOWED", "Appeals are accepted after the exam")
     # Повторная подача: по контракту APPEAL_EXISTS (статус инцидента уже APPEALED/RESOLVED).
     if await db.scalar(select(Appeal.id).where(Appeal.incident_id == incident_id)) is not None:
         raise api_error(409, "APPEAL_EXISTS", "The incident has already been appealed")
     if incident.status != IncidentStatus.CONFIRMED:
         raise api_error(409, "INCIDENT_NOT_APPEALABLE", "Only confirmed incidents can be appealed")
+    appeal_until = appeal_window_end(session, incident)
+    if utc_now() > appeal_until:
+        # Окно апелляции = срок хранения записи: после него запись удалена, спор невозможен.
+        raise api_error(
+            409,
+            "APPEAL_WINDOW_CLOSED",
+            "The appeal period has ended",
+            appeal_until=iso_z(appeal_until),
+        )
     session_id = incident.session_id
     appeal = Appeal(
         id=uuid_str(),
@@ -146,7 +162,7 @@ async def appeal_incident(
     db.add(appeal)
     incident.status = IncidentStatus.APPEALED
     incident.updated_at = appeal.created_at
-    result = student_incident(incident, appeal)
+    result = student_incident(incident, appeal, session)
     add_audit_log(
         db,
         request=request,

@@ -32,6 +32,7 @@ from app.models import (
     uuid_str,
 )
 from app.proctor_control_api import router as control_router
+from app.recording_api import router as recording_router
 from app.risk_engine import calculate_risk
 from app.schemas import EventBatchRequest, EventBatchResponse, SessionRiskResponse
 from app.session_rules import (
@@ -386,5 +387,6 @@ async def get_session_risk(
 
 
 router.include_router(evidence_router)
+router.include_router(recording_router)
 router.include_router(incident_router)
 router.include_router(control_router)

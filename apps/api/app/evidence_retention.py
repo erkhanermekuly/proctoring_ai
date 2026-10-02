@@ -1,8 +1,11 @@
 """Retention: удаление устаревших evidence и снимков личности с учётом legal hold.
 
-Правила удержания evidence (по сессии):
-- инцидент CONFIRMED или APPEALED — хранится, пока спор не решён;
-- RESOLVED с решением UPHELD — ещё retention_days политики сессии после решения;
+Правила удержания evidence (по сессии); retention_days политики — это и срок хранения записи,
+и окно подачи апелляции:
+- инцидент APPEALED (апелляция на рассмотрении) — хранится, пока спор не решён;
+- CONFIRMED — ещё retention_days после решения проверяющего (окно апелляции), затем запись
+  удаляется, а апелляция больше не принимается (appeals_api.appeal_window);
+- RESOLVED с решением UPHELD — ещё retention_days после решения комиссии;
 - решения OVERTURNED/REJECTED удержание снимают (обычный срок).
 Снимки личности (биометрия) удерживаются только на время рассмотрения апелляции.
 Объект удаляется из хранилища независимо от статуса строки (PENDING тоже): объект мог быть
@@ -38,7 +41,7 @@ logger = logging.getLogger(__name__)
 BATCH_SIZE = 500
 STALE_PENDING_EVIDENCE = timedelta(hours=24)
 STALE_PENDING_IDENTITY = timedelta(hours=1)
-INDEFINITE_HOLD_STATUSES = (IncidentStatus.CONFIRMED, IncidentStatus.APPEALED)
+INDEFINITE_HOLD_STATUSES = (IncidentStatus.APPEALED,)
 IDENTITY_HOLD_RECHECK = timedelta(days=1)
 
 
@@ -48,10 +51,40 @@ def held_sessions_query():  # noqa: ANN201
     )
 
 
-async def upheld_until(db: AsyncSession, session_ids: set[str]) -> dict[str, datetime]:
-    """Сессии с решением UPHELD: удерживать до «решение + retention_days политики»."""
+def appeal_window_end(session: ExamSession, incident: ProctoringIncident) -> datetime:
+    """До какого момента подтверждённый инцидент можно обжаловать (решение + retention_days)."""
+    return as_utc(incident.updated_at) + timedelta(days=snapshot_retention_days(session))
+
+
+async def hold_until(db: AsyncSession, session_ids: set[str]) -> dict[str, datetime]:
+    """Срочное удержание по сессии: CONFIRMED — до конца окна апелляции, UPHELD — ещё
+    retention_days после решения комиссии (берётся самое позднее)."""
     if not session_ids:
         return {}
+    until: dict[str, datetime] = {}
+    confirmed = list(
+        await db.scalars(
+            select(ProctoringIncident).where(
+                ProctoringIncident.session_id.in_(session_ids),
+                ProctoringIncident.status == IncidentStatus.CONFIRMED,
+            )
+        )
+    )
+    if confirmed:
+        confirmed_sessions = {
+            session.id: session
+            for session in await db.scalars(
+                select(ExamSession).where(
+                    ExamSession.id.in_({incident.session_id for incident in confirmed})
+                )
+            )
+        }
+        for incident in confirmed:
+            session = confirmed_sessions.get(incident.session_id)
+            if session is None:
+                continue
+            hold = appeal_window_end(session, incident)
+            until[incident.session_id] = max(until.get(incident.session_id, hold), hold)
     resolved = dict(
         (
             await db.execute(
@@ -63,7 +96,7 @@ async def upheld_until(db: AsyncSession, session_ids: set[str]) -> dict[str, dat
         ).all()
     )
     if not resolved:
-        return {}
+        return until
     decided: dict[str, tuple[str, datetime | None]] = {
         incident_id: (status, resolved_at)
         for incident_id, status, resolved_at in (
@@ -90,7 +123,6 @@ async def upheld_until(db: AsyncSession, session_ids: set[str]) -> dict[str, dat
             select(ExamSession).where(ExamSession.id.in_(set(resolved.values())))
         )
     }
-    until: dict[str, datetime] = {}
     for incident_id, session_id in resolved.items():
         status, resolved_at = decided.get(incident_id, (None, None))
         if status != AppealStatus.UPHELD or resolved_at is None or session_id not in sessions:
@@ -125,7 +157,7 @@ async def purge_expired_evidence(db: AsyncSession, storage: EvidenceStorage) -> 
             .limit(BATCH_SIZE)
         )
     )
-    holds = await upheld_until(db, {artifact.session_id for artifact in artifacts})
+    holds = await hold_until(db, {artifact.session_id for artifact in artifacts})
     removed = 0
     for artifact in artifacts:
         hold = holds.get(artifact.session_id)

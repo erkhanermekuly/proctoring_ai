@@ -19,6 +19,7 @@ from app.dependencies import Principal, require_permission
 from app.exam_stats import exam_stats
 from app.models import (
     EvidenceArtifact,
+    EvidenceKind,
     EvidenceStatus,
     Exam,
     ExamSession,
@@ -94,6 +95,7 @@ async def build_session_reports(
                 .where(
                     EvidenceArtifact.session_id.in_(session_ids),
                     EvidenceArtifact.status == EvidenceStatus.AVAILABLE,
+                    EvidenceArtifact.kind == EvidenceKind.CLIP,
                 )
                 .group_by(EvidenceArtifact.session_id)
             )

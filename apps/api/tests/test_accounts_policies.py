@@ -55,7 +55,7 @@ def test_policy_settings_are_stored_normalized(
         "allow_copy_paste": False,
         "offline_action": "TERMINATE",
         "offline_terminate_minutes": 5,
-        "retention_days": 30,
+        "retention_days": 14,
         "risk_weights": {},
     }
     fetched = client.get(f"/api/v1/policies/{policy['id']}", headers=bearer(admin_tokens))

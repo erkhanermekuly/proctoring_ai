@@ -629,6 +629,26 @@ class EvidenceCreateRequest(BaseModel):
         return self
 
 
+class RecordingSegmentCreateRequest(BaseModel):
+    """Фрагмент полной записи попытки (POST /sessions/{id}/recording)."""
+
+    idempotency_key: str = Field(min_length=8, max_length=64)
+    media_type: Literal["video/webm", "video/mp4"]
+    codec: str = Field(min_length=2, max_length=50)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size_bytes: int = Field(gt=0)
+    duration_ms: int = Field(gt=0, le=180_000)
+    started_at: datetime
+    ended_at: datetime
+    segment_index: int = Field(ge=0, le=100_000)
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> "RecordingSegmentCreateRequest":
+        if self.ended_at <= self.started_at:
+            raise ValueError("ended_at must be later than started_at")
+        return self
+
+
 class EvidenceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -645,6 +665,8 @@ class EvidenceResponse(BaseModel):
     trigger_event_ids: list[str]
     uploaded_at: datetime | None
     expires_at: datetime
+    kind: str = "CLIP"
+    segment_index: int | None = None
 
 
 class EvidenceDownloadResponse(BaseModel):
@@ -718,6 +740,8 @@ class StudentIncidentResponse(BaseModel):
     appeal_rationale: str | None = None
     resolution_rationale: str | None = None
     resolved_at: datetime | None = None
+    # CONFIRMED без апелляции: до какого момента её можно подать (= срок хранения записи).
+    appeal_until: datetime | None = None
 
 
 class IncidentAppealRequest(BaseModel):

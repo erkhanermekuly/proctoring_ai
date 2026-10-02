@@ -48,7 +48,13 @@ class Settings(BaseSettings):
     minio_secure: bool = False
     minio_evidence_bucket: str = "proctoring-evidence"
     evidence_max_bytes: int = 50 * 1024 * 1024
-    evidence_retention_days: int = 30
+    # Записи (клипы и полная запись) хранятся столько дней; это же — окно подачи апелляции:
+    # после него подтверждённый инцидент больше не удерживает запись, и она удаляется.
+    evidence_retention_days: int = 14
+    # Полная запись попытки (камера и микрофон, фрагментами ≤ 2 мин): разбор показывает всю
+    # попытку, а не только клипы событий. Около 1,3 МБ в минуту на студента.
+    session_recording_enabled: bool = True
+    session_recording_video_bps: int = Field(default=150_000, ge=50_000, le=2_000_000)
     evidence_url_ttl_seconds: int = 300
     # Ссылки /api/v1/media/<token>: срок жизни для проверяющих (просмотр evidence, снимков,
     # файлов ответов) и верхняя граница для вложений вопросов во время экзамена.

@@ -142,9 +142,9 @@ def test_legal_hold_follows_appeal_decisions(
                 )
             )
             await db.commit()
-            # UPHELD: удержание ещё retention_days (по умолчанию 30) после решения.
+            # UPHELD: удержание ещё retention_days (по умолчанию 14) после решения.
             outcomes.append((await purge_expired_evidence(db, storage), artifact.status))
-            assert as_utc(artifact.expires_at) > utc_now() + timedelta(days=20)
+            assert as_utc(artifact.expires_at) > utc_now() + timedelta(days=10)
             await db.execute(
                 update(Appeal).where(Appeal.incident_id == incident.id).values(status="OVERTURNED")
             )
@@ -189,3 +189,33 @@ def test_expired_pending_and_stale_uploads_remove_objects(
     purged, cleaned, keys = run(scenario())
     assert (purged, cleaned) == (1, 1)
     assert sorted(storage.removed) == sorted(keys)
+
+
+def test_confirmed_incident_holds_evidence_only_for_the_appeal_window(
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    student_tokens: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Подтверждённый инцидент удерживает запись до конца окна апелляции (retention_days
+    после решения, по умолчанию 14); после него запись удаляется, апелляция не принимается."""
+    session_id = running_session(client, teacher_tokens, student_tokens)["session_id"]
+    post_events(client, student_tokens, session_id, ai_event(1, "PHONE_DETECTED"))
+    storage = FakeStorage()
+
+    async def scenario(decided_days_ago: int) -> tuple[int, str]:
+        async with session_factory() as db:
+            incident = await db.scalar(
+                select(ProctoringIncident).where(ProctoringIncident.session_id == session_id)
+            )
+            artifact = seed_artifact(db, session_id)
+            incident.status = IncidentStatus.CONFIRMED
+            incident.updated_at = utc_now() - timedelta(days=decided_days_ago)
+            await db.commit()
+            return await purge_expired_evidence(db, storage), artifact.status
+
+    # Решение 3 дня назад: окно апелляции ещё открыто — запись удерживается.
+    assert run(scenario(3)) == (0, "AVAILABLE")
+    # Решение 15 дней назад: окно закрыто — запись удаляется.
+    assert run(scenario(15)) == (1, "DELETED")
+    assert len(storage.removed) == 1

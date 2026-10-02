@@ -2080,9 +2080,25 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "default": "CLIP",
+            "title": "Kind",
+            "type": "string"
+          },
           "media_type": {
             "title": "Media Type",
             "type": "string"
+          },
+          "segment_index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Index"
           },
           "session_id": {
             "title": "Session Id",
@@ -6495,6 +6511,11 @@
             ],
             "title": "Evidence Retention Days"
           },
+          "full_recording": {
+            "default": false,
+            "title": "Full Recording",
+            "type": "boolean"
+          },
           "identity_retention_days": {
             "anyOf": [
               {
@@ -6525,6 +6546,17 @@
               }
             ],
             "title": "Offline Terminate Minutes"
+          },
+          "recording_video_bps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recording Video Bps"
           },
           "require_fullscreen": {
             "title": "Require Fullscreen",
@@ -7540,6 +7572,76 @@
           "timestamp"
         ],
         "title": "ReadinessResponse",
+        "type": "object"
+      },
+      "RecordingSegmentCreateRequest": {
+        "description": "Фрагмент полной записи попытки (POST /sessions/{id}/recording).",
+        "properties": {
+          "codec": {
+            "maxLength": 50,
+            "minLength": 2,
+            "title": "Codec",
+            "type": "string"
+          },
+          "duration_ms": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 180000.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "idempotency_key": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "media_type": {
+            "enum": [
+              "video/webm",
+              "video/mp4"
+            ],
+            "title": "Media Type",
+            "type": "string"
+          },
+          "segment_index": {
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Segment Index",
+            "type": "integer"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotency_key",
+          "media_type",
+          "codec",
+          "sha256",
+          "size_bytes",
+          "duration_ms",
+          "started_at",
+          "ended_at",
+          "segment_index"
+        ],
+        "title": "RecordingSegmentCreateRequest",
         "type": "object"
       },
       "RecoveryCodesResponse": {
@@ -9845,6 +9947,18 @@
               }
             ],
             "title": "Appeal Status"
+          },
+          "appeal_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appeal Until"
           },
           "ended_at": {
             "format": "date-time",
@@ -18776,6 +18890,116 @@
         "tags": [
           "proctoring",
           "proctor control"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/recording": {
+      "get": {
+        "description": "Загруженные фрагменты полной записи попытки по времени.",
+        "operationId": "list_recording_api_v1_sessions__session_id__recording_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvidenceResponse"
+                  },
+                  "title": "Response List Recording Api V1 Sessions  Session Id  Recording Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Recording",
+        "tags": [
+          "proctoring",
+          "evidence"
+        ]
+      },
+      "post": {
+        "description": "Регистрирует фрагмент; содержимое — PUT /sessions/{id}/evidence/{eid}/content.",
+        "operationId": "create_recording_segment_api_v1_sessions__session_id__recording_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordingSegmentCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Recording Segment",
+        "tags": [
+          "proctoring",
+          "evidence"
         ]
       }
     },
