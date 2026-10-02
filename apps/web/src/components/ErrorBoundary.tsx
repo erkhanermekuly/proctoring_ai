@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import i18n from "../i18n";
-import { Icon } from "./Icon";
+import { BrandMark } from "./BrandLogo";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -27,9 +27,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (!this.state.failed) return this.props.children;
     return (
       <div className="boot" role="alert">
-        <span className="brand-mark large" aria-hidden="true">
-          <Icon name="logo" strokeWidth={2} />
-        </span>
+        <BrandMark size={64} />
         <h1>{i18n.t("app.crashTitle")}</h1>
         <p>{i18n.t("app.crashText")}</p>
         <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>

@@ -11,8 +11,11 @@ import {
   formatOffset,
   incidentState,
   laneOf,
+  incidentsAt,
   positionOf,
+  recordingSpans,
   severityTone,
+  spanAt,
   timelineRange,
 } from "./reviewModel";
 
@@ -116,5 +119,28 @@ describe("review model", () => {
     expect(lines[2]).toContain('"decided":1');
     expect(lines[3]).toContain("review.summary.technical");
     expect(buildSummary(t, [], counts(), { started_at: at(0), submitted_at: null }, T0, 0)).toEqual(["review.summary.none"]);
+  });
+
+  it("maps a moment of the attempt to a recording segment, skipping gaps", () => {
+    const base = { session_id: "s", status: "AVAILABLE", media_type: "video/webm", codec: "VP8", size_bytes: 1, duration_ms: 60_000, uploaded_at: null, expires_at: at(9999), trigger_event_ids: [], sha256: "x" };
+    const segments: Evidence[] = [
+      { ...base, id: "second", started_at: at(60), ended_at: at(120) },
+      { ...base, id: "first", started_at: at(0), ended_at: at(60) },
+      { ...base, id: "after-gap", started_at: at(300), ended_at: at(360) },
+      { ...base, id: "pending", status: "PENDING", started_at: at(120), ended_at: at(180) },
+    ];
+    const spans = recordingSpans(segments);
+    expect(spans.map((span) => span.segment.id)).toEqual(["first", "second", "after-gap"]);
+    expect(spanAt(spans, T0 + 75_000)).toMatchObject({ span: { segment: { id: "second" } }, offset: 15 });
+    expect(spanAt(spans, T0 + 200_000)).toMatchObject({ span: { segment: { id: "after-gap" } }, offset: 0 });
+    expect(spanAt(spans, T0 + 400_000)).toBeNull();
+  });
+
+  it("finds incidents running at a moment, with a small margin", () => {
+    const phone = incident("phone", { started_at: at(100), ended_at: at(104) });
+    const voice = incident("voice", { started_at: at(200), ended_at: at(200) });
+    expect(incidentsAt([phone, voice], T0 + 102_000).map((item) => item.id)).toEqual(["phone"]);
+    expect(incidentsAt([phone, voice], T0 + 201_500).map((item) => item.id)).toEqual(["voice"]);
+    expect(incidentsAt([phone, voice], T0 + 150_000)).toEqual([]);
   });
 });

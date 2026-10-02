@@ -31,6 +31,8 @@ export function normalizeSettings(raw: Partial<ProctoringSettings> | null | unde
     detectors: manual ? { ...detectors, face: false, objects: false, audio: false, head_pose: false } : detectors,
     require_fullscreen: raw?.require_fullscreen ?? DEFAULT_PROCTORING_SETTINGS.require_fullscreen,
     allow_copy_paste: raw?.allow_copy_paste ?? DEFAULT_PROCTORING_SETTINGS.allow_copy_paste,
+    full_recording: Boolean(raw?.full_recording),
+    recording_video_bps: raw?.recording_video_bps ?? null,
   };
 }
 

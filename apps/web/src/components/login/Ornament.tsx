@@ -85,30 +85,3 @@ export function OrnamentFrieze({ height = 44, flip = false, className = "" }: { 
     </svg>
   );
 }
-
-/** Знак платформы: щит, рамка распознавания вокруг студента и узлы локального анализа. */
-export function ShieldMark({ size = 34, className = "" }: { size?: number; className?: string }) {
-  return (
-    <svg className={`shield-mark ${className}`} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-      <path d="M44 8 76 19v25c0 19-13 33-32 40C25 77 12 63 12 44V19Z" fill="none" stroke="currentColor" strokeWidth="7" strokeLinejoin="round" />
-      <g fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" opacity="0.6">
-        <path d="M26 36v-5a4 4 0 0 1 4-4h5" />
-        <path d="M53 27h5a4 4 0 0 1 4 4v5" />
-        <path d="M26 52v5a4 4 0 0 0 4 4h5" />
-        <path d="M62 52v5a4 4 0 0 1-4 4h-5" />
-      </g>
-      <circle cx="44" cy="41" r="8.5" fill="currentColor" />
-      <path d="M30 68c0-9 6-14 14-14s14 5 14 14Z" fill="currentColor" />
-      <g fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M79 40h6v-8h4" />
-        <path d="M79 47h10" />
-        <path d="M79 54h6v8h4" />
-      </g>
-      <g fill="currentColor">
-        <circle cx="92" cy="32" r="3.4" />
-        <circle cx="92" cy="47" r="3.4" />
-        <circle cx="92" cy="62" r="3.4" />
-      </g>
-    </svg>
-  );
-}

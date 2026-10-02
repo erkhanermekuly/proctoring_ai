@@ -9,11 +9,9 @@
 .live-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 480px; }
 .live-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .live-title-row h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
-.live-badge { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; background: rgb(255 240 240 / var(--tint-alpha)); color: var(--risk-vio-text); font-size: 13px; font-weight: 700; }
-.live-badge .pulse-dot { width: 8px; height: 8px; }
 .live-subtitle { margin: 0; font-size: 14px; color: var(--muted); }
 .live-header-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.live-search { display: flex; align-items: center; gap: 8px; height: 44px; width: 220px; padding: 0 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); }
+.live-search { display: flex; align-items: center; gap: 8px; height: 44px; width: 220px; padding: 0 14px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); }
 .live-search:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .live-search input[type="search"]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]) { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; min-height: 0; height: 100%; background: transparent; border-radius: 0; outline: 0; box-shadow: none; }
 .exam-picker.compact select { min-height: 44px; width: 280px; max-width: 100%; }
@@ -27,16 +25,14 @@
 /* Two columns: students + feed / session panel */
 /* Боковая колонка есть только у открытой панели сессии; без неё плитки занимают всю ширину. */
 .live-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
-.live-layout.with-panel { grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); }
 .live-main { min-width: 0; }
-.live-side-column { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; min-width: 0; scrollbar-gutter: stable; }
 
 .live-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 /* proctoring.css paints pressed segments solid blue; the design uses the indigo-50 / white-on-tint look. */
 .live-page .segmented button[aria-pressed="true"] { background: var(--indigo-50); color: var(--indigo-700); }
 .live-page .segmented.tinted button[aria-pressed="true"] { background: var(--surface); color: var(--indigo-700); }
 .live-page .segmented button { min-height: 44px; }
-.live-sort { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
+.live-sort { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 6px; font-size: 14px; }
 .live-sort[aria-pressed="true"] { border-color: var(--indigo-200); background: var(--indigo-50); color: var(--indigo-700); }
 .live-subbar { margin: 10px 0 12px; }
 .live-subbar p { margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -44,14 +40,14 @@
 /* Group sections */
 .live-group { margin-bottom: 14px; }
 .live-group-heading { margin: 0 0 8px; font-size: 16px; }
-.live-group-heading button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 16px; font-weight: 800; text-align: left; flex-wrap: wrap; }
+.live-group-heading button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 16px; font-weight: 800; text-align: left; flex-wrap: wrap; }
 .live-group-heading button:hover { background: var(--surface); }
 .live-group-heading .icon { color: var(--indigo-600); }
 .live-group-chevron { transition: transform 0.15s ease; }
 .live-group.collapsed .live-group-chevron { transform: rotate(-90deg); }
 .live-group-name { letter-spacing: -0.01em; }
 .small-badge { font-size: 12px; padding: 2px 9px; }
-.live-group .table-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+.live-group .table-card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
 
 /* Student tiles */
 /* Скелетон таблицы участников, пока список загружается. */
@@ -62,23 +58,12 @@
 .live-pick p { margin: 0; max-width: 520px; font-size: 15px; color: var(--muted); }
 .live-page:has(.live-pick) .exam-picker select { border-color: var(--indigo-500); box-shadow: 0 0 0 4px rgb(79 91 255 / 0.25); }
 .live-table-skeleton { display: flex; flex-direction: column; gap: 12px; }
-.live-skeleton-row { display: block; height: 36px; border-radius: 8px; }
+.live-skeleton-row { display: block; height: 36px; border-radius: 4px; }
 
 /* Session panel in the right column */
-.live-side { min-width: 0; outline: none; }
-.live-side:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 16px; }
-.live-side-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; position: sticky; top: 0; z-index: 1; background: var(--surface-2); padding: 2px 0 6px; flex-wrap: wrap; }
-.live-side-bar button { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; }
-.live-side .session-panel { margin-bottom: 0; }
-.live-side .session-panel > .card-heading { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 12px; }
-.live-side .session-panel h2 { font-size: 18px; }
-.live-side .review-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-.live-side .content-card { padding: 16px; margin-bottom: 12px; border-radius: 16px; }
-.live-side .inline-form { display: grid; }
 
 @media (max-width: 1180px) {
-  .live-layout, .live-layout.with-panel { grid-template-columns: minmax(0, 1fr); }
-  .live-side-column { position: static; max-height: none; overflow: visible; }
+  .live-layout { grid-template-columns: minmax(0, 1fr); }
   .live-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
@@ -89,7 +74,6 @@
 @media (prefers-reduced-motion: reduce) {
   .live-group-chevron { transition: none; }
 }
-.live-side [data-live-section] { scroll-margin-top: 64px; }
 /* Таблица участников: спокойная, без цветных шкал и значков — только текст и одна акцентная точка. */
 .live-group .sessions-table th, .live-group .sessions-table td { padding: 14px 16px; }
 .live-group .sessions-table th { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
@@ -110,11 +94,11 @@
 .live-view-head h3 { margin: 0; }
 .live-view-head p { margin: 4px 0 0; }
 .live-view-head button { display: inline-flex; align-items: center; gap: 6px; }
-.live-view-stage { position: relative; aspect-ratio: 4 / 3; max-height: 420px; border-radius: 14px; overflow: hidden; background: #0f1422; color: #cfd6e6; }
+.live-view-stage { position: relative; aspect-ratio: 4 / 3; max-height: 420px; border-radius: 6px; overflow: hidden; background: #0f1422; color: #cfd6e6; }
 .live-view-camera { width: 100%; height: 100%; object-fit: contain; background: #0f1422; display: block; }
-.live-view-screen { position: absolute; right: 10px; bottom: 10px; width: 34%; min-width: 120px; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 8px; border: 2px solid rgb(255 255 255 / 0.7); }
+.live-view-screen { position: absolute; right: 10px; bottom: 10px; width: 34%; min-width: 120px; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 4px; border: 2px solid rgb(255 255 255 / 0.7); }
 .live-view-placeholder { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; }
 .live-view-placeholder p { margin: 0; max-width: 36ch; font-size: 14px; }
-.live-view-chip { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+.live-view-chip { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 4px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 
 /* Идущая попытка: метка «Сдаёт сейчас», риск и устройства, кнопка «Смотреть» */

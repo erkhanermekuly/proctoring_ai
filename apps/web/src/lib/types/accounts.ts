@@ -119,7 +119,7 @@ export const DEFAULT_POLICY_SETTINGS: PolicySettings = {
   allow_copy_paste: false,
   offline_action: "CONTINUE",
   offline_terminate_minutes: 15,
-  retention_days: 30,
+  retention_days: 14,
   risk_weights: {},
 };
 

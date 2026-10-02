@@ -286,3 +286,44 @@ export function buildSummary(
   if (counts.technical > 0) lines.push(t("review.summary.technical", { count: counts.technical }));
   return lines;
 }
+
+// --- Полная запись попытки ----------------------------------------------------------------------
+
+export interface RecordingSpan {
+  segment: Evidence;
+  start: number;
+  end: number;
+}
+
+/** Загруженные фрагменты записи как отрезки времени (по началу). */
+export function recordingSpans(segments: readonly Evidence[]): RecordingSpan[] {
+  return segments
+    .filter((segment) => segment.status === "AVAILABLE")
+    .map((segment) => {
+      const start = toMillis(segment.started_at) ?? 0;
+      const end = toMillis(segment.ended_at) ?? start + segment.duration_ms;
+      return { segment, start, end: Math.max(end, start + 1) };
+    })
+    .sort((left, right) => left.start - right.start);
+}
+
+/**
+ * Что играть в момент `at`: фрагмент, внутри которого он лежит (смещение — секунды от начала
+ * фрагмента), иначе ближайший следующий с его начала; null — после `at` записи нет.
+ */
+export function spanAt(spans: readonly RecordingSpan[], at: number): { span: RecordingSpan; offset: number } | null {
+  const inside = spans.find((span) => at >= span.start && at < span.end);
+  if (inside) return { span: inside, offset: (at - inside.start) / 1000 };
+  const next = spans.find((span) => span.start > at);
+  return next ? { span: next, offset: 0 } : null;
+}
+
+/** Инциденты, идущие в момент `at` (с запасом `padMs` по краям — короткие события видны дольше). */
+export function incidentsAt<T extends Pick<Incident, "started_at" | "ended_at">>(incidents: readonly T[], at: number, padMs = 2_000): T[] {
+  return incidents.filter((incident) => {
+    const start = toMillis(incident.started_at);
+    if (start === null) return false;
+    const end = toMillis(incident.ended_at) ?? start;
+    return at >= start - padMs && at <= end + padMs;
+  });
+}

@@ -13,6 +13,7 @@ import { parseServerDate } from "./time";
 import type { Evidence } from "./types";
 
 const MAX_DURATION_MS = 60_000;
+const MAX_SEGMENT_MS = 180_000;
 const CLIENT_PREFIX = "c:";
 const CREATE_TIMEOUT_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -25,6 +26,7 @@ const DROP_CODES = new Set([
   "EVIDENCE_FORMAT_INVALID",
   "EVIDENCE_INTEGRITY_FAILED",
   "EVIDENCE_SIZE_MISMATCH",
+  "RECORDING_DISABLED",
 ]);
 
 /** Событие-триггер ещё не подтверждено сервером: повторить позже (не ошибка клипа). */
@@ -67,6 +69,7 @@ export async function resolveTriggerIds(sessionId: string, references: string[])
  * `PUT /sessions/{id}/evidence/{evidence_id}/content`.
  */
 export async function uploadEvidence(job: EvidenceUploadJob): Promise<void> {
+  if (job.metadata?.kind === "RECORDING") return uploadSegment(job);
   const triggers = await resolveTriggerIds(job.sessionId, job.triggerIds ?? []);
   if (!triggers.length) return; // все триггеры в карантине: ссылаться не на что — клип не нужен
   const sha256 = await sha256Hex(job.payload);
@@ -106,6 +109,47 @@ export async function uploadEvidence(job: EvidenceUploadJob): Promise<void> {
     if (isDropped(error)) {
       // Контракт или окно загрузки: повтор не поможет — задание удаляется.
       console.warn("evidence upload rejected", (error as ApiError).status, (error as ApiError).code ?? "");
+      return;
+    }
+    throw error;
+  }
+}
+
+/** Фрагмент полной записи: POST /sessions/{id}/recording, затем то же PUT …/content. */
+async function uploadSegment(job: EvidenceUploadJob): Promise<void> {
+  const sha256 = await sha256Hex(job.payload);
+  const meta = job.metadata ?? {};
+  const startedAt = job.startedAt ?? new Date(job.createdAt - 60_000).toISOString();
+  const endedAt = job.endedAt ?? new Date(job.createdAt).toISOString();
+  const span = parseServerDate(endedAt) - parseServerDate(startedAt);
+  const durationMs = Math.min(MAX_SEGMENT_MS, Math.max(1, typeof meta.duration_ms === "number" ? meta.duration_ms : span));
+  try {
+    const created = await api<Evidence>(`/sessions/${job.sessionId}/recording`, {
+      method: "POST",
+      body: JSON.stringify({
+        idempotency_key: job.id,
+        media_type: job.contentType.startsWith("video/mp4") ? "video/mp4" : "video/webm",
+        codec: typeof meta.codec === "string" && meta.codec.length >= 2 ? meta.codec : "unknown",
+        sha256,
+        size_bytes: job.payload.size,
+        duration_ms: durationMs,
+        started_at: startedAt,
+        ended_at: endedAt,
+        segment_index: typeof meta.segment_index === "number" ? meta.segment_index : 0,
+      }),
+      signal: requestSignal(CREATE_TIMEOUT_MS),
+    });
+    if (created.status === "AVAILABLE") return;
+    const response = await apiFetch(`${API_BASE}/sessions/${job.sessionId}/evidence/${created.id}/content`, {
+      method: "PUT",
+      headers: { "Content-Type": job.contentType, "X-Content-Sha256": sha256 },
+      body: job.payload,
+      signal: requestSignal(UPLOAD_TIMEOUT_MS),
+    });
+    if (!response.ok) throw await toApiError(response);
+  } catch (error) {
+    if (isDropped(error)) {
+      console.warn("recording upload rejected", (error as ApiError).status, (error as ApiError).code ?? "");
       return;
     }
     throw error;

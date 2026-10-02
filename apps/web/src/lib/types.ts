@@ -116,6 +116,9 @@ export interface ProctoringSettings {
   offline_action?: "CONTINUE" | "PAUSE" | "TERMINATE";
   /** TERMINATE only: minutes without connection before the attempt is closed. */
   offline_terminate_minutes?: number | null;
+  /** The whole attempt is recorded (camera + microphone) in segments for the review. */
+  full_recording?: boolean;
+  recording_video_bps?: number | null;
 }
 
 export interface Exam extends ExamSummary {

@@ -14,6 +14,7 @@ import { OPEN_SESSION_STATUSES } from "../monitoring/proctoringMode";
 import { usePolling } from "../monitoring/usePolling";
 import { EventList } from "./EventList";
 import { IncidentCard } from "./IncidentCard";
+import { RecordingPlayer } from "./RecordingPlayer";
 import { ReviewPlayer } from "./ReviewPlayer";
 import { ReviewTimeline } from "./ReviewTimeline";
 import { downloadProtocol, fetchSessionReview } from "./reviewApi";
@@ -75,9 +76,17 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
   );
   const events = useMemo(() => data.data?.events ?? [], [data.data]);
   const evidence = data.data?.evidence ?? [];
+  const recording = useMemo(() => data.data?.recording ?? [], [data.data]);
   const range = useMemo(
-    () => (detail ? timelineRange(detail, [...events.map((event) => event.started_at), ...events.map((event) => event.ended_at)], now) : null),
-    [detail, events, now],
+    () =>
+      detail
+        ? timelineRange(
+            detail,
+            [...events.map((event) => event.started_at), ...events.map((event) => event.ended_at), ...recording.map((item) => item.ended_at)],
+            now,
+          )
+        : null,
+    [detail, events, recording, now],
   );
   const origin = range?.origin ?? null;
   const states = useMemo(() => Object.fromEntries(incidents.map((item) => [item.id, incidentState(item)])) as Record<string, IncidentState>, [incidents]);
@@ -202,7 +211,18 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
       <div className="review-layout">
         <section className="review-main" aria-label={t("review.player.title")}>
           <div className="review-card player-card">
-            <ReviewPlayer sessionId={sessionId} incident={selected} clip={clip} origin={origin} />
+            {recording.length > 0 && range ? (
+              <RecordingPlayer
+                sessionId={sessionId}
+                segments={recording}
+                incidents={shownIncidents}
+                range={range}
+                selectedIncidentId={selected?.id ?? null}
+                onSelectIncident={select}
+              />
+            ) : (
+              <ReviewPlayer sessionId={sessionId} incident={selected} clip={clip} origin={origin} />
+            )}
             {range && (
               <ReviewTimeline
                 marks={shownMarks}

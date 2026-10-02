@@ -48,7 +48,6 @@ export function ReviewQueue() {
         eyebrow={t("review.queue.eyebrow")}
         title={t("review.queue.title")}
         intro={t("review.queue.intro")}
-        aside={queue.data ? <span className="count">{t("review.queue.count", { count: total })}</span> : undefined}
       />
       <div className="review-filters">
         <div className="segmented" role="group" aria-label={t("review.queue.bucketsLabel")}>

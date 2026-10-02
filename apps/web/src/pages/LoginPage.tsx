@@ -8,11 +8,12 @@ import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { AccountSetupFlow } from "../components/account/AccountSetupFlow";
 import { MfaChallengeForm } from "../components/account/MfaChallengeForm";
 import { useMountedRef } from "../components/account/useMountedRef";
-import { KazRosette, OrnamentFrieze, ShieldMark } from "../components/login/Ornament";
+import { KazRosette, OrnamentFrieze } from "../components/login/Ornament";
 import { DEMO_ACCOUNTS, DEMO_ORGANIZATION, type DemoAccount } from "../lib/demoLogin";
 import { describeError } from "../lib/errors";
 import { timeoutSignal } from "../lib/time";
 import "../styles/accounts.css";
+import { BrandMark } from "../components/BrandLogo";
 
 const ORGANIZATION_KEY = "proctoring.organization";
 
@@ -173,7 +174,7 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
         <section className="auth-card" aria-labelledby={ids.title}>
           <div className="auth-card__head">
             <span className="auth-brand">
-              <ShieldMark size={34} className="auth-brand__mark" />
+              <BrandMark size={40} className="auth-brand__mark" />
               <span className="auth-brand__text">
                 <span>{t("auth.brandShort")}</span>
                 <span className="auth-brand__sub">{t("auth.brandSub")}</span>

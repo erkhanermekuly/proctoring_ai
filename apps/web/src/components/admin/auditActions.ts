@@ -139,7 +139,7 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
     prefix: "identity.",
     actions: ["identity.listed", "identity.download_url_issued", "identity.reference_url_issued", "identity.reviewed"],
   },
-  { key: "evidence", prefix: "evidence.", actions: ["evidence.uploaded", "evidence.listed", "evidence.download_url_issued"] },
+  { key: "evidence", prefix: "evidence.", actions: ["evidence.uploaded", "evidence.listed", "evidence.download_url_issued", "evidence.recording_listed"] },
   { key: "media", prefix: "media.", actions: ["media.accessed"] },
   {
     key: "report",

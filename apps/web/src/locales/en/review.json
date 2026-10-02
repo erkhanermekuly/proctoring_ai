@@ -17,8 +17,6 @@
       "eventType": "Event type",
       "allTypes": "All types",
       "listLabel": "Attempts to review",
-      "count_one": "{{count}} attempt",
-      "count_other": "{{count}} attempts",
       "empty": "No attempts match the selected filters.",
       "emptyPending": "Everything has been reviewed — no attempts are awaiting a decision.",
       "top": "Main: {{title}}",
@@ -143,6 +141,17 @@
         "resolved": "Closed",
         "technical": "Tech. failure"
       }
+    },
+    "recording": {
+      "title": "Attempt recording",
+      "play": "Play",
+      "pause": "Pause",
+      "fullscreen": "Full screen",
+      "position": "Position in the recording",
+      "markers": "Incidents on the recording",
+      "gap": "There is no recording for this part",
+      "failed": "Could not load the recording segment. Click the timeline to retry.",
+      "confidence": "confidence {{value}}%"
     }
   }
 }

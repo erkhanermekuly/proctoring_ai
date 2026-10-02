@@ -150,6 +150,8 @@ export interface StudentIncident {
   appeal_rationale?: string | null;
   resolution_rationale?: string | null;
   resolved_at?: string | null;
+  /** CONFIRMED without an appeal: the appeal can be filed until this moment (= evidence retention). */
+  appeal_until?: string | null;
 }
 
 export interface StudentAppeal {

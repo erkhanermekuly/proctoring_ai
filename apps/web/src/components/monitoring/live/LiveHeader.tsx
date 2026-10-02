@@ -27,7 +27,6 @@ interface LiveHeaderProps {
   examsLoading: boolean;
   examId: string;
   onChooseExam: (examId: string) => void;
-  live: boolean;
   groupNames: string[];
   modeSummary: string | null;
   search: string;
@@ -35,7 +34,7 @@ interface LiveHeaderProps {
   timeFormat: Intl.DateTimeFormat;
 }
 
-export function LiveHeader({ exam, exams, examsLoading, examId, onChooseExam, live, groupNames, modeSummary, search, onSearch, timeFormat }: LiveHeaderProps) {
+export function LiveHeader({ exam, exams, examsLoading, examId, onChooseExam, groupNames, modeSummary, search, onSearch, timeFormat }: LiveHeaderProps) {
   const { t, i18n } = useTranslation();
   const now = useServerNow();
 
@@ -60,13 +59,6 @@ export function LiveHeader({ exam, exams, examsLoading, examId, onChooseExam, li
       <div className="live-title">
         <div className="live-title-row">
           <h1>{exam?.title ?? t("live.pageTitle")}</h1>
-          {live && (
-            <span className="live-badge">
-              <span className="pulse-dot red" aria-hidden="true" />
-              {t("live.chip")}
-              <span className="sr-only"> — {t("live.chipLabel")}</span>
-            </span>
-          )}
         </div>
         <p className="live-subtitle">{exam ? parts.join(" · ") : t("live.pageIntro")}</p>
         {modeSummary && <p className="live-subtitle small-text">{modeSummary}</p>}

@@ -2,8 +2,6 @@
   "live": {
     "pageTitle": "Monitoring",
     "pageIntro": "Students of the exam by study group, in real time.",
-    "chip": "LIVE",
-    "chipLabel": "The exam is running: some attempts are not finished",
     "window": "{{date}} · {{from}}–{{to}}",
     "running": "{{elapsed}} in, {{left}} left",
     "startsIn": "starts in {{span}}",
@@ -40,13 +38,6 @@
       "students_other": "{{count}} students",
       "problems": "flagged: {{count}}",
       "toReview": "to review: {{count}}"
-    },
-    "actions": {
-      "details": "Session panel"
-    },
-    "side": {
-      "back": "Close",
-      "review": "Open review"
     },
     "pickTitle": "Select an exam",
     "pickExam": "The exam list is at the top right. Once you pick one, the table of students by group appears here.",

@@ -2,12 +2,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { User } from "../api";
-import { useServiceStatus } from "../hooks/useServiceStatus";
 import { LANGUAGES } from "../i18n";
 import { useExamMode } from "../lib/examModeContext";
 import { initials } from "../lib/format";
 import { Icon, type IconName } from "./Icon";
-import { ServiceStatusChip } from "./ServiceStatusChip";
+import { BrandMark, BrandName } from "./BrandLogo";
 
 export interface NavItem<V extends string> {
   id: V;
@@ -96,7 +95,6 @@ function useDisclosure() {
  */
 export function Shell<V extends string>({ user, items, view, onNavigate, onLogout, children }: ShellProps<V>) {
   const { t, i18n } = useTranslation();
-  const services = useServiceStatus();
   const examMode = useExamMode();
   const locked = examMode.active;
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -152,10 +150,8 @@ export function Shell<V extends string>({ user, items, view, onNavigate, onLogou
         <aside className="sidebar">
           <div className="sidebar-head">
             <div className="logo">
-              <span className="brand-mark" aria-hidden="true">
-                <Icon name="logo" strokeWidth={2} />
-              </span>
-              <b>{t("app.brand")}</b>
+              <BrandMark size={34} />
+              <BrandName name={t("app.brand")} />
             </div>
             <button
               type="button"
@@ -188,9 +184,6 @@ export function Shell<V extends string>({ user, items, view, onNavigate, onLogou
               {t("nav.examLocked")}
             </p>
           )}
-          <div className="sidebar-footer">
-            <ServiceStatusChip status={services} />
-          </div>
         </aside>
       )}
       <div className="workspace">

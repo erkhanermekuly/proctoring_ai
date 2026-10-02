@@ -18,6 +18,9 @@ import {
 } from "./proctoringCore";
 import type { ProctoringSettings } from "./types";
 
+/** Битрейт видео полной записи, если сервер его не прислал (~1 МБ в минуту). */
+const DEFAULT_RECORDING_BPS = 150_000;
+
 export type DeviceState = "active" | "inactive" | "not_required" | "starting";
 /** B14: камера пропала после работы (`lost`) или не подключилась, например после перезагрузки. */
 export type CameraIssue = "lost" | "unavailable";
@@ -340,6 +343,15 @@ export class ProctoringController {
     this.cameraStream = null;
   }
 
+  /** Поток для полной записи: видео камеры и (если открыт) звук микрофона. */
+  private recordingStream(): MediaStream | null {
+    if (this.stopped || !this.cameraStream) return null;
+    const tracks = [...this.cameraStream.getVideoTracks(), ...(this.microphoneStream?.getAudioTracks() ?? [])].filter(
+      (track) => track.readyState === "live",
+    );
+    return tracks.some((track) => track.kind === "video") ? new MediaStream(tracks) : null;
+  }
+
   private async startCamera(): Promise<boolean> {
     this.update({ camera: "starting" });
     let stream: MediaStream;
@@ -360,6 +372,9 @@ export class ProctoringController {
     stream.getVideoTracks().forEach((track) => this.cameraCleanups.push(monitorMediaTrack(track, "camera", this.emit)));
     this.update({ camera: "active", cameraIssue: null });
     await this.evidence.attach(stream, () => !this.stopped && this.cameraStream === stream);
+    if (this.settings.full_recording) {
+      this.evidence.enableFullRecording(this.settings.recording_video_bps ?? DEFAULT_RECORDING_BPS, () => this.recordingStream());
+    }
     // stop() или переподключение во время запуска записи: AI не запускается (утечка воркера).
     if (this.stopped || this.cameraStream !== stream) return false;
     if (this.aiAllowed()) this.startAi(stream);

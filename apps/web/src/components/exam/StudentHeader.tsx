@@ -6,6 +6,7 @@ import { initials } from "../../lib/format";
 import { Icon } from "../Icon";
 import { LanguageSwitcher } from "../LanguageSwitcher";
 import "../../styles/student.css";
+import { BrandMark } from "../BrandLogo";
 
 interface StudentHeaderProps {
   title: string;
@@ -30,9 +31,7 @@ export function StudentHeader({ title, subtitle, actions, onBack, showUser = tru
   return (
     <header className="flow-header student-header">
       <div className="student-header-title">
-        <span className="brand-mark" aria-hidden="true">
-          <Icon name="logo" strokeWidth={2} />
-        </span>
+        <BrandMark size={36} />
         <div className="student-header-text">
           <h3 role="heading" aria-level={1}>
             {title}

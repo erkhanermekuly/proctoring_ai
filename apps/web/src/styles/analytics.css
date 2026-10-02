@@ -21,7 +21,7 @@
 
 /* KPI tiles */
 .analytics-kpis { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.analytics-kpi { border-radius: 18px; background: var(--surface); border: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); min-width: 0; }
+.analytics-kpi { border-radius: 6px; background: var(--surface); border: 1px solid var(--line); padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--shadow); min-width: 0; }
 .analytics-kpi-row { display: flex; align-items: flex-end; gap: 10px; min-height: 40px; }
 .analytics-kpi-value { font-size: 36px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
 .analytics-kpi-row .badge { align-self: center; }
@@ -34,8 +34,8 @@
 .analytics-kpi-extra { font-size: 13px; color: var(--muted); }
 .sparkline polyline { fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .sparkline.tone-indigo polyline { stroke: var(--indigo-500); }
-.sparkline.tone-mint polyline { stroke: var(--risk-ok); }
-.sparkline.tone-red polyline { stroke: var(--risk-vio); }
+.sparkline.tone-mint polyline { stroke: var(--text-2); }
+.sparkline.tone-red polyline { stroke: var(--text); }
 
 /* Cards */
 .analytics-row { display: grid; gap: 14px; align-items: stretch; }
@@ -54,8 +54,8 @@
 .analytics-bar-label { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .analytics-bar-label span { font-weight: 600; }
 .analytics-bar-label b { color: var(--text-2); }
-.analytics-bar-track { height: 10px; border-radius: 999px; background: rgb(241 243 250 / var(--tint-alpha)); }
-.analytics-bar-track span { display: block; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--indigo-500), var(--violet)); }
+.analytics-bar-track { height: 10px; border-radius: 4px; background: rgb(241 243 250 / var(--tint-alpha)); }
+.analytics-bar-track span { display: block; height: 10px; border-radius: 4px; background: linear-gradient(90deg, var(--indigo-500), var(--violet)); }
 .analytics-bars small { font-size: 12px; }
 
 /* Trend chart */
@@ -64,7 +64,7 @@
 .legend-line { display: inline-block; width: 16px; height: 4px; border-radius: 2px; flex: none; }
 .legend-line.series-ai { background: var(--indigo-500); }
 .legend-line.series-vio { background: var(--risk-vio); }
-.trend-plot { position: relative; width: 100%; min-width: 0; overflow: hidden; border-radius: 12px; }
+.trend-plot { position: relative; width: 100%; min-width: 0; overflow: hidden; border-radius: 6px; }
 .trend-plot svg, .ai-throughput-plot svg { max-width: 100%; height: auto; }
 .trend-plot svg { display: block; overflow: visible; }
 .chart-grid line { stroke: var(--line-soft); stroke-width: 1; }
@@ -82,7 +82,7 @@
 .chart-tooltip {
   position: absolute; top: 8px; transform: translateX(12px); pointer-events: none; z-index: 2;
   display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; min-width: 190px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-raised); font-size: 13px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow-raised); font-size: 13px;
 }
 .chart-tooltip.left { transform: translateX(calc(-100% - 12px)); }
 .chart-tooltip span { display: flex; align-items: center; gap: 6px; }
@@ -99,8 +99,8 @@
 .analytics-risk-table .numeric, .numeric { text-align: right; font-variant-numeric: tabular-nums; }
 .analytics-risk-table .text-button { min-height: 44px; }
 .analytics-trust { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.analytics-trust-track { width: 60px; height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
-.analytics-trust-track span { display: block; height: 6px; border-radius: 999px; }
+.analytics-trust-track { width: 60px; height: 6px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
+.analytics-trust-track span { display: block; height: 6px; border-radius: 4px; }
 .analytics-trust-word { font-size: 13px; font-weight: 600; }
 
 /* Decisions donut (order validated: rejected, confirmed, pending, inconclusive) */
@@ -116,16 +116,16 @@
 .analytics-decision-legend li { display: flex; align-items: center; gap: 8px; }
 .analytics-decision-legend b { min-width: 42px; text-align: right; }
 .legend-swatch { width: 12px; height: 12px; border-radius: 4px; flex: none; }
-.decision-rejected { stroke: #12b886; background: #12b886; }
-.decision-confirmed { stroke: #ff5a5f; background: #ff5a5f; }
+.decision-rejected { stroke: #9aa1bf; background: #9aa1bf; }
+.decision-confirmed { stroke: var(--indigo-500); background: var(--indigo-500); }
 .decision-pending { stroke: #8c96ff; background: #8c96ff; }
 .decision-inconclusive { stroke: #d29a00; background: #d29a00; }
-.analytics-insight { border-radius: 14px; padding: 14px; background: linear-gradient(135deg, #f3f2ff, #f2fbf8); display: flex; gap: 10px; color: var(--violet-text); }
+.analytics-insight { border-radius: 6px; padding: 14px; background: linear-gradient(135deg, #f3f2ff, #f2fbf8); display: flex; gap: 10px; color: var(--violet-text); }
 .analytics-insight p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .analytics-insight .text-button { padding: 0; margin-top: 4px; }
 
 .analytics-skeleton { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.analytics-skeleton span { height: 128px; border-radius: 18px; }
+.analytics-skeleton span { height: 128px; border-radius: 6px; }
 .analytics-overview { display: flex; flex-direction: column; gap: 14px; }
 
 /* Per-exam reports */
@@ -136,12 +136,12 @@
 .analytics-details-head p { margin: 0; font-size: 14px; }
 .analytics-details .two-columns { gap: 14px; }
 .exam-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 0 18px; }
-.exam-stats-grid div { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--surface-2); }
+.exam-stats-grid div { border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; background: var(--surface-2); }
 .exam-stats-grid dt { font-size: 13px; font-weight: 600; color: var(--muted); }
 .exam-stats-grid dd { margin: 2px 0 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
 .question-rate { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
-.question-rate-track { width: 56px; height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; }
-.question-rate-track span { display: block; height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--indigo-500), var(--violet)); }
+.question-rate-track { width: 56px; height: 6px; border-radius: 4px; background: var(--line-soft); overflow: hidden; }
+.question-rate-track span { display: block; height: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--indigo-500), var(--violet)); }
 .report-student { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; }
 .session-report-card .inline-form { margin-top: 0; }
 

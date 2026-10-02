@@ -83,14 +83,11 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 }
 :root .sidebar { border-right-color: var(--glass-border); }
 :root .topbar, :root .sidebar-head { border-bottom-color: var(--glass-border); }
-.app-shell:not(.immersive) :is(.sidebar, .topbar, .content-card, .card, .metric, .kpi, .date-chip,
-  .live-side .session-panel > .card-heading) {
+.app-shell:not(.immersive) :is(.sidebar, .topbar, .content-card, .card, .metric, .kpi, .date-chip) {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
-:root .live-side .session-panel > .card-heading { background: var(--glass); border-color: var(--glass-border); }
 /* Прокрутка боковой колонки — тонкая и без серой дорожки. */
-:root .live-side-column { scrollbar-width: thin; scrollbar-color: rgb(20 26 58 / 0.22) transparent; }
 
 /* Внутри панелей (блоки, сайдбар, диалоги) поверхности — тонкий слой: иначе строки и поля
    ложатся вторым полупрозрачным слоем поверх панели и вместе дают почти непрозрачный белый. */
@@ -122,13 +119,13 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 }
 :root[data-bg="custom"] :is(.page-title p, .live-subtitle, .live-subbar > p, .queue-refresh, .live-pick p, .live-group-meta, .review-info) { color: var(--on-bg-muted); }
 /* Плашки, бейджи и кнопки внутри этих заголовков лежат на своей подложке — им тень не нужна. */
-:root[data-bg="custom"] :is(.page-title, .live-title, .live-group-heading) :is(.badge, .live-badge, .count, .date-chip, button:not(.link)) {
+:root[data-bg="custom"] :is(.page-title, .live-title, .live-group-heading) :is(.badge, .date-chip, button:not(.link)) {
   text-shadow: none;
 }
 :root[data-bg="custom"] :is(.live-pick-icon, .page-title .eyebrow, .live-subbar .link, .breadcrumbs :is(a, button)) { color: var(--on-bg-accent); }
 
 /* Липкие и плавающие элементы размываются всегда: под ними прокручивается текст. */
-:is(.student-header, .student-stepper, .self-camera, .ap-save-bar, .live-side-bar, .ap-menu-panel) {
+:is(.student-header, .student-stepper, .self-camera, .ap-save-bar, .ap-menu-panel) {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
@@ -154,12 +151,12 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: 
 .appearance-swatch { display: grid; gap: 6px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; }
 .appearance-swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .appearance-preview {
-  display: block; height: 64px; border-radius: 14px; border: 2px solid var(--line-strong);
+  display: block; height: 64px; border-radius: 6px; border: 2px solid var(--line-strong);
   background-size: cover; background-position: center; position: relative; overflow: hidden;
 }
 .appearance-preview::after {
   /* Мини-«стекло», чтобы прозрачность была видна прямо на образце. */
-  content: ""; position: absolute; inset: 14px 12px 14px 34%; border-radius: 8px;
+  content: ""; position: absolute; inset: 14px 12px 14px 34%; border-radius: 4px;
   background: var(--glass); border: 1px solid var(--glass-border);
 }
 .appearance-swatch:hover .appearance-preview { border-color: var(--indigo-200); }

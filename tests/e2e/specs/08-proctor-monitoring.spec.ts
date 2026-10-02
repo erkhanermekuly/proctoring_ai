@@ -46,17 +46,34 @@ async function selectReviewIncident(page: Page, title: RegExp, state?: string): 
   return card;
 }
 
-async function openSession(page: Page, examTitle: string, studentName: string): Promise<Locator> {
+/** Monitor: picks the exam and returns the table row of the student (status is polled every 15 s). */
+async function monitorRow(page: Page, examTitle: string, studentName: string): Promise<Locator> {
   const select = page.getByLabel("Exam", { exact: true }).first();
   await expect(select.locator("option", { hasText: examTitle }).first()).toBeAttached({ timeout: 20_000 });
   const label = (await select.locator("option").allInnerTexts()).find((text) => text.startsWith(`${examTitle} ·`) || text === examTitle);
   await select.selectOption({ label: label ?? examTitle });
   const row = page.locator("table tbody tr").filter({ hasText: studentName });
   await expect(row.first()).toBeVisible({ timeout: 30_000 });
-  await row.first().getByRole("button", { name: /^Open|Selected/ }).click();
-  const panel = page.locator(".session-panel");
-  await expect(panel.getByRole("heading", { name: `Session: ${studentName}` })).toBeVisible();
-  return panel;
+  return row.first();
+}
+
+/** Monitor → "Open" on the student's row leads straight to the Session review of that attempt. */
+async function openSession(page: Page, examTitle: string, studentName: string): Promise<Locator> {
+  const row = await monitorRow(page, examTitle, studentName);
+  await row.getByRole("button", { name: "Open", exact: true }).click();
+  const review = page.locator(".review-page");
+  await expect(review.locator(".review-header h1")).toHaveText(studentName, { timeout: 20_000 });
+  return review;
+}
+
+/** Session review: the first pending incident whose card offers the decision buttons. */
+async function firstPendingIncident(page: Page): Promise<Locator> {
+  const items = page.locator("section.event-list-card").getByRole("button").filter({ has: page.locator(".event-status", { hasText: "Pending" }) });
+  await expect(items.first()).toBeVisible({ timeout: 20_000 });
+  await items.first().click();
+  const card = page.locator("section.incident-card");
+  await expect(card.getByRole("button", { name: "Confirm the violation" })).toBeVisible();
+  return card;
 }
 
 test.describe("08 — proctor: monitoring, review, evidence, identity, live controls", () => {
@@ -70,7 +87,7 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
     const proctorApi = apiAs(world.users.proctor);
     await proctorLogin(page);
 
-    let panel: Locator = page.locator(".session-panel");
+    let panel: Locator = page.locator(".review-page");
     await softStep("exam picker lists only the exams where the proctor is staff; open the main session", async () => {
       const picker = page.getByLabel("Exam", { exact: true }).first();
       await expect(picker.locator("option", { hasText: world.exams.idcheck.title }).first()).toBeAttached({ timeout: 20_000 });
@@ -85,7 +102,6 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       const technical = incidents.filter((incident: any) => incident.kind === "TECHNICAL");
       record("INFO", "MAIN-INCIDENTS", "incidents of the main session", incidents.map((incident: any) => `${incident.kind}:${incident.primary_event_type}:${incident.status}:${incident.severity}`));
       if (technical.length > 0) {
-        await expect(panel.getByRole("heading", { name: "Technical events" })).toBeVisible();
         expect.soft(technical.every((incident: any) => incident.status === "AUTO_GROUPED" && incident.reviewable === false)).toBe(true);
         const queue = await proctorApi.must("GET", `/incidents?status=NEEDS_REVIEW&session_id=${mainSessionId}`);
         expect.soft(queue.filter((incident: any) => incident.kind === "TECHNICAL"), "technical incidents never need review").toEqual([]);
@@ -106,22 +122,14 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       const incidents = await proctorApi.must("GET", `/incidents?session_id=${mainSessionId}&status=NEEDS_REVIEW`);
       const target = incidents.find((incident: any) => incident.kind !== "TECHNICAL");
       expect(target, "an academic incident awaiting review").toBeTruthy();
-      const buttons = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Session incidents" }) }).locator("ul.incident-list button");
-      const count = await buttons.count();
-      let reviewed: any = null;
-      for (let index = 0; index < count && !reviewed; index += 1) {
-        await buttons.nth(index).click();
-        const form = panel.locator("section.review-card");
-        if (!(await form.getByRole("radio", { name: "Confirm the violation" }).isVisible().catch(() => false))) continue;
-        await form.getByRole("radio", { name: "Confirm the violation" }).check();
-        await form.getByLabel("Rationale", { exact: true }).fill("E2E: the student copied text during the exam (confirmed).");
-        const [response] = await Promise.all([
-          page.waitForResponse((r) => /\/incidents\/[^/]+\/review$/.test(r.url())),
-          form.getByRole("button", { name: "Save the decision" }).click(),
-        ]);
-        expect(response.status(), await bodyText(response)).toBe(200);
-        reviewed = await response.json();
-      }
+      const card = await firstPendingIncident(page);
+      await card.getByLabel("Proctor's comment", { exact: true }).fill("E2E: the student copied text during the exam (confirmed).");
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => /\/incidents\/[^/]+\/review$/.test(r.url())),
+        card.getByRole("button", { name: "Confirm the violation" }).click(),
+      ]);
+      expect(response.status(), await bodyText(response)).toBe(200);
+      const reviewed: any = await response.json();
       expect(reviewed, "an incident was confirmed in the UI").toBeTruthy();
       await expect(panel.getByText(/Decision saved/)).toBeVisible();
       updateWorld((w) => {
@@ -129,21 +137,17 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       });
     }, "MONITOR-REVIEW-CONFIRM");
 
-    await softStep("identity photo: shown through /api/v1/media with the liveness result; verify it", async () => {
-      const section = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Identity check photos" }) });
-      await expect(section).toBeVisible();
-      await expect.soft(section).toContainText("Movement check not passed");
-      await section.getByRole("button", { name: "Show photo" }).first().click();
-      const image = section.locator("img").first();
-      await expect(image).toBeVisible();
-      expect(await image.getAttribute("src")).toMatch(/^\/api\/v1\/media\//);
-      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth), { message: "identity photo rendered" }).toBeGreaterThan(0);
-      await section.getByLabel("Decision rationale", { exact: true }).fill("E2E: the face matches the student record.");
-      const [response] = await Promise.all([
-        page.waitForResponse((r) => /\/identity-checks\/[^/]+\/review$/.test(r.url())),
-        section.getByRole("button", { name: "Verify identity" }).click(),
-      ]);
-      expect(response.status(), await bodyText(response)).toBe(200);
+    await softStep("identity photo (API — the monitor panel has no identity section): media URL, liveness result, verify", async () => {
+      const checks = await proctorApi.must("GET", `/sessions/${mainSessionId}/identity-checks`);
+      const check = checks.find((item: any) => !item.reviewed_at) ?? checks[0];
+      expect(check, "an identity photo of the main session").toBeTruthy();
+      expect.soft(JSON.stringify(check.details ?? {}), "liveness result is stored").toMatch(/liveness/i);
+      const link = await proctorApi.must("POST", `/sessions/${mainSessionId}/identity-checks/${check.id}/download-url`);
+      expect(String(link.url)).toMatch(/\/api\/v1\/media\//);
+      await proctorApi.must("POST", `/sessions/${mainSessionId}/identity-checks/${check.id}/review`, {
+        decision: "VERIFIED",
+        rationale: "E2E: the face matches the student record.",
+      });
       const report = await apiAs(world.users.teacher).must("GET", `/reports/sessions/${mainSessionId}`);
       expect.soft(report.identity_status).toBe("VERIFIED");
     }, "MONITOR-IDENTITY-VERIFY");
@@ -267,40 +271,36 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         expect.soft(student.status, "students have no access to the overview").toBe(403);
       }, "LIVE-OVERVIEW");
       let panel = await openSession(page, exam.title, student2.full_name);
+      await goTo(page, EN.nav.monitoring);
 
-      await softStep("identity: reject → the student gets the recapture form → new photo → verify", async () => {
-        const section = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Identity check photos" }) });
-        await section.getByLabel("Decision rationale", { exact: true }).fill("E2E: the face is not recognisable, please retake.");
-        const [rejected] = await Promise.all([
-          page.waitForResponse((r) => /\/identity-checks\/[^/]+\/review$/.test(r.url())),
-          section.getByRole("button", { name: "Reject and request a new photo" }).click(),
-        ]);
-        expect(rejected.status(), await bodyText(rejected)).toBe(200);
+      // Identity, messages, manual incidents and termination have no controls in the monitor panel:
+      // the proctor's side goes through the API, the student's reaction is checked in the browser.
+      await softStep("identity: reject (API) → the student gets the recapture form → new photo → verify", async () => {
+        const pending = async () => ((await proctorApi.must("GET", `/sessions/${sessionId}/identity-checks`)) as any[]).find((item) => !item.reviewed_at);
+        const first = await pending();
+        expect(first, "a captured identity photo").toBeTruthy();
+        await proctorApi.must("POST", `/sessions/${sessionId}/identity-checks/${first.id}/review`, {
+          decision: "REJECTED",
+          rationale: "E2E: the face is not recognisable, please retake.",
+        });
         const form = studentPage.locator("section").filter({ has: studentPage.getByRole("heading", { name: "New photo for identity check" }) });
         await expect(form, "recapture request reaches the student (WebSocket notice)").toBeVisible({ timeout: 30_000 });
         await passIdentity(studentPage, form);
         await expect(studentPage.locator(".exam-runner"), "the exam continues").toBeVisible();
         const status = await apiAs(student2).must("GET", `/me/sessions/${sessionId}/identity-status`);
         expect.soft(status.status).toBe("CAPTURED");
-        await expect(section.getByRole("button", { name: "Verify identity" })).toBeVisible({ timeout: 30_000 });
-        await section.getByLabel("Decision rationale", { exact: true }).fill("E2E: the new photo matches.");
-        await Promise.all([
-          page.waitForResponse((r) => /\/identity-checks\/[^/]+\/review$/.test(r.url()) && r.status() === 200),
-          section.getByRole("button", { name: "Verify identity" }).click(),
-        ]);
+        await expect.poll(async () => (await pending())?.id ?? "", { timeout: 30_000 }).not.toBe("");
+        const second = await pending();
+        await proctorApi.must("POST", `/sessions/${sessionId}/identity-checks/${second.id}/review`, {
+          decision: "VERIFIED",
+          rationale: "E2E: the new photo matches.",
+        });
       }, "LIVE-IDENTITY-RECAPTURE");
 
-      await softStep("message to the student: shown on the exam screen, acknowledged, read receipt for the proctor", async () => {
+      await softStep("message to the student (API): shown on the exam screen, acknowledged, read receipt", async () => {
         const text = `Please keep your face in view (E2E ${Date.now()})`;
-        const messages = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Messages to the student" }) });
-        await messages.getByLabel("Message text", { exact: true }).fill(text);
-        const [sent] = await Promise.all([
-          page.waitForResponse((r) => /\/sessions\/[^/]+\/messages$/.test(r.url()) && r.request().method() === "POST"),
-          messages.getByRole("button", { name: "Send message" }).click(),
-        ]);
-        expect(sent.status(), await bodyText(sent)).toBe(201);
-        await expect(messages.getByText("Message sent.")).toBeVisible();
-        await expect(messages).toContainText("not read yet");
+        const sent = await proctorApi.must("POST", `/sessions/${sessionId}/messages`, { body: text });
+        expect(sent.acknowledged_at ?? null).toBeNull();
         const alert = studentPage.locator(".proctor-messages .alert").filter({ hasText: text });
         await expect(alert, "student sees the message live").toBeVisible({ timeout: 30_000 });
         await expect(alert).toContainText("Message from the proctor");
@@ -309,25 +309,24 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
           alert.getByRole("button", { name: "Got it" }).click(),
         ]);
         await expect(alert).toBeHidden();
-        await expect(messages, "read receipt").toContainText(/read \d/, { timeout: 30_000 });
+        await expect
+          .poll(async () => ((await proctorApi.must("GET", `/sessions/${sessionId}/messages`)) as any[]).find((item) => item.id === sent.id)?.acknowledged_at ?? null, {
+            message: "read receipt",
+            timeout: 30_000,
+          })
+          .not.toBeNull();
       }, "LIVE-MESSAGE-ACK");
 
       let manualId = "";
-      await softStep("manual incident: PROCTOR_MANUAL event with a negative sequence number", async () => {
-        const control = panel.locator("section.control-card");
-        await control.getByLabel("What is observed", { exact: true }).fill("Second person entered the room (E2E)");
-        await control.getByLabel("Severity", { exact: true }).selectOption("high");
-        await control.getByLabel("Comment (optional)", { exact: true }).fill("Seen on the camera at the start of question 2.");
-        const [response] = await Promise.all([
-          page.waitForResponse((r) => /\/sessions\/[^/]+\/incidents$/.test(r.url()) && r.request().method() === "POST"),
-          control.getByRole("button", { name: "Create incident" }).click(),
-        ]);
-        expect(response.status(), await bodyText(response)).toBe(201);
-        const incident = await response.json();
+      await softStep("manual incident (API): PROCTOR_MANUAL event with a negative sequence number", async () => {
+        const incident = await proctorApi.must("POST", `/sessions/${sessionId}/incidents`, {
+          title: "Second person entered the room (E2E)",
+          severity: "high",
+          note: "Seen on the camera at the start of question 2.",
+        });
         manualId = incident.id;
         expect.soft(incident.kind).toBe("MANUAL");
         expect.soft(incident.status).toBe("NEEDS_REVIEW");
-        await expect(control.getByText("The incident has been created and awaits a decision.")).toBeVisible();
         const events = await proctorApi.must("GET", `/sessions/${sessionId}/events?types=PROCTOR_MANUAL`);
         expect(events.length).toBeGreaterThan(0);
         expect.soft(events.every((event: any) => event.sequence_number < 0), `server events have negative sequence numbers: ${events.map((event: any) => event.sequence_number)}`).toBe(true);
@@ -339,8 +338,8 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       }, "LIVE-MANUAL-INCIDENT");
 
       await softStep("escalate the manual incident to the exam committee (monitor → “Open review” → Session review)", async () => {
-        // The side panel of the monitor links to the review of the same attempt.
-        await page.locator("aside.live-side").getByRole("button", { name: "Open review" }).click();
+        // The student's row of the monitor leads to the review of the same attempt.
+        await openSession(page, exam.title, student2.full_name);
         await expect(page.locator(".review-header h1")).toHaveText(student2.full_name, { timeout: 20_000 });
         await expect(nav(page).getByRole("button", { name: EN.nav.review, exact: true })).toHaveAttribute("aria-current", "page");
         const card = await selectReviewIncident(page, /Second person entered the room/);
@@ -360,25 +359,20 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         expect(incident.escalated_to).toBe("COMMITTEE");
       }, "LIVE-ESCALATE");
 
-      await test.step("back to the monitor: the same session panel", async () => {
+      let row: Locator = page.locator("table tbody tr");
+      await test.step("back to the monitor: the student's row", async () => {
         await goTo(page, EN.nav.monitoring);
-        panel = await openSession(page, exam.title, student2.full_name);
-        });
+        row = await monitorRow(page, exam.title, student2.full_name);
+      });
 
       await softStep("live status: the student goes offline → the proctor sees “Temporarily offline”, then “In progress” without reloading (regression BUG-15)", async () => {
-        const heading = panel.locator(".panel-heading");
-        await expect(heading).toContainText("In progress");
+        const heading = row;
+        await expect(heading).toContainText("In progress", { timeout: 30_000 });
         const offlineAt = Date.now();
         await studentContext.setOffline(true);
         // Sent while the student's socket is down: it must show up after the reconnect (resync).
         const offlineText = `Sent while you were offline (E2E ${Date.now()})`;
-        const messages = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Messages to the student" }) });
-        await messages.getByLabel("Message text", { exact: true }).fill(offlineText);
-        const [sent] = await Promise.all([
-          page.waitForResponse((r) => /\/sessions\/[^/]+\/messages$/.test(r.url()) && r.request().method() === "POST"),
-          messages.getByRole("button", { name: "Send message" }).click(),
-        ]);
-        expect(sent.status(), await bodyText(sent)).toBe(201);
+        await proctorApi.must("POST", `/sessions/${sessionId}/messages`, { body: offlineText });
         await expect(heading).toContainText("Temporarily offline", { timeout: 150_000 });
         record("INFO", "LIVE-TEMP-OFFLINE", `proctor saw TEMP_OFFLINE ${Math.round((Date.now() - offlineAt) / 1000)} s after the student went offline`);
         const backAt = Date.now();
@@ -390,27 +384,16 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         await missed.getByRole("button", { name: "Got it" }).click();
       }, "LIVE-STATUS-PUSH");
 
-      await softStep("terminate with a reason: the student's attempt closes immediately", async () => {
-        const control = panel.locator("section.control-card");
-        await control.getByRole("button", { name: "End session…" }).click();
-        const dialog = page.getByRole("dialog", { name: `End the session of ${student2.full_name}?` });
-        await expect(dialog).toBeVisible();
-        await dialog.getByLabel("Reason for ending", { exact: true }).fill("short");
-        await dialog.getByRole("button", { name: "End session", exact: true }).click();
-        await expect.soft(dialog.getByText("Enter a reason of at least 10 characters."), "reason shorter than 10 characters is refused").toBeVisible();
+      await softStep("terminate with a reason (API): the student's attempt closes immediately", async () => {
+        const short = await proctorApi.post(`/sessions/${sessionId}/terminate`, { reason: "short" });
+        expect.soft(short.status, "reason shorter than 10 characters is refused").toBe(422);
         const reason = "E2E: a second person helped the student during the exam";
-        await dialog.getByLabel("Reason for ending", { exact: true }).fill(reason);
-        const [response] = await Promise.all([
-          page.waitForResponse((r) => /\/sessions\/[^/]+\/terminate$/.test(r.url())),
-          dialog.getByRole("button", { name: "End session", exact: true }).click(),
-        ]);
-        expect(response.status(), await bodyText(response)).toBe(200);
-        const body = await response.json();
+        const body = await proctorApi.must("POST", `/sessions/${sessionId}/terminate`, { reason });
         expect(body.status).toBe("TERMINATED");
         expect(body.termination_reason).toBe(reason);
         await expect(studentPage.getByText(/The attempt was ended early/), "student UI closes the attempt").toBeVisible({ timeout: 30_000 });
         await expect(studentPage.locator(".exam-runner")).toHaveCount(0);
-        await expect.soft(panel, "proctor panel shows the reason").toContainText(reason, { timeout: 20_000 });
+        await expect.soft(row, "the monitor shows the attempt as terminated").toContainText("Terminated", { timeout: 40_000 });
         const report = await apiAs(loadWorld().users.teacher).must("GET", `/reports/sessions/${sessionId}`);
         expect.soft(report.termination_reason).toBe(reason);
         expect.soft(report.status).toBe("TERMINATED");
@@ -483,18 +466,17 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         expect((await apiAs(student3).must("GET", `/sessions/${sessionId}`)).status, "the attempt keeps running").toBe("IN_PROGRESS");
       }, "RECORDED-REVIEW-API");
 
-      await softStep("UI: the session panel explains the mode and offers no live controls or decisions", async () => {
+      await softStep("UI: the session review explains the mode and offers no decisions while the attempt runs", async () => {
         await proctorLogin(page);
-        const panel = await openSession(page, exam.title, student3.full_name);
-        await expect(panel).toContainText("Review of recordings: there is no live monitoring.");
-        await expect(panel.locator("section.control-card"), "no manual incident / termination").toHaveCount(0);
-        const messages = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Messages to the student" }) });
-        await expect(messages.getByLabel("Message text", { exact: true }), "no message form").toHaveCount(0);
-        await panel.locator("section").filter({ has: page.getByRole("heading", { name: "Session incidents" }) }).locator("ul.incident-list button").first().click();
-        const form = panel.locator("section.review-card");
-        await expect(form).toContainText("A decision on this incident can be made after the attempt ends");
-        await expect(form.getByRole("button", { name: "Save the decision" })).toHaveCount(0);
-        await expect(form.getByRole("button", { name: "Escalate" })).toHaveCount(0);
+        await openSession(page, exam.title, student3.full_name);
+        const items = page.locator("section.event-list-card").getByRole("button");
+        await expect(items.first()).toBeVisible({ timeout: 20_000 });
+        await items.first().click();
+        const card = page.locator("section.incident-card");
+        await expect(card).toContainText("A decision on this incident can be made after the attempt ends");
+        await expect(card.getByRole("button", { name: "Confirm the violation" })).toHaveCount(0);
+        await expect(card.getByRole("button", { name: "False positive" })).toHaveCount(0);
+        await expect(card.locator("details.more-decisions > summary", { hasText: /^Escalate$/ })).toHaveCount(0);
       }, "RECORDED-REVIEW-UI");
 
       await softStep("after the attempt ends the incident is reviewed in the UI", async () => {
@@ -503,14 +485,12 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         await page.reload();
         await expect(page.locator(".app-shell")).toBeVisible();
         await goTo(page, EN.nav.monitoring);
-        const panel = await openSession(page, exam.title, student3.full_name);
-        await panel.locator("section").filter({ has: page.getByRole("heading", { name: "Session incidents" }) }).locator("ul.incident-list button").first().click();
-        const form = panel.locator("section.review-card");
-        await form.getByRole("radio", { name: "Reject" }).check();
-        await form.getByLabel("Rationale", { exact: true }).fill("E2E: reviewed after the exam from the recording.");
+        await openSession(page, exam.title, student3.full_name);
+        const card = await firstPendingIncident(page);
+        await card.getByLabel("Proctor's comment", { exact: true }).fill("E2E: reviewed after the exam from the recording.");
         const [review] = await Promise.all([
           page.waitForResponse((r) => /\/incidents\/[^/]+\/review$/.test(r.url())),
-          form.getByRole("button", { name: "Save the decision" }).click(),
+          card.getByRole("button", { name: "False positive" }).click(),
         ]);
         expect(review.status(), await bodyText(review)).toBe(200);
       }, "RECORDED-REVIEW-AFTER");

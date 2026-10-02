@@ -54,7 +54,8 @@
         "OPEN": "Appeal under review",
         "UPHELD": "Decision upheld",
         "OVERTURNED": "Appeal granted"
-      }
+      },
+      "until": "An appeal can be filed until {{time}}. After that the exam recording is deleted and the dispute is no longer possible."
     }
   }
 }

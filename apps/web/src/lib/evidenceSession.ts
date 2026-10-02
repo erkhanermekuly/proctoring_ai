@@ -16,6 +16,7 @@ import {
   startEvidenceRecorder,
   type EvidenceRecorderHandle,
 } from "./proctoringCore";
+import { SessionRecorder, type RecordedSegment } from "./sessionRecording";
 import { uuid } from "./uuid";
 
 const EVIDENCE_PRE_MS = 7_000;
@@ -31,6 +32,8 @@ export class EvidenceSession {
   private readonly uploads = new EvidenceUploadQueue();
   private readonly capture: EvidenceCapture;
   private stopped = false;
+  /** Полная запись попытки (policy: full_recording); null — выключена. */
+  private fullRecorder: SessionRecorder | null = null;
 
   constructor(private readonly sessionId: string) {
     this.capture = new EvidenceCapture({
@@ -40,6 +43,16 @@ export class EvidenceSession {
       getBuffer: () => this.buffer,
       store: (window, blob, codec, types) => this.store(window, blob, codec, types),
     });
+  }
+
+  /**
+   * Включает полную запись попытки фрагментами; `stream` собирает текущие дорожки камеры и
+   * микрофона (вызывается перед каждым фрагментом). Повторный вызов только перезапускает поток.
+   */
+  enableFullRecording(videoBps: number, stream: () => MediaStream | null): void {
+    if (this.stopped) return;
+    this.fullRecorder ??= new SessionRecorder(videoBps, (segment) => this.storeSegment(segment));
+    this.fullRecorder.attach(stream);
   }
 
   /** Запускает запись над потоком камеры; `isCurrent` — поток всё ещё актуален (не остановлен). */
@@ -59,6 +72,7 @@ export class EvidenceSession {
 
   /** Камера потеряна или переподключается: клипы сохраняются с тем, что уже записано. */
   detach(): Promise<void> {
+    void this.fullRecorder?.detach();
     this.stopRecorder();
     const finalizing = this.capture.finalize(true);
     this.buffer?.reset();
@@ -80,6 +94,7 @@ export class EvidenceSession {
     if (this.stopped) return;
     const work = (async () => {
       await this.capture.finalize(true);
+      await this.fullRecorder?.flush();
       await flushEvents(this.sessionId).catch(() => undefined);
       await settleWithin(this.uploads.flush(uploadEvidence), FLUSH_UPLOAD_MS);
     })();
@@ -99,7 +114,7 @@ export class EvidenceSession {
   stop(): void {
     if (this.stopped) return;
     this.stopped = true;
-    const finalizing = this.capture.finalize(true);
+    const finalizing = Promise.all([this.capture.finalize(true), this.fullRecorder?.stop()]);
     this.capture.stop();
     this.stopRecorder();
     this.buffer?.reset();
@@ -114,6 +129,20 @@ export class EvidenceSession {
       /* recorder may already be inactive */
     }
     this.recorder = null;
+  }
+
+  private async storeSegment(segment: RecordedSegment): Promise<void> {
+    await this.uploads.enqueue({
+      id: uuid(),
+      sessionId: this.sessionId,
+      payload: segment.blob,
+      contentType: segment.blob.type || "video/webm",
+      startedAt: segment.startedAt,
+      endedAt: segment.endedAt,
+      triggerIds: [],
+      metadata: { kind: "RECORDING", codec: segment.codec, segment_index: segment.index, duration_ms: segment.durationMs },
+    });
+    void this.flushUploads();
   }
 
   private async store(window: EvidenceWindow, blob: Blob, codec: string, eventTypes: string[]): Promise<void> {

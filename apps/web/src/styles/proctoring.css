@@ -15,9 +15,9 @@
 
 /* Проверка личности */
 .identity-liveness { display: grid; gap: 10px; margin: 12px 0; }
-.quality-line { margin: 0; padding: 10px 12px; border-radius: 9px; background: var(--info-bg); color: var(--info); font-size: 14px; }
+.quality-line { margin: 0; padding: 10px 12px; border-radius: 4px; background: var(--info-bg); color: var(--info); font-size: 14px; }
 .quality-line.ok { background: var(--success-bg); color: var(--success); }
-.liveness-box { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+.liveness-box { border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: grid; gap: 8px; }
 .liveness-box h4 { margin: 0; }
 .liveness-progress { display: flex; gap: 16px; font-size: 13px; font-weight: 700; color: #34425a; }
 .check-errors { margin: 6px 0 0; padding-left: 18px; }
@@ -28,30 +28,16 @@
 .segmented button[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .sessions-table tr.selected td { background: rgb(79 91 255 / 0.08); }
 .incident-list button[aria-pressed="true"] { border-width: 2px; }
-.sensor-badges ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.sensor-badges.compact ul { gap: 3px; }
-.sensor { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px; background: rgb(238 241 246 / var(--tint-alpha)); color: #3c4a60; }
-.sensor-badges.compact .sensor { padding: 2px 6px; }
-.sensor[data-state="active"], .sensor[data-state="VERIFIED"] { background: var(--success-bg); color: var(--success); }
-.sensor[data-state="inactive"], .sensor[data-state="REJECTED"], .sensor[data-state="unavailable"] { background: var(--danger-bg); color: var(--danger); }
-.sensor[data-state="starting"], .sensor[data-state="CAPTURED"] { background: var(--warning-bg); color: var(--warning); }
-.sensor-icon { font-weight: 900; }
-.session-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.session-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: grid; gap: 8px; background: var(--surface); }
-.session-card.selected { border: 2px solid var(--blue); background: rgb(243 247 255 / var(--tint-alpha)); }
-.session-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .session-panel h2 { font-size: 20px; margin-bottom: 4px; }
 .queue-panel h2 { font-size: 20px; margin: 8px 0 12px; }
 .inline-form { display: grid; gap: 10px; margin-top: 14px; }
 .inline-form fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
 .choice.compact { padding: 8px 10px; align-self: end; }
-.control-card { display: grid; gap: 12px; }
-.terminate-control { border-top: 1px solid var(--line-soft); padding-top: 14px; display: grid; gap: 8px; justify-items: start; }
 .message-history { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
 .message-history li { border-left: 3px solid var(--blue-soft); padding: 4px 10px; }
 .message-history p { margin: 0 0 2px; white-space: pre-wrap; }
 .timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.timeline li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: rgb(248 250 253 / var(--glass-alpha)); font-size: 13px; }
+.timeline li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; border-radius: 4px; background: rgb(248 250 253 / var(--glass-alpha)); font-size: 13px; }
 .timeline li[data-severity="high"] { border-left: 3px solid var(--danger); }
 .timeline li[data-severity="medium"] { border-left: 3px solid #d9a11c; }
 .timeline li[data-severity="technical"] { border-left: 3px dashed #7f8ca3; }
@@ -59,7 +45,7 @@
 .timeline small { display: block; margin-top: 2px; }
 .evidence-player { margin-top: 8px; }
 .media-frame { margin: 0; display: grid; gap: 6px; }
-.media-frame video, .media-frame img { width: 100%; max-width: 560px; border-radius: 10px; background: #0d1426; }
+.media-frame video, .media-frame img { width: 100%; max-width: 560px; border-radius: 4px; background: #0d1426; }
 .media-frame figcaption { font-size: 12px; }
 .identity-row { align-items: flex-start; }
 .risk-none { font-size: 12px; font-weight: 700; }
@@ -69,7 +55,7 @@
 .appeal-detail h3 { margin-top: 18px; }
 .quote { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--blue); background: rgb(245 248 255 / var(--glass-alpha)); white-space: pre-wrap; }
 .review-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.review-history li { border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 12px; }
+.review-history li { border: 1px solid var(--line-soft); border-radius: 4px; padding: 10px 12px; }
 .review-history p { margin: 6px 0 0; white-space: pre-wrap; }
 .student-appeals .alert { margin: 8px 0; }
 

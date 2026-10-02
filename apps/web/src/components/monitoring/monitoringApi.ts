@@ -1,7 +1,7 @@
 /** Вызовы API консоли проктора (все — с таймаутом, B9). */
 import { API_BASE, ApiError, api, apiFetch, isAbortError, toApiError } from "../../api";
-import type { DownloadUrl, IdentityCheck, Incident } from "../../lib/types";
-import type { ProctorMessage, SessionEvent, SessionTerminateResult } from "../../lib/types/proctoring";
+import type { DownloadUrl, Incident } from "../../lib/types";
+import type { SessionEvent } from "../../lib/types/proctoring";
 import { requestSignal } from "../../proctoring/net";
 import type { MonitorSession } from "./proctoringMode";
 
@@ -68,43 +68,3 @@ export function requestEvidenceUrl(sessionId: string, evidenceId: string): Promi
   return api<DownloadUrl>(`/sessions/${sessionId}/evidence/${evidenceId}/download-url`, { method: "POST", signal: withSignal() });
 }
 
-export function requestIdentityUrl(sessionId: string, checkId: string): Promise<DownloadUrl> {
-  return api<DownloadUrl>(`/sessions/${sessionId}/identity-checks/${checkId}/download-url`, { method: "POST", signal: withSignal() });
-}
-
-/** Эталон лица студента сессии (снят при первом входе) — для сравнения со снимком. */
-export function requestReferenceUrl(sessionId: string): Promise<DownloadUrl> {
-  return api<DownloadUrl>(`/sessions/${sessionId}/identity-reference/download-url`, { method: "POST", signal: withSignal() });
-}
-
-export function reviewIdentity(sessionId: string, checkId: string, decision: "VERIFIED" | "REJECTED", rationale: string): Promise<IdentityCheck> {
-  return api<IdentityCheck>(`/sessions/${sessionId}/identity-checks/${checkId}/review`, {
-    method: "POST",
-    body: JSON.stringify({ decision, rationale }),
-    signal: withSignal(),
-  });
-}
-
-export function fetchMessages(sessionId: string, signal?: AbortSignal): Promise<ProctorMessage[]> {
-  return api<ProctorMessage[]>(`/sessions/${sessionId}/messages`, { signal: withSignal(signal) });
-}
-
-export function sendMessage(sessionId: string, body: string): Promise<ProctorMessage> {
-  return api<ProctorMessage>(`/sessions/${sessionId}/messages`, { method: "POST", body: JSON.stringify({ body }), signal: withSignal() });
-}
-
-export function createManualIncident(sessionId: string, title: string, severity: string, note: string): Promise<Incident> {
-  return api<Incident>(`/sessions/${sessionId}/incidents`, {
-    method: "POST",
-    body: JSON.stringify({ title, severity, note }),
-    signal: withSignal(),
-  });
-}
-
-export function terminateSession(sessionId: string, reason: string): Promise<SessionTerminateResult> {
-  return api<SessionTerminateResult>(`/sessions/${sessionId}/terminate`, {
-    method: "POST",
-    body: JSON.stringify({ reason }),
-    signal: withSignal(),
-  });
-}

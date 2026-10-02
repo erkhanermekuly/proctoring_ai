@@ -71,7 +71,7 @@ export function ReviewTimeline({ marks, range, selectedIncidentId, selectedWindo
                     status: state ? t(`review.events.status.${state}`) : "",
                   });
                   const selected = mark.incidentId !== null && mark.incidentId === selectedIncidentId;
-                  const style = { left: `min(${mark.left}%, calc(100% - 12px))`, width: `max(12px, ${mark.width}%)` };
+                  const style = { left: `min(${mark.left}%, calc(100% - 2px))`, width: `max(2px, ${mark.width}%)` };
                   return (
                     <li key={mark.id}>
                       {mark.incidentId ? (

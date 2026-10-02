@@ -47,7 +47,10 @@ export function StudentAppeals({ sessionId }: { sessionId: string }) {
               </Alert>
             )}
             {incident.status === "CONFIRMED" && !incident.appeal_id && (
-              <StudentAppealForm incidentId={incident.id} onSubmitted={incidents.reload} />
+              <>
+                {incident.appeal_until && <p className="muted small">{t("appeals.student.until", { time: formatDateTime(incident.appeal_until, i18n.language) })}</p>}
+                <StudentAppealForm incidentId={incident.id} onSubmitted={incidents.reload} />
+              </>
             )}
           </li>
         ))}

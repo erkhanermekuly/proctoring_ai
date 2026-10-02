@@ -167,7 +167,8 @@
       "EVIDENCE_NOT_FOUND": "Recording not found.",
       "EVIDENCE_SIZE_MISMATCH": "The recording size does not match the declared size; it will be sent again.",
       "EVIDENCE_TOO_LARGE": "The recording exceeds the allowed size.",
-      "FACE_REFERENCE_NOT_FOUND": "The student has no reference photo."
+      "FACE_REFERENCE_NOT_FOUND": "The student has no reference photo.",
+      "APPEAL_WINDOW_CLOSED": "The appeal period has ended: the exam recording has been deleted."
     }
   }
 }

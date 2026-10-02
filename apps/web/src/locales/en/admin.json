@@ -316,6 +316,7 @@
       "identity.reviewed": "Identity check decision",
       "evidence.uploaded": "Evidence clip uploaded",
       "evidence.listed": "Evidence clips viewed",
+      "evidence.recording_listed": "Attempt recording listed",
       "evidence.download_url_issued": "Evidence clip opened",
       "incident.created": "Incident created",
       "incident.created_manually": "Incident created by a proctor",
@@ -396,7 +397,7 @@
       "PAUSE": "Pause the attempt's time while there is no connection"
     },
     "offlineMinutes": "Minutes without connection before ending (1–240)",
-    "retentionHelp": "After how many days evidence clips are deleted automatically (1–3650). Clips of attempts with a confirmed incident or an open appeal are kept. Identity snapshots follow the server setting IDENTITY_CHECK_RETENTION_DAYS, not this field; they are also kept while an appeal is under review.",
+    "retentionHelp": "After how many days the attempt recordings (event clips and the full recording) are deleted automatically (1–3650); this is also the period for appealing a confirmed incident: the recording is kept until it ends, and while an appeal is under review — until the committee decides. Identity snapshots are kept by the server setting IDENTITY_CHECK_RETENTION_DAYS, not by this field; they are also kept while an appeal is under review.",
     "newVersionOf": "New version of policy “{{name}}”",
     "startBlank": "Create a policy from scratch",
     "copy": "New version",

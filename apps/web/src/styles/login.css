@@ -95,17 +95,12 @@
 .auth-main__frieze { display: none; width: min(300px, 80%); }
 .auth-card__rule { width: min(260px, 90%); margin: 16px auto 0; filter: none; opacity: 0.9; }
 .demo-login .auth-card__rule, .auth-form .auth-card__rule { margin: 8px auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .auth-aside__frieze:not(.orn-frieze--flip),
-  .auth-aside__rule { animation: frieze-in 700ms ease-out both; }
-}
-@keyframes frieze-in { from { opacity: 0; transform: translateY(6px) scaleX(0.94); } }
 
 .auth-card {
   width: min(460px, 100%);
   background: #fff;
   border: 1px solid var(--auth-border);
-  border-radius: 24px;
+  border-radius: 6px;
   padding: 32px;
   box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05), 0 16px 36px -14px rgba(15, 23, 42, 0.18);
   position: relative;
@@ -137,7 +132,7 @@
   min-height: 40px;
   padding: 8px 14px;
   border: 1px solid #c9d2e2;
-  border-radius: 12px;
+  border-radius: 6px;
   background: #fff;
   color: var(--auth-text);
   font: inherit;
@@ -156,7 +151,7 @@
   width: 100%;
   min-height: 50px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 6px;
   background: var(--auth-primary);
   color: #fff;
   font-size: 16px;
@@ -170,7 +165,7 @@
 .auth-split input:not([type="checkbox"]):not([type="radio"]) {
   min-height: 44px;
   border: 1px solid #c9d2e2;
-  border-radius: 10px;
+  border-radius: 4px;
   background: #fff;
   color: var(--auth-text);
 }
@@ -186,7 +181,7 @@
   width: 38px;
   height: 38px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 4px;
   background: transparent;
   color: var(--auth-muted);
   display: grid;
@@ -203,6 +198,6 @@
   .auth-main__frieze { display: block; }
 }
 @media (max-width: 520px) {
-  .auth-card { padding: 20px 16px; border-radius: 18px; }
+  .auth-card { padding: 20px 16px; border-radius: 6px; }
   .demo-login__buttons { grid-template-columns: 1fr; }
 }

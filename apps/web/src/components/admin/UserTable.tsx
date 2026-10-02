@@ -13,8 +13,8 @@ interface UserTableProps {
   actions?: (user: User) => ReactNode;
 }
 
-/** Avatar colours: all of them keep white initials at ≥ 4.5:1. */
-const AVATAR_COLOURS = ["#3e47d9", "#0b7f6a", "#5b3fd9", "#b42333", "#1d5bc7", "#9c4300", "#a0306a", "#2f6b8f"];
+/** Один цвет аватаров (официальный вид, без «радуги»); белые инициалы — контраст ≥ 4.5:1. */
+const AVATAR_COLOURS = ["#3e47d9"];
 
 function avatarColour(seed: string): string {
   let hash = 0;

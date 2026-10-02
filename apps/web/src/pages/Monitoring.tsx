@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { api } from "../api";
@@ -14,7 +14,6 @@ import {
   examGroupNames,
   filterCounts,
   groupRows,
-  isActive,
   matchesFilter,
   matchesSearch,
   sortRows,
@@ -22,16 +21,13 @@ import {
   type LiveRow,
 } from "../components/monitoring/live/liveModel";
 import { fetchExamSessions } from "../components/monitoring/monitoringApi";
-import { distinctModes, modeLabel, type MonitorSession } from "../components/monitoring/proctoringMode";
-import { SessionPanel, type PanelFocusRequest } from "../components/monitoring/SessionPanel";
+import { distinctModes, modeLabel } from "../components/monitoring/proctoringMode";
 import { SessionsTable } from "../components/monitoring/SessionsTable";
 import { usePolling } from "../components/monitoring/usePolling";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { intlLocale } from "../i18n";
-import { useCan } from "../lib/currentUser";
 import { describeError } from "../lib/errors";
 import { useNavigation } from "../lib/navigation";
-import { PERMISSIONS } from "../lib/permissions";
 import type { ExamSummary } from "../lib/types";
 import { serverNow } from "../proctoring/clock";
 import { requestSignal } from "../proctoring/net";
@@ -58,13 +54,6 @@ export function Monitoring() {
   const [filter, setFilter] = useState<LiveFilter>("all");
   const [problemsFirst, setProblemsFirst] = useState(true);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [focusRequest, setFocusRequest] = useState<PanelFocusRequest | null>(null);
-  const [panelNonce, setPanelNonce] = useState(0);
-  const sideRef = useRef<HTMLElement>(null);
-  const canControl = useCan(PERMISSIONS.proctoringControl);
-  const canReviewIdentity = useCan(PERMISSIONS.identityReview);
   const locale = i18n.language;
   const timeFormat = useMemo(() => new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }), [locale]);
 
@@ -74,14 +63,12 @@ export function Monitoring() {
     [examId],
     examId !== "",
   );
-  const { reload: reloadSessions, setData: setSessions } = sessions;
+  const { reload: reloadSessions } = sessions;
   // B16: список участников обновляется по таймеру; выбранная сессия — ещё и по WebSocket.
   usePolling(reloadSessions, SESSIONS_REFRESH_MS, examId !== "");
 
   const chooseExam = useCallback((id: string) => {
     setExamId(id);
-    setSelectedSessionId(null);
-    setPanelOpen(false);
     setSearch("");
     setFilter("all");
   }, []);
@@ -90,20 +77,6 @@ export function Monitoring() {
   useEffect(() => {
     if (params.examId) chooseExam(params.examId);
   }, [params.examId, chooseExam]);
-
-  const onIncidentsChanged = useCallback(() => {
-    reloadSessions();
-  }, [reloadSessions]);
-
-  const onSessionPatch = useCallback(
-    (sessionId: string, patch: Partial<MonitorSession>) => {
-      setSessions((current) =>
-        current ? { ...current, items: current.items.map((item) => (item.id === sessionId ? { ...item, ...patch } : item)) } : current,
-      );
-      if (patch.status) reloadSessions();
-    },
-    [setSessions, reloadSessions],
-  );
 
   const rows = useMemo(() => (sessions.data && sessions.data.examId === examId ? sessions.data.items : []), [sessions.data, examId]);
   const loaded = sessions.data !== null && sessions.data.examId === examId;
@@ -120,7 +93,6 @@ export function Monitoring() {
     [rows, filter, search, problemsFirst, locale],
   );
   const groups = useMemo(() => groupRows(visibleRows, locale), [visibleRows, locale]);
-  const selectedSession = rows.find((item) => item.id === selectedSessionId) ?? null;
 
   const groupKey = (id: string | null) => id ?? NO_GROUP_KEY;
   const toggleGroup = (key: string) =>
@@ -131,35 +103,14 @@ export function Monitoring() {
       return next;
     });
 
-  const openPanel = useCallback((sessionId: string, target: PanelFocusRequest["target"] | null) => {
-    setSelectedSessionId(sessionId);
-    setPanelOpen(true);
-    setFocusRequest(target ? { sessionId, target, nonce: Date.now() } : null);
-    if (!target) setPanelNonce((value) => value + 1);
-  }, []);
-
+  // Строка таблицы ведёт сразу на экран «Разбор сессий» этой попытки.
   const openReview = useCallback((sessionId: string) => navigate("review", { sessionId, examId }), [navigate, examId]);
-
-  // «Панель сессии» открыта: фокус переходит в панель, чтобы клавиатура попала к её действиям.
-  useEffect(() => {
-    if (panelNonce > 0) sideRef.current?.focus({ preventScroll: true });
-  }, [panelNonce]);
-
-  const closePanel = () => {
-    setPanelOpen(false);
-    setFocusRequest(null);
-    // Фокус — обратно на кнопку «Открыть» той строки таблицы, из которой открыли панель.
-    if (selectedSessionId) document.querySelector<HTMLButtonElement>(`button[data-session-id="${CSS.escape(selectedSessionId)}"]`)?.focus();
-  };
-
-  const liveNow = rows.some(isActive);
 
   const renderGroupBody = (groupRowsList: LiveRow[]) => (
     <div className="table-card">
       <SessionsTable
         sessions={groupRowsList}
-        selectedId={selectedSessionId}
-        onSelect={(id) => openPanel(id, null)}
+        onOpen={openReview}
         serverNow={serverNow()}
         showMode={modes.length > 1}
       />
@@ -174,7 +125,6 @@ export function Monitoring() {
         examsLoading={exams.loading}
         examId={examId}
         onChooseExam={chooseExam}
-        live={liveNow}
         groupNames={groupNames}
         modeSummary={modeSummary}
         search={search}
@@ -193,7 +143,7 @@ export function Monitoring() {
       ) : (
         <>
           <LiveKpis kpis={kpis} loading={sessions.loading} />
-          <div className={`live-layout${panelOpen && selectedSession ? " with-panel" : ""}`}>
+          <div className="live-layout">
             <section className="live-main" aria-labelledby="live-students-title">
               <h2 id="live-students-title" className="sr-only">
                 {t("monitoring.sessions")}
@@ -246,31 +196,6 @@ export function Monitoring() {
               })}
             </section>
 
-            {panelOpen && selectedSession && (
-              <div className="live-side-column">
-                <aside className="live-side" aria-label={t("live.actions.details")} ref={sideRef} tabIndex={-1}>
-                  <div className="live-side-bar">
-                    <button type="button" className="text-button small" onClick={closePanel}>
-                      <Icon name="chevronLeft" size={16} />
-                      {t("live.side.back")}
-                    </button>
-                    <button type="button" className="tonal small" onClick={() => openReview(selectedSession.id)}>
-                      {t("live.side.review")}
-                      <Icon name="chevronRight" size={16} />
-                    </button>
-                  </div>
-                  <SessionPanel
-                    key={selectedSession.id}
-                    session={selectedSession}
-                    canReviewIdentity={canReviewIdentity}
-                    canControl={canControl}
-                    onIncidentsChanged={onIncidentsChanged}
-                    onSessionPatch={onSessionPatch}
-                    focusRequest={focusRequest}
-                  />
-                </aside>
-              </div>
-            )}
           </div>
         </>
       )}

@@ -7,8 +7,8 @@ import { modeLabel, sessionMode, type MonitorSession } from "./proctoringMode";
 
 interface SessionsTableProps {
   sessions: MonitorSession[];
-  selectedId: string | null;
-  onSelect: (sessionId: string) => void;
+  /** Открыть разбор попытки (экран «Разбор сессий»). */
+  onOpen: (sessionId: string) => void;
   /** Серверное время сейчас (epoch ms): «heartbeat N секунд назад» не по часам ПК. */
   serverNow: number;
   /** Режимы участников различаются: показать режим в строке. */
@@ -17,10 +17,10 @@ interface SessionsTableProps {
 
 /**
  * Участники экзамена: студент, статус и последний сигнал связи. Без цветных шкал и значков —
- * риск, устройства и инциденты видны в панели студента («Открыть»). Статус — словом и точкой:
- * акцентной у идущей попытки, серой у остальных.
+ * риск, запись и инциденты смотрят на экране «Разбор сессий» («Открыть»). Статус — словом и
+ * точкой: акцентной у идущей попытки, серой у остальных.
  */
-export function SessionsTable({ sessions, selectedId, onSelect, serverNow, showMode = false }: SessionsTableProps) {
+export function SessionsTable({ sessions, onOpen, serverNow, showMode = false }: SessionsTableProps) {
   const { t, i18n } = useTranslation();
   if (sessions.length === 0) return <EmptyState compact text={t("monitoring.noSessions")} />;
   return (
@@ -37,9 +37,8 @@ export function SessionsTable({ sessions, selectedId, onSelect, serverNow, showM
       </thead>
       <tbody>
         {sessions.map((session) => {
-          const selected = session.id === selectedId;
           return (
-            <tr key={session.id} className={selected ? "selected" : ""} aria-current={selected ? "true" : undefined}>
+            <tr key={session.id}>
               <td>
                 <b>{session.student_name}</b>
                 <small>{session.started_at ? formatDateTime(session.started_at, i18n.language) : t("common.empty")}</small>
@@ -55,8 +54,8 @@ export function SessionsTable({ sessions, selectedId, onSelect, serverNow, showM
                 {session.last_heartbeat_at ? formatRelativeSeconds(session.last_heartbeat_at, serverNow, i18n.language) : t("common.empty")}
               </td>
               <td className="sessions-actions">
-                <button type="button" className={`btn btn-outline-primary btn-sm${selected ? " active" : ""}`} aria-pressed={selected} onClick={() => onSelect(session.id)} data-session-id={session.id}>
-                  {selected ? t("monitoring.selected") : t("monitoring.openSession")}
+                <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => onOpen(session.id)} data-session-id={session.id}>
+                  {t("monitoring.openSession")}
                   <span className="sr-only"> {session.student_name}</span>
                 </button>
               </td>

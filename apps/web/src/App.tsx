@@ -11,7 +11,7 @@ import { useExamMode } from "./lib/examModeContext";
 import { PERMISSIONS, can, hasRole } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
-import { Icon } from "./components/Icon";
+import { BrandMark } from "./components/BrandLogo";
 
 // Разделы загружаются по требованию: студент на слабом канале не скачивает код страниц
 // персонала (мониторинг, авторинг, проверка, администрирование).
@@ -173,9 +173,7 @@ function AppContent() {
   if (phase === "booting") {
     return (
       <div className="boot" role="status">
-        <span className="brand-mark large" aria-hidden="true">
-          <Icon name="logo" strokeWidth={2} />
-        </span>
+        <BrandMark size={64} />
         <p>{t("app.loading")}</p>
       </div>
     );
@@ -184,9 +182,7 @@ function AppContent() {
   if (phase === "offline") {
     return (
       <div className="boot" role="alert">
-        <span className="brand-mark large" aria-hidden="true">
-          <Icon name="logo" strokeWidth={2} />
-        </span>
+        <BrandMark size={64} />
         <h1>{t("app.offlineTitle")}</h1>
         <p>{t("app.offlineText")}</p>
         <button type="button" className="btn btn-primary" onClick={() => void boot()}>

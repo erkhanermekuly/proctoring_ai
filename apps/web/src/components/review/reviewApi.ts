@@ -96,23 +96,27 @@ export interface SessionReviewData {
   incidents: Incident[];
   events: SessionEvent[];
   evidence: Evidence[];
+  /** Фрагменты полной записи попытки по времени (пусто — запись не велась или недоступна). */
+  recording: Evidence[];
 }
 
 /** Всё для экрана разбора одной попытки: сводка, инциденты, события и записи. */
 export async function fetchSessionReview(sessionId: string, signal?: AbortSignal): Promise<SessionReviewData> {
   const options = () => ({ signal: requestSignal(undefined, signal) });
-  const [detail, incidents, events, evidence] = await Promise.all([
+  const [detail, incidents, events, evidence, recording] = await Promise.all([
     api<ReviewSessionDetail>(`/review/sessions/${sessionId}`, options()),
     api<Incident[]>(`/sessions/${sessionId}/incidents`, options()),
     fetchSessionEvents(sessionId, "", signal),
     api<Evidence[]>(`/sessions/${sessionId}/evidence`, options()),
+    // Запись — дополнение: без неё разбор работает по клипам событий.
+    api<Evidence[]>(`/sessions/${sessionId}/recording`, options()).catch(() => [] as Evidence[]),
   ]);
-  return { detail, incidents, events, evidence };
+  return { detail, incidents, events, evidence, recording };
 }
 
 export type Decision = "CONFIRMED" | "REJECTED" | "INCONCLUSIVE";
 
-/** Решение по инциденту — тот же вызов, что в IncidentReviewForm (ключ идемпотентности на отправку). */
+/** Решение по инциденту (ключ идемпотентности на отправку). */
 export function reviewIncident(incidentId: string, decision: Decision, rationale: string, idempotencyKey: string = uuid()): Promise<unknown> {
   return api(`/incidents/${incidentId}/review`, {
     method: "POST",
