@@ -2,10 +2,8 @@ import { useTranslation } from "react-i18next";
 
 import { formatDateTime, formatRelativeSeconds } from "../../lib/format";
 import { EmptyState } from "../EmptyState";
-import { StatusBadge } from "../StatusBadge";
+import { liveState } from "./live/liveModel";
 import { modeLabel, sessionMode, type MonitorSession } from "./proctoringMode";
-import { RiskMeter } from "./RiskMeter";
-import { SensorBadges } from "./SensorBadges";
 
 interface SessionsTableProps {
   sessions: MonitorSession[];
@@ -17,6 +15,11 @@ interface SessionsTableProps {
   showMode?: boolean;
 }
 
+/**
+ * Участники экзамена: студент, статус и последний сигнал связи. Без цветных шкал и значков —
+ * риск, устройства и инциденты видны в панели студента («Открыть»). Статус — словом и точкой:
+ * акцентной у идущей попытки, серой у остальных.
+ */
 export function SessionsTable({ sessions, selectedId, onSelect, serverNow, showMode = false }: SessionsTableProps) {
   const { t, i18n } = useTranslation();
   if (sessions.length === 0) return <EmptyState compact text={t("monitoring.noSessions")} />;
@@ -26,11 +29,10 @@ export function SessionsTable({ sessions, selectedId, onSelect, serverNow, showM
         <tr>
           <th scope="col">{t("monitoring.colStudent")}</th>
           <th scope="col">{t("monitoring.colStatus")}</th>
-          <th scope="col">{t("monitoring.colRisk")}</th>
-          <th scope="col">{t("monitoring.sensors.title")}</th>
-          <th scope="col">{t("monitoring.colIncidents")}</th>
           <th scope="col">{t("monitoring.colHeartbeat")}</th>
-          <th scope="col">{t("monitoring.colActions")}</th>
+          <th scope="col" className="sessions-actions">
+            <span className="sr-only">{t("monitoring.colActions")}</span>
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -39,39 +41,21 @@ export function SessionsTable({ sessions, selectedId, onSelect, serverNow, showM
           return (
             <tr key={session.id} className={selected ? "selected" : ""} aria-current={selected ? "true" : undefined}>
               <td>
-                <b>
-                  {selected && (
-                    <span className="selected-marker" aria-hidden="true">
-                      ▶{" "}
-                    </span>
-                  )}
-                  {session.student_name}
-                </b>
+                <b>{session.student_name}</b>
                 <small>{session.started_at ? formatDateTime(session.started_at, i18n.language) : t("common.empty")}</small>
               </td>
               <td>
-                <StatusBadge kind="session" value={String(session.status)} />
+                <span className={`session-state state-${liveState(session)}`}>
+                  <span className="session-state-dot" aria-hidden="true" />
+                  {t(`sessionStatus.${String(session.status)}`, { defaultValue: String(session.status) })}
+                </span>
                 {showMode && <small>{t("monitoring.mode.label", { mode: modeLabel(t, sessionMode(session)) })}</small>}
-              </td>
-              <td>
-                <RiskMeter score={session.risk_score} />
-              </td>
-              <td>
-                <SensorBadges session={session} compact />
-              </td>
-              <td>
-                {session.open_incidents}
-                {(session.escalated_incidents ?? 0) > 0 && (
-                  <span className="badge warning inline-badge">
-                    <span aria-hidden="true">▲</span> {t("monitoring.escalatedCount", { count: session.escalated_incidents })}
-                  </span>
-                )}
               </td>
               <td title={session.last_heartbeat_at ? formatDateTime(session.last_heartbeat_at, i18n.language) : undefined}>
                 {session.last_heartbeat_at ? formatRelativeSeconds(session.last_heartbeat_at, serverNow, i18n.language) : t("common.empty")}
               </td>
-              <td>
-                <button type="button" className="secondary small" aria-pressed={selected} onClick={() => onSelect(session.id)}>
+              <td className="sessions-actions">
+                <button type="button" className={`btn btn-outline-primary btn-sm${selected ? " active" : ""}`} aria-pressed={selected} onClick={() => onSelect(session.id)} data-session-id={session.id}>
                   {selected ? t("monitoring.selected") : t("monitoring.openSession")}
                   <span className="sr-only"> {session.student_name}</span>
                 </button>

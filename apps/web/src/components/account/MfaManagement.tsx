@@ -152,7 +152,7 @@ export function MfaManagement({ email }: { email: string }) {
           </div>
           {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
           <div className="button-row">
-            <button type="submit" className={mode === "disable" ? "danger" : "primary"} disabled={busy}>
+            <button type="submit" className={mode === "disable" ? "danger" : "btn btn-primary"} disabled={busy}>
               {mode === "disable" ? t("account.mfa.disable") : t("account.mfa.regenerateSubmit")}
             </button>
             <button type="button" className="secondary" onClick={() => reset("view")} disabled={busy}>

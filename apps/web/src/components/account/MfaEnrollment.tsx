@@ -79,7 +79,7 @@ export function MfaEnrollment({ onEnabled, onCancel }: MfaEnrollmentProps) {
         </ol>
         {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
         <div className="button-row">
-          <button type="button" className="primary" onClick={() => void start()} disabled={busy}>
+          <button type="button" className="btn btn-primary" onClick={() => void start()} disabled={busy}>
             {busy ? t("common.loading") : t("account.mfa.start")}
           </button>
           {onCancel && (
@@ -126,7 +126,7 @@ export function MfaEnrollment({ onEnabled, onCancel }: MfaEnrollmentProps) {
         </div>
         {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
         <div className="button-row">
-          <button type="submit" className="primary" disabled={busy || code.replace(/\s+/g, "").length !== 6}>
+          <button type="submit" className="btn btn-primary" disabled={busy || code.replace(/\s+/g, "").length !== 6}>
             {busy ? t("account.mfa.enabling") : t("account.mfa.enable")}
           </button>
           {onCancel && (

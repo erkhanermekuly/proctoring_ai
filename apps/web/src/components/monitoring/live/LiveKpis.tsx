@@ -38,7 +38,7 @@ export function LiveKpis({ kpis, loading }: { kpis: Kpis | null; loading: boolea
       value: kpis.attention,
       sub: kpis.suspicion > 0 ? t("live.kpi.suspicion", { count: kpis.suspicion }) : "",
     },
-    { key: "violation", tone: "tone-vio", icon: "warning", label: t("live.kpi.violation"), value: kpis.violation, sub: t("live.kpi.toReview", { count: kpis.openIncidents }) },
+    { key: "violation", tone: "tone-vio", icon: "warning", label: t("live.kpi.violation"), value: kpis.violation, sub: "" },
   ];
   return (
     <div className="live-kpi-wrap">

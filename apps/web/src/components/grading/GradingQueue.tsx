@@ -58,7 +58,7 @@ export function GradingQueue({ items, onOpen }: GradingQueueProps) {
               <td>
                 <button
                   type="button"
-                  className="primary small"
+                  className="btn btn-primary btn-sm"
                   onClick={() => onOpen(item.session_id)}
                   aria-label={t("gradingPage.openNamed", { name: item.student_name, exam: item.exam_title })}
                 >

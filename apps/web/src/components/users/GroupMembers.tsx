@@ -159,7 +159,7 @@ export function GroupMembers({ group, canManage, studentsOnly = false, onChanged
                 ))}
             </ul>
           )}
-          <button type="button" className="primary small" onClick={() => void add()} disabled={busy || selected.size === 0}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void add()} disabled={busy || selected.size === 0}>
             {t("groups.addSelected", { count: selected.size })}
           </button>
         </div>

@@ -4,7 +4,7 @@
 .steps li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 .steps li.active { color: var(--blue-dark); border-color: var(--blue); font-weight: 700; }
 .steps li.done { color: var(--success); }
-.step-index { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #eef1f6; font-size: 12px; font-weight: 800; }
+.step-index { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgb(238 241 246 / var(--tint-alpha)); font-size: 12px; font-weight: 800; }
 .steps li.active .step-index { background: var(--blue); color: #fff; }
 .steps li.done .step-index { background: var(--success-bg); }
 .step-card { max-width: 860px; }
@@ -23,7 +23,7 @@
 .file-answer { display: grid; gap: 10px; }
 .file-meta { padding: 12px; border: 1px dashed var(--line); border-radius: 10px; display: grid; gap: 6px; }
 .file-meta p { margin: 0; font-size: 13px; }
-.conflict-versions { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; padding: 12px; border-radius: 10px; background: var(--bg); }
+.conflict-versions { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; padding: 12px; border-radius: 10px; background: var(--surface-2); }
 .conflict-versions dt { color: var(--muted); font-size: 13px; }
 .conflict-versions dd { margin: 0; white-space: pre-wrap; }
 

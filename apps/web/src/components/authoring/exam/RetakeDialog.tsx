@@ -138,7 +138,7 @@ export function RetakeDialog({ exam, rows, onDone, onCancel }: RetakeDialogProps
           <button type="button" className="secondary" onClick={onCancel} disabled={busy}>
             {t("common.cancel")}
           </button>
-          <button type="submit" className="primary" disabled={busy || !valid}>
+          <button type="submit" className="btn btn-primary" disabled={busy || !valid}>
             {busy ? t("common.loading") : t("authoring.retake.submit")}
           </button>
         </div>

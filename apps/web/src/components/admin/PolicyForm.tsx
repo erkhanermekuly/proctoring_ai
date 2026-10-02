@@ -245,7 +245,7 @@ export function PolicyForm({ template, onCreated }: PolicyFormProps) {
       {message && <Alert tone="success">{message}</Alert>}
       <div className="ap-save-bar">
         <span className="ap-save-state">{t("adminUi.policies.saveHint")}</span>
-        <button type="submit" className="primary" disabled={busy}>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? t("common.loading") : t("policies.submit")}
         </button>
       </div>

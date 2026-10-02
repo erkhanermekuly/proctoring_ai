@@ -44,7 +44,7 @@
 
 .audit-details { margin-top: 6px; font-size: 12px; }
 .audit-details summary { cursor: pointer; color: var(--blue); font-weight: 700; }
-.audit-details pre { white-space: pre-wrap; word-break: break-word; background: #f7f9fc; border-radius: 8px; padding: 8px; margin: 4px 0 8px; max-width: 520px; }
+.audit-details pre { white-space: pre-wrap; word-break: break-word; background: rgb(247 249 252 / var(--glass-alpha)); border-radius: 8px; padding: 8px; margin: 4px 0 8px; max-width: 520px; }
 
 .policy-group { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
 .policy-group legend { font-weight: 700; font-size: 13px; padding: 0 6px; margin-bottom: 0; }

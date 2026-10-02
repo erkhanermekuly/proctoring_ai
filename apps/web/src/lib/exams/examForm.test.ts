@@ -30,6 +30,15 @@ const exam: StaffExam = {
 };
 
 describe("exam form", () => {
+  it("an exam by subject sends the bank instead of a question list", () => {
+    const form = { ...examFormFromExam({ ...exam, question_bank_id: "bank-1" }), questions: [] };
+    expect(form.bankId).toBe("bank-1");
+    const payload = examFormToPayload(form);
+    expect(payload.question_bank_id).toBe("bank-1");
+    expect(payload).not.toHaveProperty("question_ids");
+    expect(examFormProblems(form).warnings.map((item) => item.code)).not.toContain("EXAM_NO_QUESTIONS");
+  });
+
   it("round-trips an exam through the form", () => {
     const payload = examFormToPayload(examFormFromExam(exam));
     expect(payload).toEqual({
@@ -42,6 +51,7 @@ describe("exam form", () => {
       randomize_questions: true,
       randomize_options: false,
       question_ids: ["q-1", "q-2"],
+      question_bank_id: null,
       consent_version: "1.0",
       requires_camera: true,
       requires_microphone: false,

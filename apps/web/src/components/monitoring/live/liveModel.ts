@@ -3,7 +3,6 @@
  * фильтры, сортировка и показатели (KPI). Всё считается из строк GET /exams/{id}/sessions —
  * никаких выдуманных чисел. Полоса риска — lib/risk.ts (индекс доверия = 100 − риск).
  */
-import type { IconName } from "../../Icon";
 import { riskBand, riskPercent, type RiskBand } from "../../../lib/risk";
 import type { Incident } from "../../../lib/types";
 import type { MonitorSession } from "../proctoringMode";
@@ -173,51 +172,6 @@ export function examGroupNames(rows: readonly LiveRow[], locale: string): string
   for (const row of rows) for (const group of row.groups ?? []) names.add(group.name);
   return [...names].sort((left, right) => left.localeCompare(right, locale, { numeric: true }));
 }
-
-/** Тёмные цвета аватаров: белые инициалы на каждом — контраст ≥ 4.5:1. */
-export const AVATAR_COLORS = ["#3e47d9", "#5b3fd9", "#0b7f6a", "#b42333", "#9c4300", "#1f5f99", "#7a3a9a", "#2b3160"] as const;
-
-/** Детерминированный цвет аватара по id студента (одинаковый при каждом обновлении). */
-export function avatarColor(key: string): string {
-  let hash = 0;
-  for (let index = 0; index < key.length; index += 1) hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
-}
-
-const EVENT_ICONS: Record<string, IconName> = {
-  PHONE_DETECTED: "phone",
-  MULTIPLE_FACES: "users",
-  FACE_MISSING: "face",
-  HEAD_AWAY: "eye",
-  BOOK_PAPER_DETECTED: "exams",
-  VOICE_ACTIVITY: "voice",
-  MULTIPLE_SPEAKERS: "voice",
-  TAB_HIDDEN: "tab",
-  WINDOW_BLUR: "browser",
-  FULLSCREEN_EXIT: "screen",
-  SCREEN_SHARE_STOP: "screen",
-  SCREEN_TRACK_ENDED: "screen",
-  COPY_PASTE: "questions",
-  CAMERA_LOST: "cameraOff",
-  MIC_LOST: "mic",
-  NETWORK_LOST: "wifi",
-  PROCTOR_MANUAL: "flag",
-};
-
-export function eventIcon(eventType: string | null | undefined): IconName {
-  return (eventType && EVENT_ICONS[eventType]) || "warning";
-}
-
-/** Тон строки ленты по серьёзности инцидента (цвет всегда вместе со словом). */
-export function severityBand(severity: string): RiskBand {
-  if (severity === "high") return "vio";
-  if (severity === "medium") return "sus";
-  if (severity === "low") return "att";
-  return "ok";
-}
-
-export const FEED_SEVERITIES = ["high", "medium", "low"] as const;
-export type FeedFilter = "all" | (typeof FEED_SEVERITIES)[number];
 
 /** Уверенность модели по главному событию инцидента (или максимальная), null — не указана. */
 export function incidentConfidence(incident: Pick<Incident, "events" | "primary_event_type">): number | null {

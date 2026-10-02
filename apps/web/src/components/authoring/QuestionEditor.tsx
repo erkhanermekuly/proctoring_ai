@@ -180,7 +180,7 @@ export function QuestionEditor({ bankId, question, onSaved, onOpen, onClose }: Q
         {saved && <Alert tone="success">{t("authoring.editor.saved")}</Alert>}
         {!locked && (
           <div className="form-actions">
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
               {busy ? t("common.loading") : current ? t("authoring.editor.save") : t("authoring.editor.create")}
             </button>
           </div>

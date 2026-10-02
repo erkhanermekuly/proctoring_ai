@@ -77,7 +77,7 @@ export function SessionReportCard({ sessionId: chosen }: SessionReportCardProps)
           <label htmlFor={inputId}>{t("reports.sessionId")}</label>
           <input id={inputId} value={sessionId} onChange={(event) => setSessionId(event.target.value)} required autoComplete="off" />
         </div>
-        <button type="submit" className="primary" disabled={busy || !sessionId.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={busy || !sessionId.trim()}>
           {busy ? t("common.loading") : t("reports.open")}
         </button>
       </form>
@@ -140,7 +140,6 @@ export function SessionReportCard({ sessionId: chosen }: SessionReportCardProps)
           )}
         </>
       )}
-      <p className="principle-inline">{t("reports.disclaimer")}</p>
     </section>
   );
 }

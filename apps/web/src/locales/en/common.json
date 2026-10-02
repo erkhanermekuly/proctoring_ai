@@ -9,8 +9,6 @@
     "offlineText": "We could not reach the server. Check your network connection and try again.",
     "retry": "Retry",
     "skipToContent": "Skip to content",
-    "principleTitle": "Fair-control principle",
-    "principleText": "AI signals are not proof of misconduct. Every disputed episode is reviewed by an authorised member of staff.",
     "sidebarNoteTitle": "AI does not decide",
     "sidebarNoteText": "Every event is reviewed by a human.",
     "crashTitle": "Something went wrong",
@@ -37,10 +35,16 @@
     "appeals": "Appeals",
     "account": "Account",
     "examLocked": "Exam in progress: navigation is unavailable until you submit.",
-    "groups": "My groups",
+    "groups": {
+      "proctoring": "Proctoring",
+      "exams": "Exams",
+      "admin": "Administration"
+    },
     "review": "Session review",
     "ai": "AI centre",
-    "badge": "Need attention: {{count}}"
+    "badge": "Need attention: {{count}}",
+    "collapse": "Collapse menu",
+    "expand": "Expand menu"
   },
   "languages": {
     "ru": "Русский",
@@ -438,8 +442,7 @@
       "noPermission": "Only staff with the identity review permission can view photos.",
       "download": "Open the photo",
       "capturedAt": "Photo taken {{time}}"
-    },
-    "principle": "AI signals are not proof. A human decides every incident and the decision is recorded in the audit log."
+    }
   },
   "incidents": {
     "queue": "Incident queue",
@@ -561,7 +564,6 @@
     "riskValue": "{{score}} of 100",
     "incidents": "Incidents",
     "evidence": "Evidence",
-    "disclaimer": "The AI score is not a disciplinary decision; a person decides.",
     "exportTitle": "Per-exam export",
     "export": "Download CSV",
     "exporting": "Preparing…",

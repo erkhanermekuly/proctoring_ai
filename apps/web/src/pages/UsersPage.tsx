@@ -110,7 +110,7 @@ function AdministrationPage({ user }: { user: User }) {
           )}
           <button
             type="button"
-            className="primary"
+            className="btn btn-primary"
             aria-expanded={tab === "users" && createOpen}
             onClick={() => {
               setTab("users");

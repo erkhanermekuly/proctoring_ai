@@ -54,7 +54,7 @@
 .analytics-bar-label { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .analytics-bar-label span { font-weight: 600; }
 .analytics-bar-label b { color: var(--text-2); }
-.analytics-bar-track { height: 10px; border-radius: 999px; background: #f1f3fa; }
+.analytics-bar-track { height: 10px; border-radius: 999px; background: rgb(241 243 250 / var(--tint-alpha)); }
 .analytics-bar-track span { display: block; height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--indigo-500), var(--violet)); }
 .analytics-bars small { font-size: 12px; }
 
@@ -126,7 +126,6 @@
 
 .analytics-skeleton { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .analytics-skeleton span { height: 128px; border-radius: 18px; }
-.analytics-principle { margin: 0; }
 .analytics-overview { display: flex; flex-direction: column; gap: 14px; }
 
 /* Per-exam reports */
@@ -158,7 +157,7 @@
 }
 
 @media print {
-  body:has(.analytics-page) .sidebar,
+  body:has(.analytics-page) .sidebar, body:has(.analytics-page) .topbar,
   .analytics-actions, .analytics-filters, .analytics-details, .analytics-table-view { display: none !important; }
   .analytics-page .content-card, .analytics-kpi { box-shadow: none; break-inside: avoid; }
 }

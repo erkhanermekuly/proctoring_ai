@@ -35,7 +35,7 @@ export function TrustGauge({ riskScore }: { riskScore: number | null }) {
       {trust === null ? (
         <span className="badge neutral">{t("risk.noData")}</span>
       ) : (
-        <span className={`badge risk-${band}`}>{t(`risk.band.${band}`)}</span>
+        <span className="badge neutral">{t(`risk.band.${band}`)}</span>
       )}
       <p className="sr-only">
         {trust === null ? t("risk.noData") : `${t("risk.trust")}: ${trust}, ${t(`risk.band.${band}`)} (${t(`risk.bandRange.${band}`)})`}

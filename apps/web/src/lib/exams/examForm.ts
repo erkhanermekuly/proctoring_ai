@@ -32,8 +32,13 @@ export interface ExamFormState {
   allowedMaterials: string;
   resultsVisibility: ResultsVisibility;
   policyId: string;
+  /** Exam by subject (question bank): its questions follow the bank; "" — questions picked by hand. */
+  bankId: string;
   questions: SelectedQuestion[];
 }
+
+/** Questions per student offered for an exam by subject. */
+export const SUBJECT_ATTEMPT_PRESETS = [20, 30] as const;
 
 function localAt(base: Date, dayOffset: number, hours: number): string {
   const date = new Date(base.getFullYear(), base.getMonth(), base.getDate() + dayOffset, hours, 0, 0);
@@ -60,6 +65,7 @@ export function emptyExamForm(now: Date = new Date()): ExamFormState {
     allowedMaterials: "",
     resultsVisibility: "AFTER_GRADING",
     policyId: "",
+    bankId: "",
     questions: [],
   };
 }
@@ -83,6 +89,7 @@ export function examFormFromExam(exam: StaffExam): ExamFormState {
     allowedMaterials: exam.allowed_materials ?? "",
     resultsVisibility: (exam.results_visibility as ResultsVisibility | undefined) ?? "AFTER_GRADING",
     policyId: exam.policy_id ?? "",
+    bankId: exam.question_bank_id ?? "",
     questions: exam.questions.map((question) => ({
       id: question.id,
       prompt: question.prompt,
@@ -126,8 +133,9 @@ export function examFormProblems(form: ExamFormState): FormCheck {
       warnings.push({ field: "duration_minutes", code: "EXAM_DURATION_EXCEEDS_WINDOW", window_minutes: Math.floor(windowMinutes) });
     }
   }
-  if (!form.questions.length) warnings.push({ field: "question_ids", code: "EXAM_NO_QUESTIONS" });
-  if (perAttempt !== null && perAttempt > form.questions.length && form.questions.length > 0) {
+  // Exam by subject: the questions come from the bank, the server checks their number on publish.
+  if (!form.bankId && !form.questions.length) warnings.push({ field: "question_ids", code: "EXAM_NO_QUESTIONS" });
+  if (!form.bankId && perAttempt !== null && perAttempt > form.questions.length && form.questions.length > 0) {
     warnings.push({ field: "questions_per_attempt", code: "QUESTIONS_PER_ATTEMPT_TOO_LARGE", question_count: form.questions.length });
   }
   return { errors, warnings };
@@ -145,7 +153,8 @@ export function examFormToPayload(form: ExamFormState): ExamPayload {
     max_attempts: integer(form.maxAttempts),
     randomize_questions: form.randomizeQuestions,
     randomize_options: form.randomizeOptions,
-    question_ids: form.questions.map((question) => question.id),
+    ...(form.bankId ? {} : { question_ids: form.questions.map((question) => question.id) }),
+    question_bank_id: form.bankId || null,
     consent_version: form.consentVersion.trim(),
     requires_camera: form.requiresCamera,
     requires_microphone: form.requiresMicrophone,

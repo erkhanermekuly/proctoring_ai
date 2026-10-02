@@ -11,6 +11,7 @@ import type { ExamPolicyState } from "./useExamPolicy";
 import { ExamRulesFields } from "./ExamRulesFields";
 import { ExamScheduleFields } from "./ExamScheduleFields";
 import { QuestionPicker } from "./QuestionPicker";
+import { SubjectPicker } from "./SubjectPicker";
 
 export interface ExamSaveState {
   busy: boolean;
@@ -52,9 +53,10 @@ export function ExamForm({ exam, form, onChange, step, save, warnings, policy, o
         <div className="ap-rules-grid">
           <div className="ap-col">
             <ExamScheduleFields form={form} onChange={onChange} />
-            <QuestionPicker selected={form.questions} onChange={(questions) => onChange({ questions })} />
+            {!form.bankId && <QuestionPicker selected={form.questions} onChange={(questions) => onChange({ questions })} />}
           </div>
           <div className="ap-col">
+            <SubjectPicker form={form} onChange={onChange} />
             <ExamOrderFields form={form} onChange={onChange} />
             {warnings.length > 0 && (
               <Alert tone="warning">
@@ -82,7 +84,7 @@ export function ExamForm({ exam, form, onChange, step, save, warnings, policy, o
           <span className="ap-save-state" role="status">
             {save.dirty ? t("adminUi.exam.unsaved") : t("adminUi.exam.allSaved")}
           </span>
-          <button type="submit" className="primary" disabled={save.busy}>
+          <button type="submit" className="btn btn-primary" disabled={save.busy}>
             {save.busy ? t("common.loading") : t("authoring.exams.save")}
           </button>
         </div>

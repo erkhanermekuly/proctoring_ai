@@ -120,7 +120,7 @@ export function ReadyStep({ sessionId, exam, extraMinutes, questionCount, procto
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="student-card-footer">
         <p className="muted small-text">{proctoring.settings?.require_fullscreen ? t("proctoring.ready.fullscreenNotice") : t("delivery.rules.timerNote")}</p>
-        <button type="button" className="primary large" data-testid="exam-start" onClick={() => void start()} disabled={busy || blocked}>
+        <button type="button" className="btn btn-primary btn-lg" data-testid="exam-start" onClick={() => void start()} disabled={busy || blocked}>
           {busy ? t("exam.ready.starting") : t("exam.ready.start")}
           <Icon name="chevronRight" size={18} />
         </button>

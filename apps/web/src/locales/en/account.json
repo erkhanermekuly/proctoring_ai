@@ -40,7 +40,7 @@
   "account": {
     "eyebrow": "My account",
     "title": "My account",
-    "intro": "Profile, password and two-factor authentication.",
+    "intro": "Profile, password, two-factor authentication and appearance.",
     "profile": {
       "title": "Profile",
       "name": "Full name",
@@ -119,6 +119,26 @@
       "saved": "I have saved the recovery codes",
       "continue": "Continue",
       "fileHeader": "{{brand}} recovery codes for {{email}}. Each code works once."
+    },
+    "appearance": {
+      "title": "Appearance",
+      "intro": "Workspace background and panel transparency. This is a personal setting saved only in this browser.",
+      "background": "Background",
+      "presets": {
+        "classic": "Classic",
+        "aurora": "Aurora",
+        "ocean": "Ocean",
+        "sunset": "Sunset",
+        "mint": "Mint",
+        "lavender": "Lavender",
+        "custom": "My photo"
+      },
+      "transparency": "Panel transparency",
+      "transparencyHint": "0% means solid panels. The higher the value, the more the background shows through.",
+      "replaceImage": "Replace photo",
+      "reset": "Reset appearance",
+      "badImage": "Could not open the image. Choose a JPG, PNG or WebP file.",
+      "notSaved": "The background is applied but was not saved: the browser ran out of space. Try a smaller image."
     }
   },
   "errors": {

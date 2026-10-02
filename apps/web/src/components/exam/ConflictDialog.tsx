@@ -95,7 +95,7 @@ export function ConflictDialog({ sessionId, conflict, question, localValue, onRe
         <button type="button" className="secondary" onClick={() => void resolve("server")} disabled={busy}>
           {t("exam.runner.acceptServer")}
         </button>
-        <button ref={keepRef} type="button" className="primary" onClick={() => void resolve("mine")} disabled={busy}>
+        <button ref={keepRef} type="button" className="btn btn-primary" onClick={() => void resolve("mine")} disabled={busy}>
           {t("exam.runner.keepMine")}
         </button>
       </div>

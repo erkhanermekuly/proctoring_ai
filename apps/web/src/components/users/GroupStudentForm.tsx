@@ -68,7 +68,7 @@ export function GroupStudentForm({ group, onCreated }: GroupStudentFormProps) {
           <label htmlFor={ids.email}>{t("groups.studentEmail")}</label>
           <input id={ids.email} name="email" type="email" required maxLength={320} autoComplete="off" />
         </div>
-        <button type="submit" className="primary small" disabled={busy}>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
           {t("groups.createStudent")}
         </button>
       </form>

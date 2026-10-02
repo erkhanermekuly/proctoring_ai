@@ -324,14 +324,14 @@ export function FaceCapture({
         {!completed && (
         <div className="step-actions">
           {!stream ? (
-            <button type="button" className="primary large" data-testid="identity-start-camera" onClick={() => void startCamera()} disabled={busy}>
+            <button type="button" className="btn btn-primary btn-lg" data-testid="identity-start-camera" onClick={() => void startCamera()} disabled={busy}>
               <Icon name="camera" size={18} />
               {t("exam.identity.startCamera")}
             </button>
           ) : (
             <button
               type="button"
-              className={snapshot ? "secondary large" : "primary large"}
+              className={snapshot ? "secondary large" : "btn btn-primary btn-lg"}
               data-testid={snapshot ? "identity-retake" : "identity-capture"}
               onClick={capture}
               disabled={busy || !canCapture}
@@ -340,7 +340,7 @@ export function FaceCapture({
             </button>
           )}
           {snapshot && (
-            <button type="button" className="primary large" data-testid="identity-send" onClick={() => void send()} disabled={busy || sendBlocked}>
+            <button type="button" className="btn btn-primary btn-lg" data-testid="identity-send" onClick={() => void send()} disabled={busy || sendBlocked}>
               {busy ? t("exam.identity.sending") : t("exam.identity.send")}
               <Icon name="chevronRight" size={18} />
             </button>

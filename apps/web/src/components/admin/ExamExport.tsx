@@ -61,7 +61,7 @@ export function ExamExport({ exams, examId, onExamChange }: ExamExportProps) {
         </select>
       </div>
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
-      <button type="button" className="primary" onClick={() => void download()} disabled={!value || busy}>
+      <button type="button" className="btn btn-primary" onClick={() => void download()} disabled={!value || busy}>
         {busy ? t("reports.exporting") : t("reports.export")}
       </button>
     </section>

@@ -15,7 +15,7 @@
 .field-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .field-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .question-editor .field, .exam-form .field { margin-bottom: 14px; }
-.editor-block { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0 0 16px; background: #fbfcfe; }
+.editor-block { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0 0 16px; background: rgb(251 252 254 / var(--glass-alpha)); }
 .editor-block legend, .form-section > legend { font-weight: 800; font-size: 15px; padding: 0 4px; }
 .option-rows { list-style: none; padding: 0; margin: 8px 0 12px; display: grid; gap: 8px; }
 .option-row { display: flex; gap: 10px; align-items: center; }
@@ -98,3 +98,15 @@
 details.picker-source > summary { cursor: pointer; font-weight: 700; color: var(--muted); padding: 4px 0; }
 details.picker-source[open] > summary { margin-bottom: 10px; }
 @media (max-width: 760px) { .inline-question .field-grid.two { grid-template-columns: 1fr; } }
+
+/* ИИ-генерация вопросов банка (components/authoring/AiGenerationPanel.tsx). */
+.ai-generation { display: grid; gap: 12px; border-top: 1px solid var(--line-soft); padding-top: 14px; margin-top: 4px; }
+.ai-generation > p { margin: 0; font-size: 14px; }
+.ai-generation-form { display: grid; grid-template-columns: minmax(0, 1fr) 140px 160px auto; gap: 12px; align-items: end; }
+.ai-generation-form .btn { min-height: 44px; }
+.ai-job { display: grid; gap: 6px; }
+.ai-job-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+@media (max-width: 900px) {
+  .ai-generation-form { grid-template-columns: 1fr 1fr; }
+  .ai-generation-form .ai-topic { grid-column: 1 / -1; }
+}

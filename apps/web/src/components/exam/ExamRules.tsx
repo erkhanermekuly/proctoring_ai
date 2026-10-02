@@ -54,7 +54,7 @@ export function ExamRules({ assignment, clock, busy, error, startsAt, onProceed,
         <button type="button" className="secondary" onClick={onBack}>
           {t("delivery.rules.back")}
         </button>
-        <button type="button" className="primary" onClick={onProceed} disabled={busy || notStarted || Boolean(blocked)}>
+        <button type="button" className="btn btn-primary" onClick={onProceed} disabled={busy || notStarted || Boolean(blocked)}>
           {busy ? t("common.loading") : t("delivery.rules.proceed")}
         </button>
       </div>

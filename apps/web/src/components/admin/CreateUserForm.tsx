@@ -131,7 +131,7 @@ export function CreateUserForm({ groups, onCreated, onClose }: CreateUserFormPro
           {t("users.mustChangeOnLogin")}
         </label>
         <div className="ap-form-actions">
-          <button type="submit" className="primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? t("common.loading") : t("users.submit")}
           </button>
         </div>

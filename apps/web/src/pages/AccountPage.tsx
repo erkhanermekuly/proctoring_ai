@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api, type User } from "../api";
 import { Alert } from "../components/Alert";
 import { PageHeader } from "../components/PageHeader";
+import { AppearanceCard } from "../components/account/AppearanceCard";
 import { MfaManagement } from "../components/account/MfaManagement";
 import { PasswordChangeForm } from "../components/account/PasswordChangeForm";
 import { ProfileCard } from "../components/account/ProfileCard";
@@ -11,7 +12,7 @@ import { describeError } from "../lib/errors";
 import { timeoutSignal } from "../lib/time";
 import "../styles/accounts.css";
 
-/** Own account: profile, password change (ends other sessions), two-factor authentication. */
+/** Own account: profile, password change (ends other sessions), two-factor authentication, appearance. */
 export function AccountPage() {
   const { t } = useTranslation();
   const me = useAsyncData((signal) => api<User>("/auth/me", { signal: timeoutSignal(undefined, signal) }), []);
@@ -34,7 +35,10 @@ export function AccountPage() {
               <PasswordChangeForm onChanged={me.reload} />
             </section>
           </div>
-          <MfaManagement email={me.data.email} />
+          <div>
+            <MfaManagement email={me.data.email} />
+            <AppearanceCard />
+          </div>
         </div>
       )}
     </>

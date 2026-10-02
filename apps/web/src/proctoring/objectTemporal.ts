@@ -1,24 +1,48 @@
 import type { ClientEvent } from "./events";
+
 export interface ObjectObservation { label: "phone" | "book" | "paper"; confidence: number }
+
+interface Track { firstSeen: number; lastSeen: number; hits: number; peak: number; emitted: boolean }
+
+/**
+ * Временное подтверждение предметов (PHONE_DETECTED / BOOK_PAPER_DETECTED): событие — только
+ * если предмет виден минимум на двух проверенных кадрах и не меньше `confirmationMs`. Одиночный
+ * пропуск кадра (детектор мигает на держащемся в руке телефоне) не сбрасывает наблюдение:
+ * эпизод заканчивается, только когда предмета нет дольше `gapMs`. Один эпизод — одно событие.
+ */
 export class ObjectTemporalDetector {
-  private firstSeen = new Map<string, number>(); private emitted = new Set<string>();
+  private tracks = new Map<ObjectObservation["label"], Track>();
   constructor(private emit: (event: ClientEvent) => void, private modelVersion: string,
-    private confirmationMs = 1200, private minimumConfidence = .65) {}
+    private confirmationMs = 1200, private minimumConfidence = .65, private gapMs = 1500) {}
+
   observe(observations: ObjectObservation[], timestampMs: number, quality: number): void {
-    const active = new Map(observations.filter(x => x.confidence >= this.minimumConfidence)
-      .map(x => [x.label, x.confidence]));
+    const active = new Map<ObjectObservation["label"], number>();
+    for (const item of observations) {
+      if (item.confidence < this.minimumConfidence) continue;
+      active.set(item.label, Math.max(active.get(item.label) ?? 0, item.confidence));
+    }
     for (const label of ["phone", "book", "paper"] as const) {
       const confidence = active.get(label);
-      if (confidence === undefined) { this.firstSeen.delete(label); this.emitted.delete(label); continue; }
-      const started = this.firstSeen.get(label);
-      if (started === undefined) { this.firstSeen.set(label, timestampMs); continue; }
-      if (timestampMs - started < this.confirmationMs || this.emitted.has(label)) continue;
-      this.emitted.add(label);
+      let track = this.tracks.get(label);
+      if (track && timestampMs - track.lastSeen > this.gapMs) {
+        this.tracks.delete(label);
+        track = undefined;
+      }
+      if (confidence === undefined) continue;
+      if (!track) {
+        this.tracks.set(label, { firstSeen: timestampMs, lastSeen: timestampMs, hits: 1, peak: confidence, emitted: false });
+        continue;
+      }
+      track.lastSeen = timestampMs;
+      track.hits += 1;
+      track.peak = Math.max(track.peak, confidence);
+      if (track.emitted || track.hits < 2 || timestampMs - track.firstSeen < this.confirmationMs) continue;
+      track.emitted = true;
       this.emit({ event_type: label === "phone" ? "PHONE_DETECTED" : "BOOK_PAPER_DETECTED",
-        source: "client_ai", started_at: new Date(started).toISOString(),
+        source: "client_ai", started_at: new Date(track.firstSeen).toISOString(),
         ended_at: new Date(timestampMs).toISOString(), severity: label === "phone" ? "high" : "medium",
-        confidence: confidence * quality, quality_score: quality, model_version: this.modelVersion,
-        payload: { label, duration_ms: timestampMs - started } });
+        confidence: track.peak * quality, quality_score: quality, model_version: this.modelVersion,
+        payload: { label, duration_ms: timestampMs - track.firstSeen } });
     }
   }
 }

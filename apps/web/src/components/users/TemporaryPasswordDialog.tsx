@@ -66,7 +66,7 @@ export function TemporaryPasswordDialog({ user, password, onClose }: TemporaryPa
         </div>
       )}
       <div className="dialog-actions">
-        <button type="button" className="primary" onClick={onClose} autoFocus>
+        <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>
           {t("users.temporary.done")}
         </button>
       </div>

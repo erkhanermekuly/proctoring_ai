@@ -122,7 +122,7 @@ export function ExamActions({ exam, onChanged, assigned, dirty = false, canManag
       {canManage && (
         <div className="button-row">
           {exam.status === "DRAFT" && (
-            <button type="button" className="primary large" onClick={() => setPending("publish")} disabled={busy}>
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => setPending("publish")} disabled={busy}>
               {t("authoring.exams.publish")}
             </button>
           )}

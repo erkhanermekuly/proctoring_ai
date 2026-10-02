@@ -66,7 +66,7 @@ export function ExamsAdminPage() {
           <div className="page-actions">
             <button
               type="button"
-              className="primary"
+              className="btn btn-primary"
               onClick={() => {
                 setCreating(true);
                 setSelectedId(null);

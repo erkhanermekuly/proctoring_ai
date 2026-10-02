@@ -52,6 +52,8 @@ const PATHS = {
   upload: "M12 20V9M7 14l5-5 5 5M5 4h14",
   chevronDown: "M6 9l6 6 6-6",
   chevronLeft: "M15 6l-6 6 6 6",
+  globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3.5 9h17M3.5 15h17M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18",
+  panel: "M4 4h16v16H4zM9 4v16",
   chevronRight: "M9 6l6 6-6 6",
   sort: "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4",
   more: "M5 12h.01M12 12h.01M19 12h.01",

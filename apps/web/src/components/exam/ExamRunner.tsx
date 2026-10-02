@@ -242,7 +242,7 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
                   </button>
                   <button
                     type="button"
-                    className="primary"
+                    className="btn btn-primary"
                     onClick={() => setIndex(Math.min(questions.length - 1, current + 1))}
                     disabled={current >= questions.length - 1}
                   >
@@ -256,7 +256,7 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
         </div>
       </div>
 
-      {showCamera && <SelfCamera stream={proctoring.cameraStream} camera={proctoring.camera} />}
+      {showCamera && <SelfCamera stream={proctoring.cameraStream} camera={proctoring.camera} alerts={proctoring.cameraAlerts} />}
 
       <SubmitDialog submit={submission} unanswered={unanswered} pending={autosave.pendingCount} flagged={flaggedCount} />
       <ConflictDialog

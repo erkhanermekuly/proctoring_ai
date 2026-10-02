@@ -141,7 +141,7 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
         </button>
         <button
           type="button"
-          className="primary"
+          className="btn btn-primary"
           onClick={() => void send(false)}
           disabled={!file || !preview || fatal || preview.created + preview.memberships_added === 0 || busy}
         >
@@ -155,7 +155,7 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
           {result.credentials.length > 0 && (
             <>
               <Alert tone="warning">{t("import.credentialsOnce", { count: result.credentials.length })}</Alert>
-              <button type="button" className="primary" onClick={downloadCredentials}>
+              <button type="button" className="btn btn-primary" onClick={downloadCredentials}>
                 {t("import.downloadCredentials")}
               </button>
             </>

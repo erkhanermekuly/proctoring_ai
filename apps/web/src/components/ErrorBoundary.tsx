@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         </span>
         <h1>{i18n.t("app.crashTitle")}</h1>
         <p>{i18n.t("app.crashText")}</p>
-        <button type="button" className="primary" onClick={() => window.location.reload()}>
+        <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
           {i18n.t("app.reload")}
         </button>
       </div>

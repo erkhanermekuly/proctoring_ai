@@ -122,7 +122,7 @@ export function AssignmentList({ assignments, busyId, onOpen, onOpenResults }: A
                   ) : (
                     <button
                       type="button"
-                      className={active || assignment.can_start ? "primary" : "secondary"}
+                      className={active || assignment.can_start ? "btn btn-primary" : "secondary"}
                       disabled={!enabled || busyId !== null}
                       aria-label={`${label}: ${exam.title}`}
                       onClick={() => (finishedAll ? onOpenResults?.() : onOpen(assignment))}

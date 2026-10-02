@@ -56,7 +56,7 @@ export function IdentityReviewForm({ sessionId, checkId, onReviewed }: IdentityR
       </div>
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="step-actions">
-        <button type="button" className="primary" disabled={busy || tooShort} onClick={() => void decide("VERIFIED")}>
+        <button type="button" className="btn btn-primary" disabled={busy || tooShort} onClick={() => void decide("VERIFIED")}>
           {t("monitoring.identityReview.verify")}
         </button>
         <button type="button" className="secondary" disabled={busy || tooShort} onClick={() => void decide("REJECTED")}>

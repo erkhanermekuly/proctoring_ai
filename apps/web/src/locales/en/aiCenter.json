@@ -3,7 +3,6 @@
     "title": "AI centre",
     "subtitle": "Proctoring models, where they run, and live events",
     "refresh": "Refresh",
-    "principle": "AI models only flag events; a person decides on violations and on identity when faces do not match.",
     "status": {
       "ok": "All systems operational",
       "degraded": "Problems: {{list}}",

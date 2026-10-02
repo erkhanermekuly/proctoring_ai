@@ -175,7 +175,7 @@ export function InlineQuestionEditor({ questionId, onSaved, onClose }: InlineQue
           {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
           {!locked && (
             <div className="form-actions">
-              <button type="button" className="primary" onClick={() => void save()} disabled={busy}>
+              <button type="button" className="btn btn-primary" onClick={() => void save()} disabled={busy}>
                 {busy ? t("common.loading") : questionId ? t("authoring.inline.save") : t("authoring.inline.add")}
               </button>
             </div>

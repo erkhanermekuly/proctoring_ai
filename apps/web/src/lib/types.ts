@@ -83,6 +83,8 @@ export interface ExamSummary {
   results_visibility?: ResultsVisibility;
   policy_id?: string | null;
   questions_per_attempt?: number | null;
+  /** Exam by subject: all active questions of this bank are in the exam automatically. */
+  question_bank_id?: string | null;
   created_by?: string;
   randomize_questions?: boolean;
   randomize_options?: boolean;

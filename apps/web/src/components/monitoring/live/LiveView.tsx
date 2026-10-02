@@ -90,7 +90,7 @@ export function LiveView({ sessionId, studentName, socketOpen, signalHandler, au
             {t("live.camera.stop")}
           </button>
         ) : (
-          <button type="button" className="primary small" data-live-focus="watch" onClick={() => void start()} disabled={!supported || !socketOpen}>
+          <button type="button" className="btn btn-primary btn-sm" data-live-focus="watch" onClick={() => void start()} disabled={!supported || !socketOpen}>
             <Icon name="camera" size={16} />
             {t("live.camera.start")}
           </button>

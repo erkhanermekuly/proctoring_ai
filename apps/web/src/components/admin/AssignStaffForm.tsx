@@ -86,7 +86,7 @@ export function AssignStaffForm({ exam, onAdded }: AssignStaffFormProps) {
       {message && <Alert tone="success">{message}</Alert>}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="button-row">
-        <button type="button" className="primary" onClick={() => void submit()} disabled={busy || selected.size === 0}>
+        <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy || selected.size === 0}>
           {busy ? t("common.loading") : t("examsAdmin.submitStaff", { count: selected.size })}
         </button>
       </div>

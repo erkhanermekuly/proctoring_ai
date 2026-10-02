@@ -45,7 +45,7 @@ export function RecoveryCodesPanel({ codes, email, onDone }: RecoveryCodesPanelP
         <input id={ids.saved} type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} />
         {t("account.recovery.saved")}
       </label>
-      <button type="button" className="primary no-print" disabled={!saved} onClick={onDone}>
+      <button type="button" className="btn btn-primary no-print" disabled={!saved} onClick={onDone}>
         {t("account.recovery.continue")}
       </button>
     </section>

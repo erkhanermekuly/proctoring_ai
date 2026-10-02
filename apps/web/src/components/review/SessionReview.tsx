@@ -10,7 +10,6 @@ import { useNavigation } from "../../lib/navigation";
 import { PERMISSIONS } from "../../lib/permissions";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
-import { IdentityChecks } from "../monitoring/IdentityChecks";
 import { OPEN_SESSION_STATUSES } from "../monitoring/proctoringMode";
 import { usePolling } from "../monitoring/usePolling";
 import { EventList } from "./EventList";
@@ -50,7 +49,6 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
   const { t, i18n } = useTranslation();
   const { navigate } = useNavigation();
   const canControl = useCan(PERMISSIONS.proctoringControl);
-  const canReviewIdentity = useCan(PERMISSIONS.identityReview);
   const data = useAsyncData((signal) => fetchSessionReview(sessionId, signal), [sessionId]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [clipId, setClipId] = useState<string | null>(null);
@@ -168,9 +166,9 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
             </div>
             <h1>{detail.student_name}</h1>
             {counts.pending > 0 ? (
-              <span className="badge warning">{t("review.session.statusPending", { count: counts.pending })}</span>
+              <span className="badge neutral">{t("review.session.statusPending", { count: counts.pending })}</span>
             ) : counts.total > 0 ? (
-              <span className="badge success">{t("review.session.statusDone")}</span>
+              <span className="badge neutral">{t("review.session.statusDone")}</span>
             ) : (
               <span className="badge neutral">{t("review.session.statusEmpty")}</span>
             )}
@@ -184,7 +182,7 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
           </button>
           <button
             type="button"
-            className="primary"
+            className="btn btn-primary"
             disabled={counts.pending > 0}
             aria-describedby={counts.pending > 0 ? "review-finish-hint" : undefined}
             onClick={() => navigate("review")}
@@ -239,9 +237,9 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
               <p className="summary-text">{summary.join(" ")}</p>
               <p className="summary-note">{t("review.summary.note")}</p>
               <div className="summary-counters">
-                <span className="counter risk-text-vio">{t("review.summary.confirmed", { count: counts.confirmed + counts.appealed })}</span>
-                <span className="counter risk-text-ok">{t("review.summary.rejected", { count: counts.rejected })}</span>
-                <span className="counter risk-text-att">{t("review.summary.pending", { count: counts.pending })}</span>
+                <span className="counter">{t("review.summary.confirmed", { count: counts.confirmed + counts.appealed })}</span>
+                <span className="counter">{t("review.summary.rejected", { count: counts.rejected })}</span>
+                <span className="counter">{t("review.summary.pending", { count: counts.pending })}</span>
               </div>
             </section>
           </div>
@@ -269,11 +267,6 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
         </aside>
       </div>
 
-      {canReviewIdentity && (
-        <div className="review-identity">
-          <IdentityChecks sessionId={sessionId} allowed={canReviewIdentity} />
-        </div>
-      )}
     </div>
   );
 }

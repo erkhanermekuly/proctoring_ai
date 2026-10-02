@@ -96,6 +96,7 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
       "question_bank.created",
       "question_bank.updated",
       "question_bank.imported",
+      "question_bank.generation_requested",
       "question_bank.exported",
       "question.created",
       "question.updated",

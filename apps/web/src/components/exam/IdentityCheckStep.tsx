@@ -100,7 +100,7 @@ export function IdentityCheckStep({ sessionId, onDone, mode = "initial", maxByte
       title={accepted.decision === "MATCH" ? t("student.face.result.matchTitle") : t("student.face.result.reviewTitle")}
       text={`${accepted.decision === "MATCH" ? t("student.face.result.matchText") : t("student.face.result.reviewText")} ${t("student.face.result.next")}`}
       action={
-        <button type="button" className="primary" onClick={() => proceed(accepted.lifecycle)}>
+        <button type="button" className="btn btn-primary" onClick={() => proceed(accepted.lifecycle)}>
           {t("student.face.result.continue")}
         </button>
       }

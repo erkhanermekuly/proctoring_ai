@@ -193,11 +193,11 @@ export function SystemCheckStep({ sessionId, exam, onDone, onResult }: SystemChe
       {rejected && <Alert tone="error">{t("exam.systemCheck.serverRejected")}</Alert>}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="student-card-footer">
-        <button type="button" className={passed ? "secondary large" : "primary large"} onClick={() => void run()} disabled={checking || sending}>
+        <button type="button" className={passed ? "secondary large" : "btn btn-primary btn-lg"} onClick={() => void run()} disabled={checking || sending}>
           {checking ? t("exam.systemCheck.stateChecking") : result ? t("exam.systemCheck.rerun") : t("exam.systemCheck.run")}
         </button>
         {passed && (
-          <button type="button" className="primary large" onClick={() => void send()} disabled={sending || checking}>
+          <button type="button" className="btn btn-primary btn-lg" onClick={() => void send()} disabled={sending || checking}>
             {sending ? t("exam.systemCheck.sending") : t("exam.systemCheck.continue")}
             <Icon name="chevronRight" size={18} />
           </button>

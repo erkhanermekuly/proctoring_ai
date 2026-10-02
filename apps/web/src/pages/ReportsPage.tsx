@@ -116,7 +116,7 @@ export function ReportsPage() {
             <Icon name="download" size={18} />
             {t("analytics.exportCsv")}
           </button>
-          <button type="button" className="primary" onClick={() => window.print()} disabled={!data}>
+          <button type="button" className="btn btn-primary" onClick={() => window.print()} disabled={!data}>
             <Icon name="download" size={18} />
             {t("analytics.print")}
           </button>
@@ -155,7 +155,6 @@ export function ReportsPage() {
             </div>
           )
         )}
-        <p className="principle-inline analytics-principle">{t("analytics.principle")}</p>
       </div>
 
       <section className="analytics-details" ref={detailsRef} tabIndex={-1} aria-labelledby={detailsHeadingId}>

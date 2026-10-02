@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  avatarColor,
   computeKpis,
   examGroupNames,
   filterCounts,
@@ -83,8 +82,7 @@ describe("liveModel", () => {
     expect(matchesSearch({ student_name: "Дана Қасымова" }, "ким")).toBe(false);
   });
 
-  it("picks a stable avatar colour and the primary event confidence", () => {
-    expect(avatarColor("student-1")).toBe(avatarColor("student-1"));
+  it("picks the primary event confidence", () => {
     const base = { id: "e", severity: "low", started_at: "", ended_at: null, quality_score: null };
     expect(
       incidentConfidence({

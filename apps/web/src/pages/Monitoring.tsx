@@ -5,7 +5,6 @@ import { api } from "../api";
 import { Alert } from "../components/Alert";
 import { EmptyState } from "../components/EmptyState";
 import { Icon } from "../components/Icon";
-import { EventFeed } from "../components/monitoring/live/EventFeed";
 import { GroupSection } from "../components/monitoring/live/GroupSection";
 import { LiveHeader } from "../components/monitoring/live/LiveHeader";
 import { LiveKpis } from "../components/monitoring/live/LiveKpis";
@@ -22,17 +21,14 @@ import {
   type LiveFilter,
   type LiveRow,
 } from "../components/monitoring/live/liveModel";
-import { scrollBehavior } from "../components/monitoring/live/scroll";
-import { StudentTile, type TileAction } from "../components/monitoring/live/StudentTile";
-import { LiveOverview } from "../components/monitoring/LiveOverview";
 import { fetchExamSessions } from "../components/monitoring/monitoringApi";
-import { awaitingRecordedReview, distinctModes, modeLabel, type MonitorSession } from "../components/monitoring/proctoringMode";
+import { distinctModes, modeLabel, type MonitorSession } from "../components/monitoring/proctoringMode";
 import { SessionPanel, type PanelFocusRequest } from "../components/monitoring/SessionPanel";
 import { SessionsTable } from "../components/monitoring/SessionsTable";
 import { usePolling } from "../components/monitoring/usePolling";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { intlLocale } from "../i18n";
-import { useCan, useCurrentUser } from "../lib/currentUser";
+import { useCan } from "../lib/currentUser";
 import { describeError } from "../lib/errors";
 import { useNavigation } from "../lib/navigation";
 import { PERMISSIONS } from "../lib/permissions";
@@ -44,29 +40,6 @@ import "../styles/live.css";
 
 const SESSIONS_REFRESH_MS = 15_000;
 const NO_GROUP_KEY = "__none__";
-type ViewMode = "tiles" | "table";
-
-function storageKey(userId: string): string {
-  return `proctoring.monitoring.exam.${userId}`;
-}
-
-function readStorage(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeStorage(key: string, value: string): void {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* optional convenience */
-  }
-}
-
-const VIEW_KEY = "proctoring.monitoring.view";
 
 interface ExamRows {
   examId: string;
@@ -76,23 +49,19 @@ interface ExamRows {
 
 export function Monitoring() {
   const { t, i18n } = useTranslation();
-  const userId = useCurrentUser()?.id ?? "";
   const { params, navigate } = useNavigation();
-  const [examId, setExamId] = useState(() => params.examId ?? readStorage(storageKey(userId)));
-  // Экзамен не запомнен: один раз открыть первый идущий (не мешая потом очистить выбор).
-  const [autoOpen, setAutoOpen] = useState(() => !examId);
+  // Экзамен всегда выбирает сам проктор (список или плашки «Идут сейчас»): без запомненного
+  // и автоматически открытого экзамена, чтобы не гадать, чей это мониторинг. Исключение —
+  // переход из другого раздела по ссылке с конкретным экзаменом.
+  const [examId, setExamId] = useState(() => params.examId ?? "");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<LiveFilter>("all");
   const [problemsFirst, setProblemsFirst] = useState(true);
-  const [view, setView] = useState<ViewMode>(() => (readStorage(VIEW_KEY) === "table" ? "table" : "tiles"));
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState<PanelFocusRequest | null>(null);
   const [panelNonce, setPanelNonce] = useState(0);
-  const [feedVersion, setFeedVersion] = useState(0);
-  const [scrollTarget, setScrollTarget] = useState<{ id: string; nonce: number } | null>(null);
-  const tileRefs = useRef(new Map<string, HTMLButtonElement>());
   const sideRef = useRef<HTMLElement>(null);
   const canControl = useCan(PERMISSIONS.proctoringControl);
   const canReviewIdentity = useCan(PERMISSIONS.identityReview);
@@ -109,18 +78,13 @@ export function Monitoring() {
   // B16: список участников обновляется по таймеру; выбранная сессия — ещё и по WebSocket.
   usePolling(reloadSessions, SESSIONS_REFRESH_MS, examId !== "");
 
-  const chooseExam = useCallback(
-    (id: string) => {
-      setExamId(id);
-      setAutoOpen(false);
-      setSelectedSessionId(null);
-      setPanelOpen(false);
-      setSearch("");
-      setFilter("all");
-      writeStorage(storageKey(userId), id);
-    },
-    [userId],
-  );
+  const chooseExam = useCallback((id: string) => {
+    setExamId(id);
+    setSelectedSessionId(null);
+    setPanelOpen(false);
+    setSearch("");
+    setFilter("all");
+  }, []);
 
   // Переход из другого раздела с конкретным экзаменом («Мониторинг» по ссылке).
   useEffect(() => {
@@ -128,7 +92,6 @@ export function Monitoring() {
   }, [params.examId, chooseExam]);
 
   const onIncidentsChanged = useCallback(() => {
-    setFeedVersion((value) => value + 1);
     reloadSessions();
   }, [reloadSessions]);
 
@@ -168,11 +131,6 @@ export function Monitoring() {
       return next;
     });
 
-  const chooseView = (next: ViewMode) => {
-    setView(next);
-    writeStorage(VIEW_KEY, next);
-  };
-
   const openPanel = useCallback((sessionId: string, target: PanelFocusRequest["target"] | null) => {
     setSelectedSessionId(sessionId);
     setPanelOpen(true);
@@ -180,33 +138,7 @@ export function Monitoring() {
     if (!target) setPanelNonce((value) => value + 1);
   }, []);
 
-  const onTileAction = useCallback(
-    (sessionId: string, action: TileAction) => openPanel(sessionId, action === "details" ? null : action),
-    [openPanel],
-  );
-
   const openReview = useCallback((sessionId: string) => navigate("review", { sessionId, examId }), [navigate, examId]);
-
-  // Выбор из ленты: студент должен стать видимым (фильтр, поиск, свёрнутая группа), затем
-  // плитка прокручивается в поле зрения и получает фокус.
-  const selectFromFeed = (sessionId: string) => {
-    const row = rows.find((item) => item.id === sessionId);
-    if (!row) return;
-    if (!matchesFilter(row, filter)) setFilter("all");
-    if (!matchesSearch(row, search)) setSearch("");
-    const key = groupKey(row.groups?.[0]?.id ?? null);
-    if (collapsed.has(key)) toggleGroup(key);
-    setSelectedSessionId(sessionId);
-    setScrollTarget({ id: sessionId, nonce: Date.now() });
-  };
-
-  useEffect(() => {
-    if (!scrollTarget) return;
-    const tile = tileRefs.current.get(scrollTarget.id);
-    if (!tile) return;
-    tile.scrollIntoView({ block: "center", behavior: scrollBehavior() });
-    tile.focus({ preventScroll: true });
-  }, [scrollTarget, view]);
 
   // «Панель сессии» открыта: фокус переходит в панель, чтобы клавиатура попала к её действиям.
   useEffect(() => {
@@ -216,49 +148,23 @@ export function Monitoring() {
   const closePanel = () => {
     setPanelOpen(false);
     setFocusRequest(null);
-    if (selectedSessionId) tileRefs.current.get(selectedSessionId)?.focus();
-  };
-
-  const controlHint = (row: LiveRow): string | null => {
-    if (!canControl) return t("live.actions.readOnly");
-    if (awaitingRecordedReview(row)) return t("live.actions.recorded");
-    return null;
+    // Фокус — обратно на кнопку «Открыть» той строки таблицы, из которой открыли панель.
+    if (selectedSessionId) document.querySelector<HTMLButtonElement>(`button[data-session-id="${CSS.escape(selectedSessionId)}"]`)?.focus();
   };
 
   const liveNow = rows.some(isActive);
 
-  const renderGroupBody = (groupRowsList: LiveRow[]) =>
-    view === "table" ? (
-      <div className="table-card">
-        <SessionsTable
-          sessions={groupRowsList}
-          selectedId={selectedSessionId}
-          onSelect={(id) => openPanel(id, null)}
-          serverNow={serverNow()}
-          showMode={modes.length > 1}
-        />
-      </div>
-    ) : (
-      <ul className="live-tiles">
-        {groupRowsList.map((row) => (
-          <StudentTile
-            key={row.id}
-            ref={(element) => {
-              if (element) tileRefs.current.set(row.id, element);
-              else tileRefs.current.delete(row.id);
-            }}
-            row={row}
-            selected={row.id === selectedSessionId}
-            onSelect={setSelectedSessionId}
-            onAction={onTileAction}
-            onReview={openReview}
-            liveControl={canControl && !awaitingRecordedReview(row)}
-            controlHint={controlHint(row)}
-            timeFormat={timeFormat}
-          />
-        ))}
-      </ul>
-    );
+  const renderGroupBody = (groupRowsList: LiveRow[]) => (
+    <div className="table-card">
+      <SessionsTable
+        sessions={groupRowsList}
+        selectedId={selectedSessionId}
+        onSelect={(id) => openPanel(id, null)}
+        serverNow={serverNow()}
+        showMode={modes.length > 1}
+      />
+    </div>
+  );
 
   return (
     <div className="live-page">
@@ -275,12 +181,15 @@ export function Monitoring() {
         onSearch={setSearch}
         timeFormat={timeFormat}
       />
-      <LiveOverview selectedExamId={examId} onOpenExam={chooseExam} autoOpen={autoOpen && !examId} />
       {exams.error !== null && <Alert tone="error">{describeError(exams.error, t)}</Alert>}
       {!exams.loading && exams.error === null && examList.length === 0 && <EmptyState compact text={t("monitoring.noExams")} />}
 
       {!examId ? (
-        <EmptyState text={t("live.pickExam")} />
+        <section className="live-pick" aria-labelledby="live-pick-title">
+          <Icon name="exams" size={28} className="live-pick-icon" />
+          <h2 id="live-pick-title">{t("live.pickTitle")}</h2>
+          <p>{t("live.pickExam")}</p>
+        </section>
       ) : (
         <>
           <LiveKpis kpis={kpis} loading={sessions.loading} />
@@ -309,14 +218,6 @@ export function Monitoring() {
                     {t("live.refresh")}
                   </button>
                 </p>
-                <div className="segmented tinted live-view-toggle" role="group" aria-label={t("live.view.label")}>
-                  {(["tiles", "table"] as const).map((item) => (
-                    <button key={item} type="button" aria-pressed={view === item} onClick={() => chooseView(item)}>
-                      <Icon name={item === "tiles" ? "monitor" : "questions"} size={16} />
-                      {t(`live.view.${item}`)}
-                    </button>
-                  ))}
-                </div>
               </div>
               {sessions.error !== null && <Alert tone="error">{describeError(sessions.error, t)}</Alert>}
               {totalSessions > rows.length && (
@@ -325,15 +226,11 @@ export function Monitoring() {
                 </p>
               )}
               {!loaded && sessions.loading && (
-                <ul className="live-tiles" aria-busy="true">
-                  {Array.from({ length: 8 }, (_, index) => (
-                    <li key={index} className="live-tile skeleton-tile">
-                      <span className="skeleton live-skeleton-media" />
-                      <span className="skeleton live-skeleton-line" />
-                      <span className="skeleton live-skeleton-line short" />
-                    </li>
+                <div className="content-card live-table-skeleton" aria-busy="true">
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <span key={index} className="skeleton live-skeleton-row" />
                   ))}
-                </ul>
+                </div>
               )}
               {loaded && rows.length === 0 && <EmptyState text={t("live.noSessions")} />}
               {loaded && rows.length > 0 && visibleRows.length === 0 && (
@@ -349,8 +246,8 @@ export function Monitoring() {
               })}
             </section>
 
-            <div className="live-side-column">
-              {panelOpen && selectedSession && (
+            {panelOpen && selectedSession && (
+              <div className="live-side-column">
                 <aside className="live-side" aria-label={t("live.actions.details")} ref={sideRef} tabIndex={-1}>
                   <div className="live-side-bar">
                     <button type="button" className="text-button small" onClick={closePanel}>
@@ -372,15 +269,8 @@ export function Monitoring() {
                     focusRequest={focusRequest}
                   />
                 </aside>
-              )}
-              <div hidden={panelOpen && selectedSession !== null}>
-                <EventFeed key={examId} examId={examId} version={feedVersion} selectedSessionId={selectedSessionId} onSelectSession={selectFromFeed} timeFormat={timeFormat} />
               </div>
-              <section className="principle live-principle">
-                <Icon name="info" size={18} />
-                <p>{t("live.principle")}</p>
-              </section>
-            </div>
+            )}
           </div>
         </>
       )}

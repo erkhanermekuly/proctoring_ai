@@ -286,6 +286,7 @@
       "question_bank.created": "Создан банк вопросов",
       "question_bank.updated": "Изменён банк вопросов",
       "question_bank.imported": "Импорт вопросов",
+      "question_bank.generation_requested": "Запрошена ИИ-генерация вопросов",
       "question_bank.exported": "Экспорт вопросов",
       "question.created": "Создан вопрос",
       "question.updated": "Изменён вопрос",

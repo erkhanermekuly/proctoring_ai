@@ -20,13 +20,13 @@ async function proctorLogin(page: Page): Promise<void> {
   await goTo(page, EN.nav.monitoring);
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** "Session review" queue (ReviewQueue): the rows are buttons with the student and the exam. */
+/** "Session review" queue (ReviewQueue): Bootstrap cards with the student and the exam; "Open review" opens one. */
 function reviewRow(page: Page, studentName: string, examTitle: string): Locator {
-  return page.locator("ul.queue-list button.queue-row").filter({ hasText: studentName }).filter({ hasText: examTitle });
+  return page
+    .locator("ul.queue-grid article.queue-item")
+    .filter({ hasText: studentName })
+    .filter({ hasText: examTitle })
+    .getByRole("button", { name: "Open review" });
 }
 
 /**
@@ -46,22 +46,11 @@ async function selectReviewIncident(page: Page, title: RegExp, state?: string): 
   return card;
 }
 
-/**
- * The monitor shows students as tiles by default; "List view" → "Table" switches to the sessions
- * table with the "Open" / "Selected" buttons (the choice is kept in localStorage).
- */
-async function showTable(page: Page): Promise<void> {
-  const table = page.getByRole("group", { name: "List view" }).getByRole("button", { name: "Table", exact: true });
-  await table.click();
-  await expect(table).toHaveAttribute("aria-pressed", "true");
-}
-
 async function openSession(page: Page, examTitle: string, studentName: string): Promise<Locator> {
   const select = page.getByLabel("Exam", { exact: true }).first();
   await expect(select.locator("option", { hasText: examTitle }).first()).toBeAttached({ timeout: 20_000 });
   const label = (await select.locator("option").allInnerTexts()).find((text) => text.startsWith(`${examTitle} ·`) || text === examTitle);
   await select.selectOption({ label: label ?? examTitle });
-  await showTable(page);
   const row = page.locator("table tbody tr").filter({ hasText: studentName });
   await expect(row.first()).toBeVisible({ timeout: 30_000 });
   await row.first().getByRole("button", { name: /^Open|Selected/ }).click();
@@ -89,7 +78,6 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       expect.soft(options.join("|")).toContain(world.exams.idcheck.title);
       expect.soft(options.join("|"), "not staff on the one-minute exam").not.toContain("E2E One-minute exam");
       panel = await openSession(page, world.exams.idcheck.title, student.full_name);
-      await expect.soft(panel.locator(".live-chip")).toContainText("Live updates connected", { timeout: 20_000 });
     }, "MONITOR-OPEN-SESSION");
 
     await softStep("technical incidents (NETWORK_LOST) are listed apart and are not in the review queue", async () => {
@@ -160,9 +148,14 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       expect.soft(report.identity_status).toBe("VERIFIED");
     }, "MONITOR-IDENTITY-VERIFY");
 
-    await softStep("evidence clip of the phone session plays in the page (same-origin media, Range) — regression BUG-11", async () => {
-      panel = await openSession(page, world.exams.simple.title, student2.full_name);
-      const evidence = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Evidence" }) });
+    await softStep("evidence clip of the phone session plays in the session review player (same-origin media, Range) — regression BUG-11", async () => {
+      // The monitor panel no longer lists recordings: clips play on the "Session review" screen.
+      await goTo(page, EN.nav.review);
+      await page.getByLabel("Exam", { exact: true }).selectOption({ label: world.exams.simple.title });
+      await reviewRow(page, student2.full_name, world.exams.simple.title).first().click();
+      await expect(page.locator(".review-header h1")).toHaveText(student2.full_name);
+      await selectReviewIncident(page, /Phone in view/i, "Pending");
+      const evidence = page.locator(".review-player");
       await expect(evidence).toBeVisible();
       await evidence.getByRole("button", { name: "Watch recording" }).first().click();
       const video = evidence.locator("video").first();
@@ -263,28 +256,17 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       });
 
       await proctorLogin(page);
-      await softStep("“Live now” overview (GET /proctor/live): the running attempt is listed across exams", async () => {
+      await softStep("GET /proctor/live: the running attempt is listed across exams (API only — the monitor has no “Live now” strip)", async () => {
         const live = await proctorApi.must("GET", "/proctor/live");
         const liveExam = live.exams.find((item: any) => item.exam_id === exam.id);
         expect(liveExam, "exam in /proctor/live").toBeTruthy();
         expect(liveExam.active_sessions).toBeGreaterThanOrEqual(1);
         expect(live.sessions.map((item: any) => item.session_id)).toContain(sessionId);
         expect(live.server_time).toMatch(/Z$/);
-        const overview = page.locator("section.live-overview");
-        await expect(overview.getByRole("heading", { name: "Live now" })).toBeVisible();
-        // The running exams are chips ("<title> · online: N …"); a chip opens the exam in the monitor.
-        const chip = overview.getByRole("button", { name: new RegExp(escapeRegExp(exam.title)) });
-        await expect(chip).toBeVisible({ timeout: 30_000 });
-        await chip.click();
-        await expect(chip, "the chip of the open exam is marked as current").toHaveAttribute("aria-current", "true");
-        await expect(page.locator(".live-header h1")).toHaveText(exam.title);
-        await showTable(page);
-        await expect(page.locator("table tbody tr").filter({ hasText: student2.full_name }).first()).toBeVisible({ timeout: 20_000 });
         const student = await apiAs(student2).get("/proctor/live");
         expect.soft(student.status, "students have no access to the overview").toBe(403);
       }, "LIVE-OVERVIEW");
       let panel = await openSession(page, exam.title, student2.full_name);
-      await expect.soft(panel.locator(".live-chip")).toContainText("Live updates connected", { timeout: 20_000 });
 
       await softStep("identity: reject → the student gets the recapture form → new photo → verify", async () => {
         const section = panel.locator("section").filter({ has: page.getByRole("heading", { name: "Identity check photos" }) });
@@ -381,8 +363,7 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       await test.step("back to the monitor: the same session panel", async () => {
         await goTo(page, EN.nav.monitoring);
         panel = await openSession(page, exam.title, student2.full_name);
-        await expect.soft(panel.locator(".live-chip")).toContainText("Live updates connected", { timeout: 20_000 });
-      });
+        });
 
       await softStep("live status: the student goes offline → the proctor sees “Temporarily offline”, then “In progress” without reloading (regression BUG-15)", async () => {
         const heading = panel.locator(".panel-heading");

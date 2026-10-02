@@ -419,6 +419,38 @@
       "empty": "The exam has no questions yet. Add the first one: text, answer options, and mark the correct one.",
       "fromBank": "Take from previously created questions",
       "locked": "This question has already been used in student attempts and cannot be changed. Remove it from the exam and add a new one."
+    },
+    "ai": {
+      "open": "AI generation",
+      "intro": "Enter a topic — AI will write single-answer questions with four options and add them to this bank. Generation runs in the background: questions appear in the list as they are ready and are immediately included in this subject's exams. Review and correct them before the exam.",
+      "topic": "Topic",
+      "topicPlaceholder": "For example: Normalisation of relational databases",
+      "count": "Number of questions",
+      "language": "Question language",
+      "generate": "Generate",
+      "progress": "{{created}} of {{requested}} ready",
+      "wait": "You can close the panel or the page — generation continues on the server.",
+      "review": "The questions were added to the bank. Check the correct answers before the exam.",
+      "failed": "Generation stopped: the model did not answer or answered in the wrong format. Try again later.",
+      "disabled": "AI generation is not configured: an administrator needs to connect a language model (AI_QUESTIONS_BASE_URL).",
+      "status": {
+        "PENDING": "Queued",
+        "RUNNING": "Generating…",
+        "DONE": "Done",
+        "FAILED": "Failed"
+      }
+    },
+    "subject": {
+      "title": "Subject",
+      "bank": "Subject question bank",
+      "manual": "— Pick questions by hand —",
+      "hint": "All questions of this bank are included in the exam automatically, including ones added later. Each student gets their own random set.",
+      "manualHint": "Choose a subject so that the exam takes its questions from the subject's bank — for example, AI-generated ones.",
+      "count_one": "{{count}} question in the bank",
+      "count_other": "{{count}} questions in the bank",
+      "perStudent": "Questions per student:",
+      "tooFew": "The bank has only {{count}} questions so far, but each student needs {{needed}}. Add questions to the bank (for example, with AI generation) before publishing.",
+      "perAttemptHint": "Each student gets this many random questions from the subject's bank."
     }
   },
   "errors": {
@@ -455,7 +487,10 @@
       "ASSIGNMENT_CONFLICT": "The student is already assigned. Refresh the list.",
       "ASSIGNMENT_HAS_SESSIONS": "The student has already started an attempt — the assignment cannot be changed.",
       "ACCESS_UNTIL_REQUIRED": "The exam window has closed: set until when the student can take the attempt.",
-      "ACCESS_UNTIL_INVALID": "The access deadline must be in the future and after the exam start."
+      "ACCESS_UNTIL_INVALID": "The access deadline must be in the future and after the exam start.",
+      "AI_GENERATION_DISABLED": "AI generation is not configured on the server.",
+      "GENERATION_IN_PROGRESS": "A generation for this bank is already running — wait for it to finish.",
+      "GENERATION_TOO_LARGE": "Too many questions at once: at most {{max_per_job}}."
     }
   }
 }

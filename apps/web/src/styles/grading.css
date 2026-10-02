@@ -10,7 +10,7 @@
 .grading-item-header h3 { margin: 0; }
 .prompt-text { font-size: 15px; margin-bottom: 14px; }
 .grading-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 12px; }
-.grading-columns section { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fbfcfe; }
+.grading-columns section { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: rgb(251 252 254 / var(--glass-alpha)); }
 .answer-lines { margin: 0; padding-left: 18px; }
 .answer-text { margin: 0; }
 .answer-file img { max-width: 100%; max-height: 360px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: #f2f4f8; }

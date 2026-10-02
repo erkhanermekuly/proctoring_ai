@@ -5,6 +5,8 @@ import { requestRaw, saveBlob, sendJson } from "../../lib/exams/http";
 import { describeError } from "../../lib/errors";
 import type { QuestionBank } from "../../lib/types/exams";
 import { Alert } from "../Alert";
+import { Icon } from "../Icon";
+import { AiGenerationPanel } from "./AiGenerationPanel";
 import { ImportPanel } from "./ImportPanel";
 import { useMounted } from "./useMounted";
 
@@ -19,7 +21,7 @@ function fileName(bank: QuestionBank): string {
   return `questions-${safe}.json`;
 }
 
-/** Bank title with rename, JSON export and import. */
+/** Bank title with AI generation, rename, JSON export and import. */
 export function BankHeader({ bank, onChanged, onImported }: BankHeaderProps) {
   const { t } = useTranslation();
   const headingId = useId();
@@ -28,6 +30,7 @@ export function BankHeader({ bank, onChanged, onImported }: BankHeaderProps) {
   const mounted = useMounted();
   const [editing, setEditing] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [name, setName] = useState(bank.name);
   const [description, setDescription] = useState(bank.description ?? "");
   const [busy, setBusy] = useState(false);
@@ -71,6 +74,10 @@ export function BankHeader({ bank, onChanged, onImported }: BankHeaderProps) {
           {bank.description && <p className="muted">{bank.description}</p>}
         </div>
         <div className="button-row">
+          <button type="button" className="btn btn-primary btn-sm" aria-expanded={generating} onClick={() => setGenerating((value) => !value)}>
+            <Icon name="sparkle" size={16} />
+            {t("authoring.ai.open")}
+          </button>
           <button type="button" className="secondary small" aria-expanded={editing} onClick={() => setEditing((value) => !value)}>
             {t("authoring.banks.rename")}
           </button>
@@ -93,7 +100,7 @@ export function BankHeader({ bank, onChanged, onImported }: BankHeaderProps) {
             <input id={descriptionId} value={description} maxLength={4000} onChange={(event) => setDescription(event.target.value)} />
           </div>
           <div className="button-row">
-            <button type="submit" className="primary small" disabled={busy || name.trim().length < 2}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || name.trim().length < 2}>
               {t("common.save")}
             </button>
             <button type="button" className="secondary small" onClick={() => setEditing(false)}>
@@ -103,6 +110,7 @@ export function BankHeader({ bank, onChanged, onImported }: BankHeaderProps) {
         </form>
       )}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
+      {generating && <AiGenerationPanel bankId={bank.id} bankName={bank.name} onProgress={onImported} />}
       {importing && (
         <ImportPanel
           bankId={bank.id}

@@ -79,7 +79,7 @@ export function ConsentStep({ sessionId, exam, onDone }: ConsentStepProps) {
         {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
         <div className="student-card-footer">
           <p className="muted small-text">{t("exam.consent.version", { version: exam.consent_version })}</p>
-          <button type="submit" className="primary large" disabled={!accepted || busy}>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={!accepted || busy}>
             {busy ? t("exam.consent.accepting") : t("exam.consent.accept")}
             <Icon name="chevronRight" size={18} />
           </button>

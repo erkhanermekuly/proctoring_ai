@@ -97,7 +97,7 @@ export function SubmitDialog({ submit, unanswered, pending, flagged = 0 }: Submi
             </button>
           </>
         ) : (
-          <button type="button" className="primary" onClick={confirm} disabled={busy}>
+          <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>
             {busy ? t("delivery.submit.working") : phase === "failed" ? t("delivery.submit.retry") : t("delivery.submit.confirm")}
           </button>
         )}

@@ -60,7 +60,7 @@ export function StudentAppealForm({ incidentId, onSubmitted }: { incidentId: str
       </div>
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="step-actions">
-        <button type="submit" className="primary" disabled={busy || tooShort}>
+        <button type="submit" className="btn btn-primary" disabled={busy || tooShort}>
           {busy ? t("common.loading") : t("appeals.student.submit")}
         </button>
         <button type="button" className="secondary" onClick={() => setOpen(false)} disabled={busy}>

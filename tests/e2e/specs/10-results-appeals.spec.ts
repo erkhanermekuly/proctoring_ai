@@ -195,11 +195,10 @@ test.describe("10 â€” student results (visibility rules) and appeals (student â†
       await buckets.getByRole("button", { name: "Escalated", exact: true }).click();
       await expect(buckets.getByRole("button", { name: "Escalated", exact: true })).toHaveAttribute("aria-pressed", "true");
       const liveTitle = world.exams.live?.title;
-      let row = page.locator("ul.queue-list button.queue-row").filter({ hasText: student2.full_name });
-      if (liveTitle) row = row.filter({ hasText: liveTitle });
-      await expect(row.first()).toBeVisible({ timeout: 20_000 });
-      await expect.soft(row.first(), "the row counts the escalation").toContainText(/\d+ escalated/);
-      await row.first().click();
+      let queueCard = page.locator("ul.queue-grid article.queue-item").filter({ hasText: student2.full_name });
+      if (liveTitle) queueCard = queueCard.filter({ hasText: liveTitle });
+      await expect(queueCard.first()).toBeVisible({ timeout: 20_000 });
+      await queueCard.first().getByRole("button", { name: "Open review" }).click();
       await expect(page.locator(".review-header h1")).toHaveText(student2.full_name, { timeout: 20_000 });
       const item = page.locator("section.event-list-card").getByRole("button", { name: /Second person entered the room/ }).first();
       await item.click();

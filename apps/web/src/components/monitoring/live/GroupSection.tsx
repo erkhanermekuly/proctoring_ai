@@ -25,9 +25,15 @@ export function GroupSection({ group, expanded, onToggle, children }: GroupSecti
           <Icon name="chevronDown" size={18} className="live-group-chevron" />
           <Icon name="group" size={18} />
           <span className="live-group-name">{name}</span>
-          <span className="count">{t("live.groups.students", { count: group.rows.length })}</span>
-          {problems > 0 && <span className="badge suspicion small-badge">{t("live.groups.problems", { count: problems })}</span>}
-          {toReview > 0 && <span className="badge outline small-badge">{t("live.groups.toReview", { count: toReview })}</span>}
+          <span className="live-group-meta">
+            {[
+              t("live.groups.students", { count: group.rows.length }),
+              problems > 0 ? t("live.groups.problems", { count: problems }) : null,
+              toReview > 0 ? t("live.groups.toReview", { count: toReview }) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </button>
       </h3>
       <div id={bodyId} hidden={!expanded}>

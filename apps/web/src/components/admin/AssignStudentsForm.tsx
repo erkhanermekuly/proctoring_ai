@@ -91,7 +91,7 @@ export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps
       {message && <Alert tone="success">{message}</Alert>}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="button-row">
-        <button type="button" className="primary" onClick={() => void submit()} disabled={busy || archived || count === 0 || minutes === null}>
+        <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy || archived || count === 0 || minutes === null}>
           {busy ? t("common.loading") : t("authoring.assign.submit", { students: students.size, groups: groups.size })}
         </button>
       </div>

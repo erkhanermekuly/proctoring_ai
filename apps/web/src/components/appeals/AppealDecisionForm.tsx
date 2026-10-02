@@ -78,7 +78,7 @@ export function AppealDecisionForm({ appealId, onResolved }: { appealId: string;
         <small id={hintId}>{t("appeals.resolutionHint")}</small>
       </div>
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
-      <button type="submit" className="primary" disabled={busy || tooShort || decision === null}>
+      <button type="submit" className="btn btn-primary" disabled={busy || tooShort || decision === null}>
         {busy ? t("common.loading") : t("appeals.submitDecision")}
       </button>
     </form>

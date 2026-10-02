@@ -109,7 +109,7 @@ export function ImportPanel({ bankId, onImported }: ImportPanelProps) {
       {preview && (
         <Alert tone="info">
           <p>{t("authoring.import.preview", { created: preview.created, errors: preview.errors.length })}</p>
-          <button type="button" className="primary small" onClick={() => void confirm()} disabled={busy || preview.created === 0}>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void confirm()} disabled={busy || preview.created === 0}>
             {t("authoring.import.confirm", { count: preview.created })}
           </button>
         </Alert>

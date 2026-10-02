@@ -100,7 +100,9 @@ export interface ExamPayload {
   max_attempts: number;
   randomize_questions: boolean;
   randomize_options: boolean;
-  question_ids: string[];
+  /** Omitted for an exam by subject: its questions follow the bank. */
+  question_ids?: string[];
+  question_bank_id: string | null;
   consent_version: string;
   requires_camera: boolean;
   requires_microphone: boolean;

@@ -8,7 +8,6 @@
     },
     "exportCsv": "Summary CSV",
     "print": "Print / PDF",
-    "principle": "AI flags are signals for human review. Only a reviewer's decision makes a violation; trust index = 100 − risk score.",
     "filters": {
       "label": "Analytics filters",
       "scope": "Scope",

@@ -63,7 +63,7 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
           {t("exam.backToList")}
         </button>
         {onOpenResults && (
-          <button type="button" className="primary large" onClick={onOpenResults}>
+          <button type="button" className="btn btn-primary btn-lg" onClick={onOpenResults}>
             {t("delivery.list.openResults")}
           </button>
         )}

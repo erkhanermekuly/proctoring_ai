@@ -65,7 +65,7 @@ export function ConfirmDialog({
         </button>
         <button
           type="button"
-          className={danger ? "danger" : "primary"}
+          className={danger ? "danger" : "btn btn-primary"}
           onClick={onConfirm}
           disabled={busy}
         >

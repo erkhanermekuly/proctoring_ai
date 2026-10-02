@@ -21,13 +21,6 @@
       "count_other": "{{count}} attempts",
       "empty": "No attempts match the selected filters.",
       "emptyPending": "Everything has been reviewed — no attempts are awaiting a decision.",
-      "pending_one": "{{count}} event awaits a decision",
-      "pending_other": "{{count}} events await a decision",
-      "matched_one": "{{count}} event matches the filter",
-      "matched_other": "{{count}} events match the filter",
-      "noPending": "All decided",
-      "escalated_one": "{{count}} escalated",
-      "escalated_other": "{{count}} escalated",
       "top": "Main: {{title}}",
       "lastEvent": "last event {{time}}",
       "open": "Open review",
@@ -70,7 +63,6 @@
     "timeline": {
       "label": "Attempt event timeline",
       "title": "Attempt timeline",
-      "legend": "Colour shows event severity",
       "lanes": {
         "video": "Camera",
         "audio": "Microphone",
@@ -109,13 +101,10 @@
       "pending": "Awaiting {{count}}"
     },
     "incident": {
-      "selected": "{{band}} · selected",
       "technical": "Technical failure",
       "range": "{{from}} – {{to}}",
       "confidence": "AI confidence",
       "noConfidence": "Confidence was not estimated",
-      "facts": "Events: {{count}} · duration {{seconds}} s · source: {{source}}.",
-      "quality": "Input quality — {{value}}%.",
       "note": "Proctor's note: {{note}}",
       "escalated": "Escalated: {{to}}. {{note}}",
       "comment": "Proctor's comment",

@@ -105,7 +105,7 @@ export function BankWorkspace({ bank, onBankChanged }: BankWorkspaceProps) {
               <h2>{t("authoring.questions.title")}</h2>
               <p className="muted">{t("authoring.questions.shown", { shown: list.length, total })}</p>
             </div>
-            <button type="button" className="primary" onClick={() => open(null)}>
+            <button type="button" className="btn btn-primary" onClick={() => open(null)}>
               {t("authoring.questions.create")}
             </button>
           </div>

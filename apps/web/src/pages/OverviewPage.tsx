@@ -140,7 +140,7 @@ export function OverviewPage({ user, go }: OverviewPageProps) {
                   {upcoming.active_session ? <StatusBadge kind="session" value={upcoming.active_session.status} /> : <StatusBadge kind="exam" value={upcoming.exam.status} />}
                 </div>
               </div>
-              <button type="button" className="primary" onClick={() => go("exam")}>
+              <button type="button" className="btn btn-primary" onClick={() => go("exam")}>
                 {t("overview.prepare")} →
               </button>
             </div>
@@ -177,13 +177,6 @@ export function OverviewPage({ user, go }: OverviewPageProps) {
         </section>
       )}
 
-      <section className="principle">
-        <span aria-hidden="true">ⓘ</span>
-        <div>
-          <b>{t("app.principleTitle")}</b>
-          <p>{t("app.principleText")}</p>
-        </div>
-      </section>
     </>
   );
 }

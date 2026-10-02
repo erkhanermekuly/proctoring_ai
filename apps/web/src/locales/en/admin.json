@@ -286,6 +286,7 @@
       "question_bank.created": "Question bank created",
       "question_bank.updated": "Question bank changed",
       "question_bank.imported": "Questions imported",
+      "question_bank.generation_requested": "AI question generation requested",
       "question_bank.exported": "Questions exported",
       "question.created": "Question created",
       "question.updated": "Question changed",

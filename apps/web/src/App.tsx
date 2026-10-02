@@ -189,7 +189,7 @@ function AppContent() {
         </span>
         <h1>{t("app.offlineTitle")}</h1>
         <p>{t("app.offlineText")}</p>
-        <button type="button" className="primary" onClick={() => void boot()}>
+        <button type="button" className="btn btn-primary" onClick={() => void boot()}>
           {t("app.retry")}
         </button>
       </div>

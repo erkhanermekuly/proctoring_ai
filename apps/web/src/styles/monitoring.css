@@ -8,7 +8,7 @@
 
 /* Risk meter: text + shape + fill, never colour alone */
 .risk-meter { display: grid; gap: 4px; min-width: 140px; }
-.risk-track { display: block; height: 8px; border-radius: 999px; background: #e6ebf3; overflow: hidden; }
+.risk-track { display: block; height: 8px; border-radius: 999px; background: rgb(230 235 243 / var(--tint-alpha)); overflow: hidden; }
 .risk-fill { display: block; height: 100%; border-radius: 999px; background: #7f8ca3; }
 .risk-meter.low .risk-fill { background: #5b7fd8; }
 .risk-meter.medium .risk-fill { background: #d9a11c; }
@@ -21,7 +21,7 @@
 .factor-list { list-style: none; padding: 0; margin: 0; }
 .factor { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
 .factor b { color: #a0472a; }
-.technical { margin-top: 16px; padding: 12px; border-radius: 9px; background: #f0f5fb; color: #3d4f6b; font-size: 12px; }
+.technical { margin-top: 16px; padding: 12px; border-radius: 9px; background: rgb(240 245 251 / var(--tint-alpha)); color: #3d4f6b; font-size: 12px; }
 
 /* Sessions table */
 .sessions-table td { vertical-align: middle; }
@@ -29,7 +29,7 @@
 /* Incidents */
 .incident-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .incident-list button { width: 100%; display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--surface); flex-wrap: wrap; }
-.incident-list button.selected { border-color: var(--blue); background: #f3f7ff; }
+.incident-list button.selected { border-color: var(--blue); background: rgb(243 247 255 / var(--tint-alpha)); }
 .incident-list b, .incident-list small { display: block; }
 .incident-list b { font-size: 13px; }
 .incident-list small { font-size: 12px; color: var(--muted); margin-top: 3px; }

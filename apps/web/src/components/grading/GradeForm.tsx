@@ -105,7 +105,7 @@ export function GradeForm({ sessionId, item, onSaved, override = false }: GradeF
         </p>
       )}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
-      <button type="submit" className="primary" disabled={busy}>
+      <button type="submit" className="btn btn-primary" disabled={busy}>
         {busy ? t("common.loading") : override ? t("gradingPage.saveOverride") : t("gradingPage.save")}
       </button>
     </form>

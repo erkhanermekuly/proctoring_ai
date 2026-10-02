@@ -104,7 +104,7 @@ export function PasswordChangeForm({ forced = false, onChanged }: PasswordChange
       {localError && <Alert tone="error">{localError}</Alert>}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       {done && !forced && <Alert tone="success">{t("account.password.changed")}</Alert>}
-      <button type="submit" className="primary" disabled={busy}>
+      <button type="submit" className="btn btn-primary" disabled={busy}>
         {busy ? t("account.password.submitting") : t("account.password.submit")}
       </button>
     </form>

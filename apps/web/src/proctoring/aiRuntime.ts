@@ -80,8 +80,8 @@ const INITIAL_FPS = 5;
 const FRAME_TIMEOUT_MS = 2_000;
 /** Загрузка WASM и моделей: дольше этого — считаем движок недоступным. */
 const INIT_TIMEOUT_MS = 45_000;
-const DEFAULT_OBJECT_CONFIRMATION_MS = 1_500;
-const DEFAULT_OBJECT_MIN_CONFIDENCE = 0.45;
+const DEFAULT_OBJECT_CONFIRMATION_MS = 1_000;
+const DEFAULT_OBJECT_MIN_CONFIDENCE = 0.4;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));

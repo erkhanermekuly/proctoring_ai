@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 
 import { ApiError, api } from "../api";
 import { Alert } from "../components/Alert";
-import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
 import { AssignmentList } from "../components/exam/AssignmentList";
 import { ExamFlow } from "../components/exam/ExamFlow";
@@ -171,15 +170,6 @@ export function StudentExam({ onOpenResults }: StudentExamProps = {}) {
       {assignments.data && (
         <AssignmentList assignments={assignments.data} busyId={busyId} onOpen={open} onOpenResults={onOpenResults} />
       )}
-      <section className="principle">
-        <span aria-hidden="true">
-          <Icon name="info" />
-        </span>
-        <div>
-          <b>{t("app.principleTitle")}</b>
-          <p>{t("app.principleText")}</p>
-        </div>
-      </section>
     </>
   );
 }

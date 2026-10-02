@@ -28,7 +28,6 @@
       "UPHELD": "Appeal dismissed, decision upheld",
       "OVERTURNED": "Appeal granted"
     },
-    "principle": "Automatic signals are not proof. The committee's decision is stored as a separate record; the original events do not change.",
     "decision": "Committee decision",
     "decisionHint": "Choose a decision: nothing is preselected.",
     "decisionOption": {

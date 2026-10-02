@@ -147,7 +147,6 @@ export function AiCenterPage() {
             <ThroughputChart buckets={data.throughput} />
             <AiLog entries={data.log} />
           </div>
-          <p className="principle-inline">{t("aiCenter.principle")}</p>
         </>
       )}
     </div>

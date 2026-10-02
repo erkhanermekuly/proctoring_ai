@@ -47,7 +47,9 @@ export function ExamOrderFields({ form, onChange }: ExamOrderFieldsProps) {
           aria-describedby={ids.perAttemptHint}
           onChange={(event) => onChange({ questionsPerAttempt: event.target.value })}
         />
-        <small id={ids.perAttemptHint}>{t("authoring.exams.questionsPerAttemptHint", { count: form.questions.length })}</small>
+        <small id={ids.perAttemptHint}>
+          {form.bankId ? t("authoring.subject.perAttemptHint") : t("authoring.exams.questionsPerAttemptHint", { count: form.questions.length })}
+        </small>
       </div>
     </fieldset>
   );

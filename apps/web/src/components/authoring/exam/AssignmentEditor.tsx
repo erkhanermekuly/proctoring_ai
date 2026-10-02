@@ -50,7 +50,7 @@ export function AssignmentEditor({ examId, row, onSaved, onCancel }: AssignmentE
       {minutes === null && <Alert tone="warning">{t("authoring.accommodations.extraTimeInvalid")}</Alert>}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="button-row">
-        <button type="submit" className="primary small" disabled={busy || minutes === null}>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={busy || minutes === null}>
           {busy ? t("common.loading") : t("common.save")}
         </button>
         <button type="button" className="secondary small" onClick={onCancel} disabled={busy}>

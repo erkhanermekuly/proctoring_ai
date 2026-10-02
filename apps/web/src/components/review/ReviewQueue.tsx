@@ -6,7 +6,6 @@ import { useAsyncData } from "../../hooks/useAsyncData";
 import { describeError } from "../../lib/errors";
 import { formatDate, formatRelativeSeconds, initials } from "../../lib/format";
 import { useNavigation } from "../../lib/navigation";
-import { trustBand, trustIndex } from "../../lib/risk";
 import type { ExamSummary } from "../../lib/types";
 import { requestSignal } from "../../proctoring/net";
 import { Alert } from "../Alert";
@@ -17,13 +16,15 @@ import { EVENT_TYPES } from "../monitoring/eventTypes";
 import { eventTypeLabel } from "../monitoring/incidentText";
 import { usePolling } from "../monitoring/usePolling";
 import { REVIEW_BUCKETS, fetchReviewQueue, type ReviewBucket, type ReviewSessionRow } from "./reviewApi";
-import { severityTone } from "./reviewModel";
 
 const PAGE = 50;
 const MAX_LIMIT = 200;
 const REFRESH_MS = 20_000;
 
-/** Очередь «Разбор сессий»: попытки с событиями, сгруппированные по сессии, с фильтрами. */
+/**
+ * Очередь «Разбор сессий»: попытки с событиями, сгруппированные по сессии, с фильтрами. Каждая
+ * попытка — карточка Bootstrap (.card) в сетке .row / .col-sm-6 (styles/bootstrap.scss).
+ */
 export function ReviewQueue() {
   const { t, i18n } = useTranslation();
   const { navigate } = useNavigation();
@@ -82,7 +83,7 @@ export function ReviewQueue() {
       </div>
       {queue.error !== null && <Alert tone="error">{describeError(queue.error, t)}</Alert>}
       {exams.error !== null && <Alert tone="error">{describeError(exams.error, t)}</Alert>}
-      <section className="review-card queue-card" aria-labelledby="review-queue-list">
+      <section className="queue-section" aria-labelledby="review-queue-list">
         <h2 id="review-queue-list" className="sr-only">
           {t("review.queue.listLabel")}
         </h2>
@@ -93,9 +94,9 @@ export function ReviewQueue() {
         ) : items.length === 0 ? (
           <EmptyState compact text={bucket === "needs_review" && !examId && !eventType ? t("review.queue.emptyPending") : t("review.queue.empty")} />
         ) : (
-          <ul className="queue-list">
+          <ul className="row g-3 queue-grid">
             {items.map((row) => (
-              <QueueRow key={row.session_id} row={row} bucket={bucket} now={now} language={i18n.language} onOpen={() => navigate("review", { sessionId: row.session_id })} />
+              <QueueRow key={row.session_id} row={row} now={now} language={i18n.language} onOpen={() => navigate("review", { sessionId: row.session_id })} />
             ))}
           </ul>
         )}
@@ -112,66 +113,50 @@ export function ReviewQueue() {
 
 interface QueueRowProps {
   row: ReviewSessionRow;
-  bucket: ReviewBucket;
   now: number;
   language: string;
   onOpen: () => void;
 }
 
-function QueueRow({ row, bucket, now, language, onOpen }: QueueRowProps) {
+function QueueRow({ row, now, language, onOpen }: QueueRowProps) {
   const { t } = useTranslation();
-  const trust = trustIndex(row.risk_score);
-  const band = trustBand(trust);
-  const tone = severityTone(row.top_severity);
+  const titleId = useId();
   const groups = row.groups.length ? row.groups.map((group) => group.name).join(", ") : t("review.queue.noGroup");
   return (
-    <li>
-      <button type="button" className="queue-row" onClick={onOpen}>
-        <span className="avatar queue-avatar" aria-hidden="true">
-          {initials(row.student_name)}
-        </span>
-        <span className="queue-who">
-          <b>{row.student_name}</b>
-          <small>
-            {groups} · {t("review.session.attempt", { number: row.attempt_number })}
-          </small>
-        </span>
-        <span className="queue-exam">
-          <span>{row.exam_title}</span>
-          <small>{formatDate(row.started_at ?? row.exam_starts_at, language)}</small>
-        </span>
-        <span className="queue-top">
-          {row.top_event_type && (
-            <span className="queue-top-title">
-              <span className={`event-square mark-${tone}`} aria-hidden="true" />
-              {t("review.queue.top", { title: eventTypeLabel(t, row.top_event_type) })}
+    <li className="col-sm-6">
+      <article className="card queue-item" aria-labelledby={titleId}>
+        <div className="card-body">
+          <div className="queue-item-head">
+            <span className="avatar queue-avatar" aria-hidden="true">
+              {initials(row.student_name)}
             </span>
+            <div className="queue-who">
+              <h5 className="card-title" id={titleId}>
+                {row.student_name}
+              </h5>
+              <small>
+                {groups} · {t("review.session.attempt", { number: row.attempt_number })}
+              </small>
+            </div>
+          </div>
+          <p className="card-text queue-exam">
+            <span>{row.exam_title}</span>
+            <small>{formatDate(row.started_at ?? row.exam_starts_at, language)}</small>
+          </p>
+          {(row.top_event_type || row.last_incident_at) && (
+            <p className="card-text queue-top">
+              {row.top_event_type && (
+                <span className="queue-top-title">{t("review.queue.top", { title: eventTypeLabel(t, row.top_event_type) })}</span>
+              )}
+              {row.last_incident_at && <small>{t("review.queue.lastEvent", { time: formatRelativeSeconds(row.last_incident_at, now, language) })}</small>}
+            </p>
           )}
-          {row.last_incident_at && <small>{t("review.queue.lastEvent", { time: formatRelativeSeconds(row.last_incident_at, now, language) })}</small>}
-        </span>
-        <span className="queue-badges">
-          {row.counts.pending > 0 ? (
-            <span className="badge warning">{t("review.queue.pending", { count: row.counts.pending })}</span>
-          ) : (
-            <span className="badge success">{t("review.queue.noPending")}</span>
-          )}
-          {bucket !== "needs_review" && bucket !== "all" && row.matched_incidents !== row.counts.pending && (
-            <span className="badge outline">{t("review.queue.matched", { count: row.matched_incidents })}</span>
-          )}
-          {row.counts.escalated > 0 && <span className="badge suspicion">{t("review.queue.escalated", { count: row.counts.escalated })}</span>}
-          {trust === null ? (
-            <span className="badge neutral">{t("risk.noData")}</span>
-          ) : (
-            <span className={`badge risk-${band}`}>
-              {t(`risk.band.${band}`)} · {trust}
-            </span>
-          )}
-        </span>
-        <span className="queue-open">
-          <span className="sr-only">{t("review.queue.open")}</span>
-          <Icon name="chevronRight" size={20} />
-        </span>
-      </button>
+          <button type="button" className="btn btn-primary" onClick={onOpen} aria-describedby={titleId}>
+            {t("review.queue.open")}
+            <Icon name="chevronRight" size={18} />
+          </button>
+        </div>
+      </article>
     </li>
   );
 }

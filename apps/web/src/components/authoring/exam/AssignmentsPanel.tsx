@@ -131,7 +131,7 @@ export function AssignmentsPanel({ exam, readOnly = false, onChanged }: Assignme
         {retakeAllowed && selected.size > 0 && (
           <div className="retake-bar" role="region" aria-label={t("authoring.retake.selection")}>
             <span>{t("authoring.retake.selected", { count: selected.size })}</span>
-            <button type="button" className="primary small" onClick={() => setRetaking([...selected.values()])}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setRetaking([...selected.values()])}>
               {t("authoring.retake.action")}
             </button>
             <button type="button" className="secondary small" onClick={() => setSelected(new Map())}>
@@ -214,7 +214,7 @@ export function AssignmentsPanel({ exam, readOnly = false, onChanged }: Assignme
                           {retakeAllowed && canRetake(row) && (
                             <button
                               type="button"
-                              className="primary small"
+                              className="btn btn-primary btn-sm"
                               onClick={() => setRetaking([row])}
                               aria-label={t("authoring.retake.actionNamed", { name: row.student_name })}
                             >

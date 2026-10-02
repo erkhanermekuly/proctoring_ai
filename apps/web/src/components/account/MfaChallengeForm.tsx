@@ -63,7 +63,7 @@ export function MfaChallengeForm({ busy, error, onSubmit, onBack }: MfaChallenge
         <small id={ids.hint}>{recovery ? t("auth.mfa.recoveryHint") : t("auth.mfa.intro")}</small>
       </div>
       {error && <Alert tone="error">{error}</Alert>}
-      <button type="submit" className="primary full" disabled={busy}>
+      <button type="submit" className="btn btn-primary full" disabled={busy}>
         {busy ? t("auth.submitting") : t("auth.mfa.submit")}
       </button>
       <div className="login-links">

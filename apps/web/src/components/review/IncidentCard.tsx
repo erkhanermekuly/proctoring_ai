@@ -14,7 +14,6 @@ import {
   awaitsDecision,
   formatOffset,
   incidentConfidence,
-  incidentQuality,
   isTechnicalIncident,
   severityTone,
   toMillis,
@@ -37,8 +36,9 @@ interface IncidentCardProps {
 }
 
 /**
- * Карточка выбранного события: уровень, время от начала, записи, уверенность ИИ, факты из
- * событий и решение человека (подтвердить / ложное срабатывание; «неясно» и эскалация — тише).
+ * Карточка выбранного события: уровень (словом), время от начала, записи, уверенность ИИ и решение
+ * человека (подтвердить / ложное срабатывание; «неясно» и эскалация — тише). Без цветовых акцентов
+ * по серьёзности: уровень назван словом, кнопки — Bootstrap в одной гамме.
  */
 export function IncidentCard({ incident, decision, origin, clips, activeClipId, onClipSelect, canControl, reviewAfterExam, onReviewed }: IncidentCardProps) {
   const { t, i18n } = useTranslation();
@@ -60,9 +60,6 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
   const start = toMillis(incident.started_at);
   const end = toMillis(incident.ended_at) ?? start;
   const confidence = incidentConfidence(incident);
-  const quality = incidentQuality(incident);
-  const seconds = start !== null && end !== null ? Math.max(0, Math.round((end - start) / 1000)) : 0;
-  const source = incident.events[0]?.source ?? null;
   const notes = incident.events
     .map((event) => (typeof event.payload?.note === "string" ? event.payload.note.trim() : ""))
     .filter(Boolean);
@@ -94,9 +91,9 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
   };
 
   return (
-    <section className={`review-card incident-card tone-${tone}`} aria-labelledby={titleId}>
+    <section className="review-card incident-card" aria-labelledby={titleId}>
       <div className="incident-card-top">
-        <span className={`badge ${tone === "tech" ? "neutral" : `risk-${tone}`}`}>{t("review.incident.selected", { band: bandWord })}</span>
+        <span className="incident-kind">{bandWord}</span>
         {start !== null && origin !== null && (
           <span className="muted incident-range">
             {t("review.incident.range", { from: formatOffset(start, origin), to: formatOffset(end ?? start, origin) })}
@@ -134,36 +131,12 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
       )}
 
       {!technical && (
-        <div className="confidence">
-          <div className="confidence-row">
-            <span className="muted">{t("review.incident.confidence")}</span>
-            <span className={`risk-text-${tone === "tech" ? "ok" : tone}`}>
-              {confidence === null ? t("review.incident.noConfidence") : `${Math.round(confidence * 100)}%`}
-            </span>
-          </div>
-          {confidence !== null && (
-            <div
-              className={`confidence-bar bar-${tone}`}
-              role="meter"
-              aria-label={t("review.incident.confidence")}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(confidence * 100)}
-            >
-              <span style={{ width: `${Math.round(confidence * 100)}%` }} />
-            </div>
-          )}
+        <div className="confidence-row">
+          <span className="muted">{t("review.incident.confidence")}</span>
+          <span>{confidence === null ? t("review.incident.noConfidence") : `${Math.round(confidence * 100)}%`}</span>
         </div>
       )}
 
-      <p className="incident-text">
-        {t("review.incident.facts", {
-          count: incident.event_count,
-          seconds,
-          source: source ? t(`monitoring.timeline.source.${source}`, { defaultValue: source }) : t("common.unknown"),
-        })}{" "}
-        {quality !== null && t("review.incident.quality", { value: Math.round(quality * 100) })}
-      </p>
       {notes.map((note) => (
         <p key={note} className="incident-text">
           {t("review.incident.note", { note })}
@@ -220,10 +193,10 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
           </small>
           {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
           <div className="decision-buttons">
-            <button type="button" className="danger decision" disabled={busy !== null} onClick={() => void submit("CONFIRMED")}>
+            <button type="button" className="btn btn-primary decision" disabled={busy !== null} onClick={() => void submit("CONFIRMED")}>
               {busy === "CONFIRMED" ? t("review.incident.saving") : t("review.incident.confirm")}
             </button>
-            <button type="button" className="success-button decision" disabled={busy !== null} onClick={() => void submit("REJECTED")}>
+            <button type="button" className="btn btn-outline-primary decision" disabled={busy !== null} onClick={() => void submit("REJECTED")}>
               {busy === "REJECTED" ? t("review.incident.saving") : t("review.incident.reject")}
             </button>
           </div>

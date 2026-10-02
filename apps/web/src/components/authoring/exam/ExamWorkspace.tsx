@@ -182,7 +182,7 @@ function ExamEditor({ exam, onBack, onUpdated, onCreated }: ExamEditorProps) {
             <button type="button" className="secondary" onClick={onBack} disabled={save.busy}>
               {t("common.cancel")}
             </button>
-            <button type="submit" className={step === "rules" ? "primary" : "secondary"} disabled={save.busy}>
+            <button type="submit" className={step === "rules" ? "btn btn-primary" : "secondary"} disabled={save.busy}>
               {save.busy ? t("common.loading") : t("authoring.exams.createDraft")}
             </button>
           </>
@@ -193,7 +193,7 @@ function ExamEditor({ exam, onBack, onUpdated, onCreated }: ExamEditorProps) {
           </button>
         )}
         {nextAllowed && next && (
-          <button type="button" className="primary" onClick={() => setStep(next)}>
+          <button type="button" className="btn btn-primary" onClick={() => setStep(next)}>
             {t("adminUi.exam.next", { step: t(`adminUi.exam.steps.${next}`) })}
             <Icon name="chevronRight" size={18} />
           </button>

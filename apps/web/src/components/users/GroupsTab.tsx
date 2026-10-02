@@ -100,7 +100,7 @@ export function GroupsTab({ groups, canCreate, studentsOnly = false, onChanged }
               <label htmlFor={ids.code}>{t("groups.code")}</label>
               <input id={ids.code} name="code" maxLength={64} autoComplete="off" />
             </div>
-            <button type="submit" className="primary" disabled={busy}>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
               {t("groups.submit")}
             </button>
           </form>
@@ -195,7 +195,7 @@ export function GroupsTab({ groups, canCreate, studentsOnly = false, onChanged }
                 <label htmlFor={ids.rename}>{t("groups.newName", { name: renaming.name })}</label>
                 <input id={ids.rename} value={newName} onChange={(event) => setNewName(event.target.value)} required maxLength={255} />
               </div>
-              <button type="submit" className="primary" disabled={busy}>
+              <button type="submit" className="btn btn-primary" disabled={busy}>
                 {t("common.save")}
               </button>
               <button type="button" className="secondary" onClick={() => setRenaming(null)}>

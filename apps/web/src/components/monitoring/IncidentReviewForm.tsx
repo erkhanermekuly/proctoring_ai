@@ -103,7 +103,6 @@ export function IncidentReviewForm({ incident, canControl = false, reviewAfterEx
           </li>
         ))}
       </ul>
-      <p className="principle-inline">{t("monitoring.principle")}</p>
       {reviewable && reviewAfterExam && (
         <p className="muted" role="note">
           {t("monitoring.mode.reviewAfterExam")}
@@ -136,7 +135,7 @@ export function IncidentReviewForm({ incident, canControl = false, reviewAfterEx
             <small id={hintId}>{t("incidents.rationaleHint")}</small>
           </div>
           {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
-          <button type="submit" className="primary" disabled={busy || tooShort}>
+          <button type="submit" className="btn btn-primary" disabled={busy || tooShort}>
             {busy ? t("incidents.submitting") : t("incidents.submit")}
           </button>
         </form>

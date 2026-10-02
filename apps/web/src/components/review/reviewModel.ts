@@ -174,11 +174,6 @@ export function incidentConfidence(incident: Pick<Incident, "events">): number |
   return values.length ? Math.max(...values) : null;
 }
 
-export function incidentQuality(incident: Pick<Incident, "events">): number | null {
-  const values = incident.events.map((event) => event.quality_score).filter((value): value is number => typeof value === "number");
-  return values.length ? Math.min(...values) : null;
-}
-
 /** Сначала самое серьёзное из ждущих решения, иначе самое серьёзное вообще (при равенстве — раньше). */
 export function defaultIncident(incidents: readonly Incident[]): Incident | null {
   const academic = incidents.filter((item) => !isTechnicalIncident(item));

@@ -1,0 +1,179 @@
+/*
+ * Оформление (lib/appearance.ts): фон рабочей области выбирается атрибутом <html data-bg>,
+ * все фоны поверх него полупрозрачные. Непрозрачность задаёт --glass-alpha (0.2–1): из неё
+ * собраны токены поверхностей (--surface, --surface-2) и пастельных подложек (чипы, бейджи,
+ * риски) — у последних плотность чуть выше (--tint-alpha), чтобы цвет оставался различимым.
+ * Все пресеты светлые: заголовки страниц лежат прямо на фоне и должны оставаться читаемыми.
+ */
+:root {
+  --glass-alpha: 0.7;
+  --tint-alpha: calc(0.35 + var(--glass-alpha) * 0.65);
+  --surface: rgb(255 255 255 / var(--glass-alpha));
+  --surface-2: rgb(246 248 255 / var(--glass-alpha));
+  --indigo-50: rgb(238 240 255 / var(--tint-alpha));
+  --mint-50: rgb(221 247 241 / var(--tint-alpha));
+  --risk-ok-bg: rgb(221 247 238 / var(--tint-alpha));
+  --risk-att-bg: rgb(255 243 207 / var(--tint-alpha));
+  --risk-sus-bg: rgb(255 231 214 / var(--tint-alpha));
+  --risk-vio-bg: rgb(255 227 227 / var(--tint-alpha));
+  --success-bg: rgb(221 247 238 / var(--tint-alpha));
+  --warning-bg: rgb(255 248 230 / var(--tint-alpha));
+  --danger-bg: rgb(255 241 240 / var(--tint-alpha));
+  --info-bg: rgb(241 242 255 / var(--tint-alpha));
+  --ai-soft: linear-gradient(135deg, rgb(238 240 255 / var(--tint-alpha)), rgb(243 238 255 / var(--tint-alpha)));
+  --glass: var(--surface);
+  /* Диалоги и выпадающие меню лежат над затемнением или над контентом — им нужно плотнее. */
+  --glass-strong: rgb(255 255 255 / calc(var(--glass-alpha) + 0.25));
+  --glass-border: rgb(230 233 248 / 0.85);
+  /* Лёгкое размытие: панели прозрачные, а не матовые, но мелкие детали фото не мешают тексту. */
+  --glass-blur: blur(6px) saturate(130%);
+  --bg-classic: #f6f8ff;
+  --bg-aurora:
+    radial-gradient(at 0% 0%, #c9cfff 0, transparent 55%),
+    radial-gradient(at 100% 0%, #ead9ff 0, transparent 50%),
+    radial-gradient(at 100% 100%, #c4f0e4 0, transparent 55%),
+    radial-gradient(at 0% 100%, #d9e6ff 0, transparent 50%),
+    #f4f5ff;
+  --bg-ocean:
+    radial-gradient(at 10% 0%, #b9e0ff 0, transparent 55%),
+    radial-gradient(at 100% 30%, #c3efee 0, transparent 50%),
+    radial-gradient(at 30% 100%, #d0d7ff 0, transparent 55%),
+    #eef6ff;
+  --bg-sunset:
+    radial-gradient(at 0% 0%, #ffd6c4 0, transparent 55%),
+    radial-gradient(at 100% 10%, #ffe6b0 0, transparent 50%),
+    radial-gradient(at 80% 100%, #f6cdea 0, transparent 55%),
+    #fff6f0;
+  --bg-mint:
+    radial-gradient(at 0% 10%, #c2f1e1 0, transparent 55%),
+    radial-gradient(at 100% 0%, #dcf5c6 0, transparent 50%),
+    radial-gradient(at 60% 100%, #c9ecfa 0, transparent 55%),
+    #f1fbf7;
+  --bg-lavender:
+    radial-gradient(at 0% 0%, #ddd0ff 0, transparent 55%),
+    radial-gradient(at 100% 20%, #f6d3ee 0, transparent 50%),
+    radial-gradient(at 20% 100%, #d2d9ff 0, transparent 55%),
+    #f7f4ff;
+  /* Своё изображение — почти без вуали; читаемость текста прямо на фото даёт ореол (ниже). */
+  --bg-custom: linear-gradient(rgb(246 248 255 / 0.12), rgb(246 248 255 / 0.12)), var(--app-bg-image, none) center / cover no-repeat, var(--bg);
+  --app-bg: var(--bg-aurora);
+}
+:root[data-bg="classic"] { --app-bg: var(--bg-classic); }
+:root[data-bg="aurora"] { --app-bg: var(--bg-aurora); }
+:root[data-bg="ocean"] { --app-bg: var(--bg-ocean); }
+:root[data-bg="sunset"] { --app-bg: var(--bg-sunset); }
+:root[data-bg="mint"] { --app-bg: var(--bg-mint); }
+:root[data-bg="lavender"] { --app-bg: var(--bg-lavender); }
+:root[data-bg="custom"] { --app-bg: var(--bg-custom); }
+
+/* Фон — отдельный фиксированный слой: не прокручивается и не перерисовывается при скролле. */
+body { background: transparent; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--app-bg); pointer-events: none; }
+.app-shell { background: transparent; }
+
+/* Крупные панели: полупрозрачный фон вместо градиентов и размытие того, что под ними. Во время
+   экзамена (immersive) размытие выключено — оно нагружает GPU, а он нужен ИИ-прокторингу. */
+/* :root поднимает специфичность: стили страниц (live.css и др.) грузятся лениво — позже этого файла. */
+/* Без .metric.accent внутри :is(): специфичность :is() — по самому «тяжёлому» аргументу, и тогда
+   правило перебило бы цветные рамки компонентов (кромка риска у плиток мониторинга). */
+:root :is(.sidebar, .topbar, .content-card, .card, .metric, .kpi, .date-chip),
+:root .metric.accent {
+  background: var(--glass);
+  border-color: var(--glass-border);
+}
+:root .sidebar { border-right-color: var(--glass-border); }
+:root .topbar, :root .sidebar-head { border-bottom-color: var(--glass-border); }
+.app-shell:not(.immersive) :is(.sidebar, .topbar, .content-card, .card, .metric, .kpi, .date-chip,
+  .live-side .session-panel > .card-heading) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+:root .live-side .session-panel > .card-heading { background: var(--glass); border-color: var(--glass-border); }
+/* Прокрутка боковой колонки — тонкая и без серой дорожки. */
+:root .live-side-column { scrollbar-width: thin; scrollbar-color: rgb(20 26 58 / 0.22) transparent; }
+
+/* Внутри панелей (блоки, сайдбар, диалоги) поверхности — тонкий слой: иначе строки и поля
+   ложатся вторым полупрозрачным слоем поверх панели и вместе дают почти непрозрачный белый. */
+:root :is(.sidebar, .topbar, .content-card, .card, .metric, .kpi, .dialog, .modal) {
+  --surface: rgb(255 255 255 / calc(var(--glass-alpha) * 0.35));
+  --surface-2: rgb(246 248 255 / calc(var(--glass-alpha) * 0.35));
+}
+:root .sidebar { scrollbar-width: thin; scrollbar-color: rgb(20 26 58 / 0.22) transparent; }
+
+/* Текст, лежащий прямо на своём фото (заголовки страниц, подписи фильтров, заголовки групп).
+   Тон фото определяет lib/appearance.ts: на тёмном — белый текст с тенью, на светлом — тёмный
+   текст с лёгким светлым ореолом. На пресетах (все светлые) ничего не меняется. */
+:root[data-bg="custom"] {
+  --on-bg-text: var(--text);
+  --on-bg-muted: var(--muted);
+  --on-bg-accent: var(--indigo-600);
+  --on-bg-shadow: 0 0 1px rgb(255 255 255 / 0.6), 0 0 6px rgb(255 255 255 / 0.5);
+}
+:root[data-bg="custom"][data-bg-tone="dark"] {
+  --on-bg-text: #ffffff;
+  --on-bg-muted: rgb(255 255 255 / 0.88);
+  --on-bg-accent: #c9ceff;
+  --on-bg-shadow: 0 1px 2px rgb(10 14 35 / 0.7), 0 0 14px rgb(10 14 35 / 0.45);
+}
+:root[data-bg="custom"] :is(.page-title, .live-header .live-title, .live-subbar > p, .queue-refresh, .live-pick,
+  :is(.filters, .review-filters) .field > label, .breadcrumbs, .section-title, .live-group-name, .live-group-meta, .live-group-chevron, .review-title-row h1, .review-info) {
+  color: var(--on-bg-text);
+  text-shadow: var(--on-bg-shadow);
+}
+:root[data-bg="custom"] :is(.page-title p, .live-subtitle, .live-subbar > p, .queue-refresh, .live-pick p, .live-group-meta, .review-info) { color: var(--on-bg-muted); }
+/* Плашки, бейджи и кнопки внутри этих заголовков лежат на своей подложке — им тень не нужна. */
+:root[data-bg="custom"] :is(.page-title, .live-title, .live-group-heading) :is(.badge, .live-badge, .count, .date-chip, button:not(.link)) {
+  text-shadow: none;
+}
+:root[data-bg="custom"] :is(.live-pick-icon, .page-title .eyebrow, .live-subbar .link, .breadcrumbs :is(a, button)) { color: var(--on-bg-accent); }
+
+/* Липкие и плавающие элементы размываются всегда: под ними прокручивается текст. */
+:is(.student-header, .student-stepper, .self-camera, .ap-save-bar, .live-side-bar, .ap-menu-panel) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+:is(.dialog, .modal, .ap-menu-panel) {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-alpha: 1 !important; }
+}
+/* Без backdrop-filter стекло не размывает фон — делаем панели плотнее ради читаемости. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-alpha: 0.9 !important; }
+}
+
+/* Настройка оформления на странице «Учётная запись» (components/account/AppearanceCard.tsx). */
+.appearance-card { display: grid; gap: 18px; }
+.appearance-card h3 { margin-bottom: 0; }
+.appearance-legend { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.appearance-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.appearance-swatch { display: grid; gap: 6px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; }
+.appearance-swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.appearance-preview {
+  display: block; height: 64px; border-radius: 14px; border: 2px solid var(--line-strong);
+  background-size: cover; background-position: center; position: relative; overflow: hidden;
+}
+.appearance-preview::after {
+  /* Мини-«стекло», чтобы прозрачность была видна прямо на образце. */
+  content: ""; position: absolute; inset: 14px 12px 14px 34%; border-radius: 8px;
+  background: var(--glass); border: 1px solid var(--glass-border);
+}
+.appearance-swatch:hover .appearance-preview { border-color: var(--indigo-200); }
+.appearance-swatch input:checked + .appearance-preview { border-color: var(--indigo-500); box-shadow: 0 0 0 3px var(--indigo-50); }
+.appearance-swatch input:focus-visible + .appearance-preview { outline: 3px solid var(--focus); outline-offset: 2px; }
+.appearance-swatch input:disabled + .appearance-preview { opacity: 0.5; cursor: not-allowed; }
+.swatch-classic { background: var(--bg-classic); }
+.swatch-aurora { background: var(--bg-aurora); }
+.swatch-ocean { background: var(--bg-ocean); }
+.swatch-sunset { background: var(--bg-sunset); }
+.swatch-mint { background: var(--bg-mint); }
+.swatch-lavender { background: var(--bg-lavender); }
+.swatch-custom { background: repeating-linear-gradient(45deg, #f0f1f7 0 8px, #e6e9f8 8px 16px); }
+.appearance-range { display: grid; gap: 8px; }
+.appearance-range label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.appearance-range input[type="range"] { width: 100%; accent-color: var(--indigo-500); min-height: 28px; }
+.appearance-range small { color: var(--muted); }

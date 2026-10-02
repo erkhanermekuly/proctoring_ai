@@ -146,7 +146,15 @@
       "attention": "Attention",
       "off": "The camera is not working",
       "show": "Show the camera",
-      "hide": "Collapse the camera"
+      "hide": "Collapse the camera",
+      "alerts": {
+        "multiple_faces": "More than one person in view",
+        "phone": "Phone in the camera view",
+        "book": "Book or paper in the camera view",
+        "no_face": "Nobody is in view",
+        "dark": "The camera is covered or too dark",
+        "label": "Camera warnings"
+      }
     },
     "list": {
       "subtitle": "Before you start, pass the equipment check and, if required, the identity check."

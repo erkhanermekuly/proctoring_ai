@@ -93,7 +93,7 @@ export function IntegrationForm({ onCreated }: { onCreated: () => void }) {
           <small id={ids.hint}>{t("integrations.secretHint")}</small>
         </div>
         <div className="button-row">
-          <button type="submit" className="primary" disabled={busy}>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {busy ? t("common.loading") : t("integrations.submit")}
           </button>
         </div>

@@ -82,7 +82,7 @@ export function ReopenSessionForm({ sessionId, onReopened }: ReopenSessionFormPr
       </div>
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="form-actions">
-        <button type="submit" className="primary" disabled={busy || reason.trim().length < 10}>
+        <button type="submit" className="btn btn-primary" disabled={busy || reason.trim().length < 10}>
           {busy ? t("common.loading") : t("reports.reopen.submit")}
         </button>
         <button type="button" className="secondary" onClick={() => setOpen(false)} disabled={busy}>

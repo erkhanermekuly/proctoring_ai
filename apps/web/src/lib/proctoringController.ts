@@ -1,3 +1,4 @@
+import { CameraAlertTracker, sameAlerts, type CameraAlert } from "../proctoring/cameraAlerts";
 import { aiEnabled, loadProctoringSettings, normalizeSettings } from "../proctoring/settings";
 import { startAiPipeline, type AiInfo, type AiPipelineHandle, type AiStatus } from "./aiPipeline";
 import type { DevicePolicy } from "./examCore";
@@ -36,6 +37,8 @@ export interface ProctoringState {
   settings: ProctoringSettings | null;
   /** Обязательная камера не работает во время попытки: предупреждение и кнопка переподключения. */
   cameraIssue: CameraIssue | null;
+  /** Что AI видит в кадре прямо сейчас (несколько человек, телефон, никого нет…) — для окна «Ваша камера». */
+  cameraAlerts: CameraAlert[];
 }
 
 const EVENT_FLUSH_MS = 5_000;
@@ -69,6 +72,7 @@ export class ProctoringController {
   private screenStream: MediaStream | null = null;
   private ai: AiPipelineHandle | null = null;
   private audio: AudioMonitorHandle | null = null;
+  private readonly alerts = new CameraAlertTracker();
   private readonly evidence: EvidenceSession;
   private readonly reported = new Set<string>();
   private timers: Array<ReturnType<typeof setInterval>> = [];
@@ -98,6 +102,7 @@ export class ProctoringController {
       fullscreen: typeof document !== "undefined" && Boolean(document.fullscreenElement),
       settings: settings ? this.settings : null,
       cameraIssue: null,
+      cameraAlerts: [],
     };
   }
 
@@ -395,11 +400,24 @@ export class ProctoringController {
       detectors: { face, objects, headPose },
       onEvent: this.emit,
       onStatus: (ai, reason) => {
+        if (ai !== "active") this.clearAlerts();
         if (this.state.camera === "inactive" && ai === "stopped") return;
         this.update({ ai, aiReason: reason ?? null });
       },
       onInfo: (aiInfo) => this.update({ aiInfo }),
+      onObservation: (observation) => {
+        // Подсказки только по включённым политикой детекторам.
+        const next = this.alerts
+          .observe(observation)
+          .filter((alert) => (alert === "phone" || alert === "book" ? objects : alert === "dark" || face));
+        if (!sameAlerts(next, this.state.cameraAlerts)) this.update({ cameraAlerts: next });
+      },
     });
+  }
+
+  private clearAlerts(): void {
+    this.alerts.reset();
+    if (this.state.cameraAlerts.length > 0) this.update({ cameraAlerts: [] });
   }
 
   private pollFps(): void {

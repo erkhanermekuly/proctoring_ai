@@ -17,19 +17,17 @@ interface ReviewTimelineProps {
 }
 
 const TONE_WORD: Record<MarkTone, string> = { vio: "risk.band.vio", sus: "risk.band.sus", att: "risk.band.att", tech: "review.incident.technical" };
-const TONE_ORDER: readonly MarkTone[] = ["vio", "sus", "att", "tech"];
 const LANE_ICON: Record<Lane, IconName> = { video: "camera", audio: "mic", screen: "tab", proctor: "flag" };
 
 /**
  * Шкала попытки: дорожки «Камера / Микрофон / Браузер» (и «Проктор», если есть ручные отметки).
  * У каждой дорожки — иконка, подпись «что отслеживает» и число событий; метка стоит на своём месте
- * во времени, цвет — по серьёзности (легенда сверху), клик выбирает инцидент.
+ * во времени (уровень — в подписи метки, цветом не выделяется), клик выбирает инцидент.
  */
 export function ReviewTimeline({ marks, range, selectedIncidentId, selectedWindow, states, onSelect, toolbar }: ReviewTimelineProps) {
   const { t } = useTranslation();
   const lanes: Lane[] = marks.some((mark) => mark.lane === "proctor") ? [...BASE_LANES, "proctor"] : [...BASE_LANES];
   const ticks = axisTicks(range);
-  const tones = TONE_ORDER.filter((tone) => marks.some((mark) => mark.tone === tone));
   const band = selectedWindow
     ? { left: positionOf(selectedWindow.from, range), right: positionOf(selectedWindow.to, range) }
     : null;
@@ -38,16 +36,6 @@ export function ReviewTimeline({ marks, range, selectedIncidentId, selectedWindo
       <div className="timeline-head">
         <div className="timeline-title">
           <b>{t("review.timeline.title")}</b>
-          {tones.length > 0 && (
-            <ul className="timeline-legend" aria-label={t("review.timeline.legend")}>
-              {tones.map((tone) => (
-                <li key={tone}>
-                  <span className={`legend-dot mark-${tone}`} aria-hidden="true" />
-                  {t(TONE_WORD[tone])}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
         {toolbar && <div className="timeline-toolbar">{toolbar}</div>}
       </div>

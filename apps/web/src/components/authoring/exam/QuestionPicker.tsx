@@ -118,7 +118,7 @@ export function QuestionPicker({ selected, onChange }: QuestionPickerProps) {
       {editing !== null ? (
         <InlineQuestionEditor key={editing} questionId={editing === "new" ? null : editing} onSaved={saved} onClose={() => setEditing(null)} />
       ) : (
-        <button type="button" className="primary inline-question__add" onClick={() => setEditing("new")}>
+        <button type="button" className="btn btn-primary inline-question__add" onClick={() => setEditing("new")}>
           + {t("authoring.inline.addButton")}
         </button>
       )}

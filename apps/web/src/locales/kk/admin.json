@@ -286,6 +286,7 @@
       "question_bank.created": "Сұрақтар банкі құрылды",
       "question_bank.updated": "Сұрақтар банкі өзгертілді",
       "question_bank.imported": "Сұрақтар импортталды",
+      "question_bank.generation_requested": "Сұрақтарды ЖИ-генерациялау сұралды",
       "question_bank.exported": "Сұрақтар экспортталды",
       "question.created": "Сұрақ құрылды",
       "question.updated": "Сұрақ өзгертілді",

@@ -85,7 +85,6 @@ export function AppealDetailView({ appealId, onResolved }: { appealId: string; o
           </li>
         ))}
       </ul>
-      <p className="principle-inline">{t("appeals.principle")}</p>
       {data.status === "OPEN" ? (
         <AppealDecisionForm
           appealId={appealId}
