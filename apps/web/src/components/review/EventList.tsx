@@ -1,34 +1,38 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Incident } from "../../lib/types";
 import { incidentTitle } from "../monitoring/incidentText";
-import { STATE_BADGE, formatOffset, incidentConfidence, incidentState, severityTone, toMillis } from "./reviewModel";
+import { formatOffset, severityTone, toMillis } from "./reviewModel";
 
 interface EventListProps {
   incidents: Incident[];
   origin: number | null;
   selectedId: string | null;
   onSelect: (incidentId: string) => void;
+  /** Фильтры списка (например, «Только ожидающие»). */
+  toolbar?: ReactNode;
 }
 
-/** «Все события»: инциденты попытки по времени с уверенностью ИИ и состоянием решения. */
-export function EventList({ incidents, origin, selectedId, onSelect }: EventListProps) {
+/** «Все события»: инциденты попытки по времени. */
+export function EventList({ incidents, origin, selectedId, onSelect, toolbar }: EventListProps) {
   const { t } = useTranslation();
   return (
     <section className="review-card event-list-card" aria-labelledby="review-events-title">
       <div className="event-list-head">
         <h2 id="review-events-title">{t("review.events.title", { count: incidents.length })}</h2>
-        <span className="muted">{t("review.events.order")}</span>
+        <div className="event-list-tools">
+          <span className="muted">{t("review.events.order")}</span>
+          {toolbar}
+        </div>
       </div>
       {incidents.length === 0 ? (
-        <p className="muted">{t("review.timeline.empty")}</p>
+        <p className="muted">{t("review.events.empty")}</p>
       ) : (
         <ul className="review-event-list">
           {incidents.map((incident) => {
             const start = toMillis(incident.started_at);
             const time = start !== null && origin !== null ? formatOffset(start, origin) : "—";
-            const confidence = incidentConfidence(incident);
-            const state = incidentState(incident);
             const selected = incident.id === selectedId;
             const title = incidentTitle(t, incident);
             return (
@@ -37,8 +41,6 @@ export function EventList({ incidents, origin, selectedId, onSelect }: EventList
                   <span className={`event-square mark-${severityTone(incident.severity)}`} aria-hidden="true" />
                   <span className="event-time">{time}</span>
                   <span className="event-title">{title}</span>
-                  <span className="event-confidence">{confidence === null ? "" : `${Math.round(confidence * 100)}%`}</span>
-                  <span className={`badge ${STATE_BADGE[state]} event-status`}>{t(`review.events.status.${state}`)}</span>
                 </button>
               </li>
             );

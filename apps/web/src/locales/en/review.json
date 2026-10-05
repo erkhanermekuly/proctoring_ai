@@ -39,16 +39,12 @@
       "score": "test result {{earned}} / {{possible}}",
       "protocol": "Protocol CSV",
       "protocolBusy": "Preparing the protocol…",
-      "finish": "Finish review",
-      "finishPending_one": "{{count}} event left to decide",
-      "finishPending_other": "{{count}} events left to decide",
-      "finishHint": "The review can be finished once every event has a decision.",
       "loading": "Loading the attempt…",
       "refresh": "Refresh"
     },
     "player": {
       "title": "Event recording",
-      "noSelection": "Choose an event on the timeline or in the list on the right.",
+      "noSelection": "Choose an event in the list below the recording.",
       "noClip": "There is no recording for this event",
       "noClipHint": "Video clips are kept only when the exam policy enables event recording and the student's browser managed to upload them.",
       "clipPending": "The clip is still uploading from the student's device.",
@@ -59,29 +55,12 @@
       "shown": "On the timeline: {{shown}} of {{total}}"
     },
     "timeline": {
-      "label": "Attempt event timeline",
-      "title": "Attempt timeline",
       "lanes": {
         "video": "Camera",
         "audio": "Microphone",
         "screen": "Browser",
         "proctor": "Proctor"
-      },
-      "hints": {
-        "video": "face, gaze, phone",
-        "audio": "voices and speech",
-        "screen": "tabs, window, copying",
-        "proctor": "manual marks"
-      },
-      "laneEmpty": "no events",
-      "count_one": "{{count}} event",
-      "count_other": "{{count}} events",
-      "marker": "{{title}}, {{time}}, {{band}}, {{status}}",
-      "empty": "There are no events on the timeline.",
-      "axis": "Time since the attempt started"
-    },
-    "trust": {
-      "hint": "100 − attempt risk"
+      }
     },
     "summary": {
       "title": "Automatic summary",
@@ -101,8 +80,6 @@
     "incident": {
       "technical": "Technical failure",
       "range": "{{from}} – {{to}}",
-      "confidence": "AI confidence",
-      "noConfidence": "Confidence was not estimated",
       "note": "Proctor's note: {{note}}",
       "escalated": "Escalated: {{to}}. {{note}}",
       "comment": "Proctor's comment",
@@ -131,6 +108,7 @@
     "events": {
       "title": "All events · {{count}}",
       "order": "by time",
+      "empty": "There are no events to review.",
       "select": "{{title}}, {{time}}",
       "status": {
         "pending": "Pending",

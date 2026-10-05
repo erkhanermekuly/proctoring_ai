@@ -16,20 +16,14 @@ import { EventList } from "./EventList";
 import { IncidentCard } from "./IncidentCard";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { ReviewPlayer } from "./ReviewPlayer";
-import { ReviewTimeline } from "./ReviewTimeline";
 import { downloadProtocol, fetchSessionReview } from "./reviewApi";
 import {
   awaitsDecision,
-  buildSummary,
   clipsOf,
   defaultIncident,
-  incidentState,
-  timelineMarks,
   timelineRange,
   toMillis,
-  type IncidentState,
 } from "./reviewModel";
-import { TrustGauge } from "./TrustGauge";
 
 const OPEN_REFRESH_MS = 20_000;
 
@@ -45,7 +39,7 @@ function dayMonth(value: string | null, language: string): string {
   return new Intl.DateTimeFormat(intlLocale(language), { day: "numeric", month: "long" }).format(millis);
 }
 
-/** Экран разбора одной попытки (макет Review): запись, шкала, индекс доверия, резюме, решения. */
+/** Экран разбора одной попытки (макет Review): запись, список событий под ней, решения. */
 export function SessionReview({ sessionId }: { sessionId: string }) {
   const { t, i18n } = useTranslation();
   const { navigate } = useNavigation();
@@ -89,10 +83,7 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
     [detail, events, recording, now],
   );
   const origin = range?.origin ?? null;
-  const states = useMemo(() => Object.fromEntries(incidents.map((item) => [item.id, incidentState(item)])) as Record<string, IncidentState>, [incidents]);
   const pendingIds = useMemo(() => new Set(incidents.filter(awaitsDecision).map((item) => item.id)), [incidents]);
-  const marks = useMemo(() => (range ? timelineMarks(t, events, range) : []), [t, events, range]);
-  const shownMarks = onlyPending ? marks.filter((mark) => mark.incidentId !== null && pendingIds.has(mark.incidentId)) : marks;
   const shownIncidents = onlyPending ? incidents.filter((item) => pendingIds.has(item.id)) : incidents;
 
   const selected = incidents.find((item) => item.id === selectedId) ?? defaultIncident(incidents);
@@ -154,9 +145,6 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
   if (detail.score_visible && detail.score_earned !== null && detail.score_possible !== null) {
     info.push(t("review.session.score", { earned: formatNumber(detail.score_earned, i18n.language), possible: formatNumber(detail.score_possible, i18n.language) }));
   }
-  const summary = buildSummary(t, incidents, counts, detail, origin, now);
-  const selectedStart = selected ? toMillis(selected.started_at) : null;
-  const selectedEnd = selected ? toMillis(selected.ended_at) : null;
 
   return (
     <div className="review-page">
@@ -189,20 +177,6 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
             <Icon name="download" size={18} />
             {exporting ? t("review.session.protocolBusy") : t("review.session.protocol")}
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={counts.pending > 0}
-            aria-describedby={counts.pending > 0 ? "review-finish-hint" : undefined}
-            onClick={() => navigate("review")}
-          >
-            {counts.pending > 0 ? t("review.session.finishPending", { count: counts.pending }) : t("review.session.finish")}
-          </button>
-          {counts.pending > 0 && (
-            <span id="review-finish-hint" className="sr-only">
-              {t("review.session.finishHint")}
-            </span>
-          )}
         </div>
       </header>
       {exportError !== null && <Alert tone="error">{describeError(exportError, t)}</Alert>}
@@ -223,46 +197,25 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
             ) : (
               <ReviewPlayer sessionId={sessionId} incident={selected} clip={clip} origin={origin} />
             )}
-            {range && (
-              <ReviewTimeline
-                marks={shownMarks}
-                range={range}
-                selectedIncidentId={selected?.id ?? null}
-                selectedWindow={selectedStart !== null ? { from: selectedStart, to: selectedEnd ?? selectedStart } : null}
-                states={states}
-                onSelect={select}
-                toolbar={
-                  <>
-                    {onlyPending && (
-                      <span className="muted">
-                        {t("review.player.shown", { shown: shownMarks.length, total: marks.length })}
-                      </span>
-                    )}
-                    <button type="button" className={`filter-chip${onlyPending ? " on" : ""}`} aria-pressed={onlyPending} onClick={() => setOnlyPending((value) => !value)}>
-                      {t("review.player.onlyPending")}
-                    </button>
-                  </>
-                }
-              />
-            )}
           </div>
-
-          <div className="review-summary-row">
-            <TrustGauge riskScore={detail.risk_score} />
-            <section className="review-card review-summary" aria-labelledby="review-summary-title">
-              <h2 id="review-summary-title" className="summary-title">
-                <Icon name="sparkle" size={16} strokeWidth={2} />
-                {t("review.summary.title")}
-              </h2>
-              <p className="summary-text">{summary.join(" ")}</p>
-              <p className="summary-note">{t("review.summary.note")}</p>
-              <div className="summary-counters">
-                <span className="counter">{t("review.summary.confirmed", { count: counts.confirmed + counts.appealed })}</span>
-                <span className="counter">{t("review.summary.rejected", { count: counts.rejected })}</span>
-                <span className="counter">{t("review.summary.pending", { count: counts.pending })}</span>
-              </div>
-            </section>
-          </div>
+          <EventList
+            incidents={shownIncidents}
+            origin={origin}
+            selectedId={selected?.id ?? null}
+            onSelect={select}
+            toolbar={
+              <>
+                {onlyPending && (
+                  <span className="muted">
+                    {t("review.player.shown", { shown: shownIncidents.length, total: incidents.length })}
+                  </span>
+                )}
+                <button type="button" className={`filter-chip${onlyPending ? " on" : ""}`} aria-pressed={onlyPending} onClick={() => setOnlyPending((value) => !value)}>
+                  {t("review.player.onlyPending")}
+                </button>
+              </>
+            }
+          />
         </section>
 
         <aside className="review-side">
@@ -283,7 +236,6 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
               }}
             />
           ) : null}
-          <EventList incidents={shownIncidents} origin={origin} selectedId={selected?.id ?? null} onSelect={select} />
         </aside>
       </div>
 

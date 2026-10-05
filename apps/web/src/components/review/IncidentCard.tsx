@@ -13,7 +13,6 @@ import { reviewIncident, type Decision, type ReviewDecision } from "./reviewApi"
 import {
   awaitsDecision,
   formatOffset,
-  incidentConfidence,
   isTechnicalIncident,
   severityTone,
   toMillis,
@@ -36,7 +35,7 @@ interface IncidentCardProps {
 }
 
 /**
- * Карточка выбранного события: уровень (словом), время от начала, записи, уверенность ИИ и решение
+ * Карточка выбранного события: уровень (словом), время от начала, записи и решение
  * человека (подтвердить / ложное срабатывание; «неясно» и эскалация — тише). Без цветовых акцентов
  * по серьёзности: уровень назван словом, кнопки — Bootstrap в одной гамме.
  */
@@ -59,7 +58,6 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
   const tooShort = comment.trim().length < MIN_RATIONALE;
   const start = toMillis(incident.started_at);
   const end = toMillis(incident.ended_at) ?? start;
-  const confidence = incidentConfidence(incident);
   const notes = incident.events
     .map((event) => (typeof event.payload?.note === "string" ? event.payload.note.trim() : ""))
     .filter(Boolean);
@@ -128,13 +126,6 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
             );
           })}
         </ul>
-      )}
-
-      {!technical && (
-        <div className="confidence-row">
-          <span className="muted">{t("review.incident.confidence")}</span>
-          <span>{confidence === null ? t("review.incident.noConfidence") : `${Math.round(confidence * 100)}%`}</span>
-        </div>
       )}
 
       {notes.map((note) => (
