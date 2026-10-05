@@ -290,7 +290,10 @@
       "loadMore": "Load more"
     },
     "assign": {
-      "hint": "Select students and/or groups. Drafts and published exams can be assigned; students who are already assigned are skipped.",
+      "hint": "Choose groups and/or individual students. A group assignment is permanent: students added to the group later get the exam automatically. Drafts and published exams can be assigned; already assigned students are skipped.",
+      "selectAll": "Select all groups",
+      "clearAll": "Clear selection",
+      "selectedGroups": "Groups selected: {{count}}",
       "students": "Students",
       "groups": "Groups",
       "searchGroups": "Search groups",

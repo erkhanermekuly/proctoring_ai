@@ -95,7 +95,14 @@ async def change_password(
     """Новый пароль → новые токены; все прочие сеансы пользователя завершаются."""
     await limit_sensitive_attempts(limiter, principal, "password")
     user = principal.user
-    if not await verify_password_async(payload.current_password, user.password_hash):
+    # Принудительная смена временного пароля: он только что введён при входе, а при выдаче все
+    # прежние сеансы завершены — повторно его не спрашиваем. В остальных случаях текущий пароль
+    # обязателен (защита от смены пароля из перехваченного сеанса).
+    forced = bool(user.must_change_password) and payload.current_password is None
+    if not forced and (
+        payload.current_password is None
+        or not await verify_password_async(payload.current_password, user.password_hash)
+    ):
         raise invalid_password()
     ensure_password_policy(payload.new_password, user.email)
     if await verify_password_async(payload.new_password, user.password_hash):

@@ -60,7 +60,6 @@
       "title": "Change password",
       "intro": "After the change, sessions on other devices are ended.",
       "current": "Current password",
-      "temporary": "Temporary password",
       "new": "New password",
       "confirm": "Repeat the new password",
       "hint": "At least {{min}} characters. Do not use your email address or common passwords.",

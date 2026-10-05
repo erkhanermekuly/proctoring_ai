@@ -423,11 +423,16 @@ export const auth = {
     return acceptTokens((await response.json()) as TokenResponse, response);
   },
 
-  /** Own password change: the server returns new tokens and ends the other sessions. */
-  async changePassword(currentPassword: string, newPassword: string): Promise<LoginResult> {
+  /**
+   * Own password change: the server returns new tokens and ends the other sessions.
+   * `currentPassword` is null only for the forced change of a temporary password right after sign-in.
+   */
+  async changePassword(currentPassword: string | null, newPassword: string): Promise<LoginResult> {
     const tokens = await api<TokenResponse>("/account/password", {
       method: "POST",
-      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+      body: JSON.stringify(
+        currentPassword === null ? { new_password: newPassword } : { current_password: currentPassword, new_password: newPassword },
+      ),
     });
     return acceptTokens(tokens);
   },

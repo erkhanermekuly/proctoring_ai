@@ -136,3 +136,65 @@ def test_assignment_rules(client: TestClient, teacher_tokens: dict[str, str]) ->
     )
     assert archived.status_code == 409
     assert archived.json()["detail"]["code"] == "EXAM_ARCHIVED"
+
+
+def test_group_assignment_follows_new_members(
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    admin_tokens: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Назначение группе — постоянное: студент, добавленный в группу позже, получает экзамен
+    с теми же условиями; сотрудники и уже назначенные пропускаются."""
+    headers = bearer(teacher_tokens)
+    bank_id = make_bank(client, teacher_tokens)
+    question = make_question(client, teacher_tokens, bank_id, "TRUE_FALSE")
+    exam_id = make_exam(client, teacher_tokens, [question["id"]], publish=True)["id"]
+    run_db(
+        session_factory,
+        Group(id="group-f", organization_id="org-a", name="ИС-23", owner_id="teacher-a"),
+        UserGroup(user_id="student-a", group_id="group-f"),
+    )
+    created = client.post(
+        f"/api/v1/exams/{exam_id}/assignments",
+        headers=headers,
+        json={"group_ids": ["group-f"], "extra_time_minutes": 10},
+    )
+    assert created.status_code == 201, created.text
+    assert [item["student_id"] for item in created.json()] == ["student-a"]
+
+    # Преподаватель добавляет в группу ещё одного студента — назначение появляется само.
+    added = client.post(
+        "/api/v1/admin/groups/group-f/members",
+        headers=headers,
+        json={"user_ids": ["student-a2"]},
+    )
+    assert added.status_code == 200, added.text
+    rows = client.get(f"/api/v1/exams/{exam_id}/assignments", headers=headers).json()
+    by_student = {row["student_id"]: row for row in rows["items"]}
+    assert set(by_student) == {"student-a", "student-a2"}
+    assert by_student["student-a2"]["extra_time_minutes"] == 10
+    second = login(client, "student-a2@example.edu")
+    mine = client.get("/api/v1/me/assignments", headers=bearer(second))
+    assert mine.status_code == 200
+    assert [item["exam"]["id"] for item in mine.json()] == [exam_id]
+
+    # Сотрудник, добавленный администратором в группу, назначения не получает.
+    staff = client.post(
+        "/api/v1/admin/groups/group-f/members",
+        headers=bearer(admin_tokens),
+        json={"user_ids": ["teacher-a2"]},
+    )
+    assert staff.status_code == 200, staff.text
+    rows = client.get(f"/api/v1/exams/{exam_id}/assignments", headers=headers).json()
+    assert {row["student_id"] for row in rows["items"]} == {"student-a", "student-a2"}
+
+    # Новый студент, созданный сразу в группе, тоже получает экзамен.
+    new_student = client.post(
+        "/api/v1/admin/groups/group-f/students",
+        headers=headers,
+        json={"email": "fresh@example.edu", "full_name": "Fresh Student"},
+    )
+    assert new_student.status_code == 201, new_student.text
+    rows = client.get(f"/api/v1/exams/{exam_id}/assignments", headers=headers).json()
+    assert "fresh@example.edu" in {row["student_email"] for row in rows["items"]}

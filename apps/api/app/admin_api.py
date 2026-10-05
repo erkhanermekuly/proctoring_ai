@@ -17,6 +17,7 @@ from app.audit import add_audit_log
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.exam_group_assignments import assign_group_exams
 from app.models import AuditLog, Role, User, UserGroup, UserRole, UserStatus
 from app.password_policy import ensure_password_policy
 from app.schemas import AuditLogResponse, UserCreateRequest, UserListResponse, UserResponse
@@ -203,6 +204,7 @@ async def create_user(
     user_id = user.id
     for group_id in group_ids:
         db.add(UserGroup(user_id=user_id, group_id=group_id))
+    await assign_group_exams(db, organization_id, [(user_id, group_id) for group_id in group_ids])
     add_audit_log(
         db,
         request=request,

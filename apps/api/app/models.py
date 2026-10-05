@@ -502,6 +502,25 @@ class ExamAssignment(Base):
     access_until: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
 
+class ExamGroupAssignment(Base):
+    """Экзамен назначен группе: студенты, добавленные в группу позже, получают назначение
+    автоматически (с теми же условиями). Срез участников хранится в exam_assignments."""
+
+    __tablename__ = "exam_group_assignments"
+    __table_args__ = (
+        UniqueConstraint("exam_id", "group_id", name="uq_exam_group_assignments_group"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    exam_id: Mapped[str] = mapped_column(ForeignKey("exams.id"), index=True)
+    group_id: Mapped[str] = mapped_column(ForeignKey("groups.id"), index=True)
+    assigned_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    assigned_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    extra_time_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    accommodations_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
 class ExamSession(Base):
     __tablename__ = "exam_sessions"
     __table_args__ = (

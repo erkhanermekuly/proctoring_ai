@@ -91,10 +91,11 @@ def test_admin_reset_forces_password_change_before_anything_else(
     blocked = client.get("/api/v1/me/assignments", headers=bearer(tokens))
     assert blocked.status_code == 403
     assert blocked.json()["detail"]["code"] == "PASSWORD_CHANGE_REQUIRED"
+    # Временный пароль только что введён при входе — повторно его не спрашиваем.
     changed = client.post(
         "/api/v1/account/password",
         headers=bearer(tokens),
-        json={"current_password": temporary, "new_password": STRONG_PASSWORD},
+        json={"new_password": STRONG_PASSWORD},
     )
     assert changed.status_code == 200, changed.text
     fresh = changed.json()
@@ -103,6 +104,14 @@ def test_admin_reset_forces_password_change_before_anything_else(
     assert (
         client.get("/api/v1/auth/me", headers=bearer(fresh)).json()["must_change_password"] is False
     )
+    # После смены режим обычный: без текущего пароля сменить его уже нельзя.
+    again = client.post(
+        "/api/v1/account/password",
+        headers=bearer(fresh),
+        json={"new_password": "another-strong-password-2026"},
+    )
+    assert again.status_code == 422, again.text
+    assert again.json()["detail"]["code"] == "CURRENT_PASSWORD_INVALID"
     actions = audit_actions(client, admin_tokens)
     assert "user.password_reset" in actions and "account.password_changed" in actions
     assert temporary not in str(

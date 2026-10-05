@@ -13,7 +13,7 @@ interface GroupPickerProps {
   onChange: (selected: Set<string>) => void;
 }
 
-/** Study groups (`GET /admin/groups`); assigning a group assigns its students. */
+/** Study groups (`GET /admin/groups`); assigning a group assigns its students, including those added later. */
 export function GroupPicker({ selected, onChange }: GroupPickerProps) {
   const { t } = useTranslation();
   const searchId = useId();
@@ -41,12 +41,23 @@ export function GroupPicker({ selected, onChange }: GroupPickerProps) {
     onChange(next);
   };
   const items = groups.data?.items ?? [];
+  const allShownSelected = items.length > 0 && items.every((group) => selected.has(group.id));
+  const selectAll = () => onChange(new Set([...selected, ...items.map((group) => group.id)]));
+  const clearAll = () => onChange(new Set());
   return (
     <div className="user-picker">
       <div className="field">
         <label htmlFor={searchId}>{t("authoring.assign.searchGroups")}</label>
         <input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} autoComplete="off" />
       </div>
+      {items.length > 0 && (
+        <div className="ap-picker-tools">
+          <button type="button" className="secondary small" onClick={allShownSelected ? clearAll : selectAll}>
+            {allShownSelected ? t("authoring.assign.clearAll") : t("authoring.assign.selectAll")}
+          </button>
+          {selected.size > 0 && <span className="muted small-text">{t("authoring.assign.selectedGroups", { count: selected.size })}</span>}
+        </div>
+      )}
       {groups.error !== null && <Alert tone="error">{describeError(groups.error, t)}</Alert>}
       {groups.loading && (
         <p className="muted" role="status">

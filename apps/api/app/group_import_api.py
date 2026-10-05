@@ -20,6 +20,7 @@ from app.audit import add_audit_log
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.exam_group_assignments import assign_group_exams
 from app.groups_api import ALL_GROUPS, OWN_GROUPS, STUDENT_ROLE, load_managed_group
 from app.models import Role, User, UserGroup, UserRole
 from app.schemas_accounts import UserImportCredential, UserImportError, UserImportResponse
@@ -144,6 +145,9 @@ async def import_group_students(
         await db.flush()
         for user_id in [*to_join, *created_ids]:
             db.add(UserGroup(user_id=user_id, group_id=group_id))
+        await assign_group_exams(
+            db, organization_id, [(user_id, group_id) for user_id in [*to_join, *created_ids]]
+        )
         add_audit_log(
             db,
             request=request,

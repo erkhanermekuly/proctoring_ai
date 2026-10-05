@@ -23,6 +23,7 @@ from app.exam_assignment_service import (
     students_with_role,
     validated_accommodations,
 )
+from app.exam_group_assignments import link_exam_groups
 from app.models import (
     ExamAssignment,
     User,
@@ -110,6 +111,16 @@ async def assign_exam(
             student_ids=sorted(requested - explicit),
         )
     student_ids = explicit | await group_students(db, organization_id, set(payload.group_ids))
+    # Связь с группами сохраняется: студенты, добавленные в группу позже, получат экзамен сами.
+    await link_exam_groups(
+        db,
+        organization_id=organization_id,
+        exam_id=exam_id,
+        group_ids=payload.group_ids,
+        actor_id=actor_id,
+        extra_time_minutes=payload.extra_time_minutes,
+        accommodations=accommodations,
+    )
     existing = (
         set(
             await db.scalars(

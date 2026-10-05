@@ -15,6 +15,7 @@ from app.audit import add_audit_log
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.exam_group_assignments import assign_group_exams
 from app.models import Group, Role, User, UserGroup
 from app.schemas_accounts import UserImportCredential, UserImportError, UserImportResponse
 from app.security import generate_temporary_password
@@ -169,6 +170,11 @@ async def import_users(
         await db.flush()
         for user_id, name in pending_joins:
             db.add(UserGroup(user_id=user_id, group_id=groups[name.lower()].id))
+        await assign_group_exams(
+            db,
+            organization_id,
+            [(user_id, groups[name.lower()].id) for user_id, name in pending_joins],
+        )
         add_audit_log(
             db,
             request=request,

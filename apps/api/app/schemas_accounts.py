@@ -24,7 +24,8 @@ class MfaVerifyRequest(BaseModel):
 
 
 class PasswordChangeRequest(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128)
+    # Не передаётся только при принудительной смене временного пароля (must_change_password).
+    current_password: str | None = Field(default=None, min_length=1, max_length=128)
     new_password: str = Field(min_length=1, max_length=128)
 
 

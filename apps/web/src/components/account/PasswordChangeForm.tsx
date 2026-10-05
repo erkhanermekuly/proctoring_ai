@@ -8,7 +8,7 @@ import { Alert } from "../Alert";
 import { useMountedRef } from "./useMountedRef";
 
 interface PasswordChangeFormProps {
-  /** Forced change of a temporary password (first sign-in / admin reset). */
+  /** Forced change of a temporary password (first sign-in / admin reset): the temporary password was just entered, so it is not asked again. */
   forced?: boolean;
   onChanged: () => void;
 }
@@ -42,7 +42,7 @@ export function PasswordChangeForm({ forced = false, onChanged }: PasswordChange
     setLocalError("");
     setBusy(true);
     try {
-      await auth.changePassword(current, next);
+      await auth.changePassword(forced ? null : current, next);
       if (!mounted.current) return;
       setCurrent("");
       setNext("");
@@ -60,17 +60,19 @@ export function PasswordChangeForm({ forced = false, onChanged }: PasswordChange
   const type = visible ? "text" : "password";
   return (
     <form className="account-form" onSubmit={(event) => void submit(event)} noValidate>
-      <div className="field">
-        <label htmlFor={ids.current}>{forced ? t("account.password.temporary") : t("account.password.current")}</label>
-        <input
-          id={ids.current}
-          type={type}
-          value={current}
-          onChange={(event) => setCurrent(event.target.value)}
-          autoComplete="current-password"
-          required
-        />
-      </div>
+      {!forced && (
+        <div className="field">
+          <label htmlFor={ids.current}>{t("account.password.current")}</label>
+          <input
+            id={ids.current}
+            type={type}
+            value={current}
+            onChange={(event) => setCurrent(event.target.value)}
+            autoComplete="current-password"
+            required
+          />
+        </div>
+      )}
       <div className="field">
         <label htmlFor={ids.next}>{t("account.password.new")}</label>
         <input

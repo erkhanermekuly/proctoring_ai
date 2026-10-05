@@ -19,6 +19,7 @@ from app.audit import add_audit_log
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.exam_group_assignments import assign_group_exams
 from app.models import Group, Role, User, UserGroup, UserRole, UserStatus
 from app.password_policy import ensure_password_policy
 from app.schemas import UserListResponse
@@ -360,6 +361,8 @@ async def add_members(
                     status.HTTP_409_CONFLICT, "MEMBERSHIP_CONFLICT", "Retry the request"
                 ) from None
     if added:
+        # Экзамены, назначенные группе, достаются новым участникам сразу.
+        await assign_group_exams(db, organization_id, [(user_id, group_id) for user_id in added])
         add_audit_log(
             db,
             request=request,
@@ -436,6 +439,7 @@ async def create_student_in_group(
         raise api_error(status.HTTP_409_CONFLICT, "USER_EXISTS", "User already exists") from exc
     user_id, full_name = user.id, user.full_name
     db.add(UserGroup(user_id=user_id, group_id=group_id))
+    await assign_group_exams(db, organization_id, [(user_id, group_id)])
     add_audit_log(
         db,
         request=request,
