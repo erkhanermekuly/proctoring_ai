@@ -37,7 +37,7 @@ function LastResult({ assignment }: { assignment: Assignment }) {
 
 export function AssignmentList({ assignments, busyId, onOpen, onOpenResults }: AssignmentListProps) {
   const { t, i18n } = useTranslation();
-  if (assignments.length === 0) return <EmptyState text={t("exam.noAssignments")} />;
+  if (assignments.length === 0) return <EmptyState title={t("exam.noAssignments")} text={t("exam.noAssignmentsHint")} />;
   return (
     <section className="content-card table-card assignment-card">
       <div className="card-heading">

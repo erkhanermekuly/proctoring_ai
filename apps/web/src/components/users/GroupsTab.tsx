@@ -218,6 +218,7 @@ export function GroupsTab({ groups, canCreate, studentsOnly = false, onChanged }
               <Icon name="group" size={28} />
             </span>
             <p>{t("groups.pick")}</p>
+            <p className="muted small-text">{t("groups.pickHint")}</p>
           </section>
         )}
       </div>

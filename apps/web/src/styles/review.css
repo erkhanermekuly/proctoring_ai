@@ -87,6 +87,8 @@
 .more-decisions summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: 13px; font-weight: 600; color: var(--indigo-600); }
 .more-decisions .more-body { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding-top: 6px; }
 .more-decisions .inline-form { display: flex; flex-direction: column; align-items: stretch; }
+.more-decisions .escalate-block { width: 100%; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.more-decisions .more-label { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .incident-card .alert { margin: 0; }
 
 /* ---------- Event list ---------- */

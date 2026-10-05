@@ -35,9 +35,9 @@ interface IncidentCardProps {
 }
 
 /**
- * Карточка выбранного события: уровень (словом), время от начала, записи и решение
- * человека (подтвердить / ложное срабатывание; «неясно» и эскалация — тише). Без цветовых акцентов
- * по серьёзности: уровень назван словом, кнопки — Bootstrap в одной гамме.
+ * Карточка выбранного события: уровень (словом), время от начала, записи и решение человека
+ * (подтвердить / ложное срабатывание). «Неясно» и эскалация спрятаны в одно раскрытие «Другие
+ * действия». Без цветовых акцентов по серьёзности: уровень назван словом.
  */
 export function IncidentCard({ incident, decision, origin, clips, activeClipId, onClipSelect, canControl, reviewAfterExam, onReviewed }: IncidentCardProps) {
   const { t, i18n } = useTranslation();
@@ -62,6 +62,9 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
     .map((event) => (typeof event.payload?.note === "string" ? event.payload.note.trim() : ""))
     .filter(Boolean);
   const bandWord = tone === "tech" ? t("review.incident.technical") : t(`risk.band.${tone}`);
+  // «Другие действия» — одно раскрытие: «неясно» (нужен комментарий) и эскалация.
+  const canMarkInconclusive = reviewable && !reviewAfterExam && incident.status !== "INCONCLUSIVE";
+  const canEscalate = canControl && !reviewAfterExam && !technical && ESCALATABLE.has(incident.status);
 
   const submit = async (choice: Decision) => {
     if (busy) return;
@@ -191,17 +194,6 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
               {busy === "REJECTED" ? t("review.incident.saving") : t("review.incident.reject")}
             </button>
           </div>
-          {incident.status !== "INCONCLUSIVE" && (
-            <details className="more-decisions">
-              <summary>{t("review.incident.more")}</summary>
-              <div className="more-body">
-                <button type="button" className="secondary small" disabled={busy !== null} onClick={() => void submit("INCONCLUSIVE")}>
-                  {busy === "INCONCLUSIVE" ? t("review.incident.saving") : t("review.incident.inconclusive")}
-                </button>
-                <small className="muted">{t("review.incident.inconclusiveHint")}</small>
-              </div>
-            </details>
-          )}
         </form>
       )}
       {saved && (
@@ -209,10 +201,25 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
           {t("review.incident.saved", { decision: t(`review.incident.decisions.${saved}`) })}
         </Alert>
       )}
-      {canControl && !reviewAfterExam && !technical && ESCALATABLE.has(incident.status) && (
+      {(canMarkInconclusive || canEscalate) && (
         <details className="more-decisions">
-          <summary>{t("monitoring.control.escalateTitle")}</summary>
-          <EscalateForm incident={incident} onDone={onReviewed} />
+          <summary>{t("review.incident.more")}</summary>
+          <div className="more-body">
+            {canMarkInconclusive && (
+              <>
+                <button type="button" className="secondary small" disabled={busy !== null} onClick={() => void submit("INCONCLUSIVE")}>
+                  {busy === "INCONCLUSIVE" ? t("review.incident.saving") : t("review.incident.inconclusive")}
+                </button>
+                <small className="muted">{t("review.incident.inconclusiveHint")}</small>
+              </>
+            )}
+            {canEscalate && (
+              <div className="escalate-block">
+                <p className="more-label">{t("monitoring.control.escalateTitle")}</p>
+                <EscalateForm incident={incident} onDone={onReviewed} />
+              </div>
+            )}
+          </div>
         </details>
       )}
     </section>

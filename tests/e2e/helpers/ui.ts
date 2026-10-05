@@ -67,7 +67,7 @@ function isPost(path: RegExp) {
 }
 
 export interface SetupPlan {
-  /** Current (temporary) password, typed into "Temporary password". */
+  /** Current (temporary) password; the forced-change form no longer asks for it (kept for API fallbacks). */
   currentPassword?: string;
   newPassword?: string;
   /** Called before the new password is submitted (persist it first: the change may succeed even if the test dies). */
@@ -170,8 +170,7 @@ export async function completeSetupUi(page: Page, plan: SetupPlan): Promise<Setu
   const result: SetupResult = { steps: [] };
   let outcome = await loginOutcome(page);
   if (outcome === "setup-password") {
-    if (!plan.currentPassword || !plan.newPassword) throw new Error("setup: password change required but no passwords given");
-    await page.getByLabel("Temporary password", { exact: true }).fill(plan.currentPassword);
+    if (!plan.newPassword) throw new Error("setup: password change required but no new password given");
     await page.getByLabel("New password", { exact: true }).fill(plan.newPassword);
     await page.getByLabel("Repeat the new password", { exact: true }).fill(plan.newPassword);
     plan.onPassword?.(plan.newPassword);

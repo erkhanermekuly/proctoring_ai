@@ -37,7 +37,7 @@ export function AppealDetailView({ appealId, onResolved }: { appealId: string; o
         <StatusBadge kind="plain" value={t(`appeals.status.${data.status}`, { defaultValue: data.status })} />
       </div>
       <h3>{t("appeals.studentRationale")}</h3>
-      <blockquote className="quote">{data.rationale}</blockquote>
+      <blockquote className="appeal-quote">{data.rationale}</blockquote>
       <h3>
         {incidentTitle(t, incident)} <StatusBadge kind="severity" value={incident.severity} /> <StatusBadge kind="incident" value={incident.status} />
       </h3>

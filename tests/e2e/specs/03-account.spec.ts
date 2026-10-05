@@ -37,8 +37,8 @@ test.describe("03 — accounts: first sign-in, MFA, account page", () => {
           const login = await uiLogin(target, user.email, user.password, { expectSuccess: false });
           expect(login.response.status()).toBe(200);
           await expect(target.getByRole("heading", { name: "Change your temporary password" })).toBeVisible();
+          await expect(target.getByLabel("Temporary password", { exact: true }), "the temporary password is not asked again").toHaveCount(0);
           if (key === "student") {
-            await target.getByLabel("Temporary password", { exact: true }).fill(user.password);
             await target.getByLabel("New password", { exact: true }).fill("Password2026!");
             await target.getByLabel("Repeat the new password", { exact: true }).fill("Password2026?");
             await target.getByRole("button", { name: "Change password", exact: true }).click();
@@ -52,7 +52,6 @@ test.describe("03 — accounts: first sign-in, MFA, account page", () => {
             expect((await weak.json()).detail?.reasons).toContain("TOO_COMMON");
             await expect(target.getByText("The password is too simple or too common.")).toBeVisible();
           }
-          await target.getByLabel("Temporary password", { exact: true }).fill(user.password);
           await target.getByLabel("New password", { exact: true }).fill(USER_PASSWORD);
           await target.getByLabel("Repeat the new password", { exact: true }).fill(USER_PASSWORD);
           const [changed] = await Promise.all([

@@ -193,6 +193,7 @@
     "intro": "Readiness checks and a secure exam experience.",
     "assignments": "Assigned exams",
     "noAssignments": "No exams have been assigned yet.",
+    "noAssignmentsHint": "An exam appears here once your teacher assigns it to your group and publishes it. You will need a camera and a microphone to start.",
     "colExam": "Exam",
     "colWindow": "Access window",
     "colDuration": "Duration",

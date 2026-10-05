@@ -1,66 +1,28 @@
-/* Прокторинг: панель студента, консоль проктора, апелляции. Состояние — формой и текстом,
-   не только цветом (WCAG 2.1 AA). */
-
-.small { font-size: 12px; }
-
-/* Статус-бар студента */
-.proctoring-bar .status-details { display: block; font-size: 11px; color: var(--muted); }
-.proctoring-bar .bar-action { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 0; font-size: 13px; }
-
-/* Сообщения проктора студенту */
-.proctor-messages .message-body { margin: 6px 0 8px; white-space: pre-wrap; }
-.message-archive { margin: 8px 0 12px; font-size: 13px; }
-.message-archive summary { cursor: pointer; font-weight: 700; color: var(--blue-dark); }
-.message-archive ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
-
-/* Проверка личности */
-.identity-liveness { display: grid; gap: 10px; margin: 12px 0; }
-.quality-line { margin: 0; padding: 10px 12px; border-radius: 4px; background: var(--info-bg); color: var(--info); font-size: 14px; }
-.quality-line.ok { background: var(--success-bg); color: var(--success); }
-.liveness-box { border: 1px solid var(--line); border-radius: 6px; padding: 14px; display: grid; gap: 8px; }
-.liveness-box h4 { margin: 0; }
-.liveness-progress { display: flex; gap: 16px; font-size: 13px; font-weight: 700; color: #34425a; }
-.check-errors { margin: 6px 0 0; padding-left: 18px; }
+/* Консоль проктора и апелляции. Подключается только страницами мониторинга, разбора и апелляций,
+   поэтому здесь нет глобальных утилит (.small, .inline-form и т. п. — в base.css) и стилей
+   экрана студента (student.css): файл остаётся в приложении после первого визита и не должен
+   менять другие страницы. Состояние — формой и текстом, не только цветом (WCAG 2.1 AA). */
 
 /* Консоль проктора */
-.monitor-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sessions-table tr.selected td { background: rgb(79 91 255 / 0.08); }
 .incident-list button[aria-pressed="true"] { border-width: 2px; }
-.session-panel h2 { font-size: 20px; margin-bottom: 4px; }
-.queue-panel h2 { font-size: 20px; margin: 8px 0 12px; }
-.inline-form { display: grid; gap: 10px; margin-top: 14px; }
-.inline-form fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
-.choice.compact { padding: 8px 10px; align-self: end; }
-.message-history { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
-.message-history li { border-left: 3px solid var(--blue-soft); padding: 4px 10px; }
-.message-history p { margin: 0 0 2px; white-space: pre-wrap; }
-.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.timeline li { display: flex; gap: 12px; align-items: flex-start; padding: 8px 10px; border-radius: 4px; background: rgb(248 250 253 / var(--glass-alpha)); font-size: 13px; }
-.timeline li[data-severity="high"] { border-left: 3px solid var(--danger); }
-.timeline li[data-severity="medium"] { border-left: 3px solid #d9a11c; }
-.timeline li[data-severity="technical"] { border-left: 3px dashed #7f8ca3; }
-.timeline time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 70px; }
-.timeline small { display: block; margin-top: 2px; }
 .evidence-player { margin-top: 8px; }
 .media-frame { margin: 0; display: grid; gap: 6px; }
 .media-frame video, .media-frame img { width: 100%; max-width: 560px; border-radius: 4px; background: #0d1426; }
 .media-frame figcaption { font-size: 12px; }
-.identity-row { align-items: flex-start; }
-.risk-none { font-size: 12px; font-weight: 700; }
+.identity-reference { margin-bottom: 12px; }
 
 /* Апелляции */
 .appeals-layout { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 20px; align-items: start; }
 .appeal-detail h3 { margin-top: 18px; }
-.quote { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--blue); background: rgb(245 248 255 / var(--glass-alpha)); white-space: pre-wrap; }
+.appeal-quote { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--blue); background: rgb(245 248 255 / var(--glass-alpha)); white-space: pre-wrap; }
 .review-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .review-history li { border: 1px solid var(--line-soft); border-radius: 4px; padding: 10px 12px; }
 .review-history p { margin: 6px 0 0; white-space: pre-wrap; }
 .student-appeals .alert { margin: 8px 0; }
+.student-appeals .inline-form, .appeal-detail .inline-form { display: grid; gap: 10px; margin-top: 14px; }
+.student-appeals .inline-form fieldset, .appeal-detail .inline-form fieldset { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
 
 @media (max-width: 1000px) {
   .appeals-layout { grid-template-columns: 1fr; }
 }
-
-/* Эталон лица: согласие на обработку биометрии и эталон рядом со снимками у проверяющего. */
-.consent-choice { margin: 12px 0; }
-.identity-reference { margin-bottom: 12px; }

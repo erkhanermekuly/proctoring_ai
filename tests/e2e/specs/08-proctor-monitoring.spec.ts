@@ -123,7 +123,7 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       const target = incidents.find((incident: any) => incident.kind !== "TECHNICAL");
       expect(target, "an academic incident awaiting review").toBeTruthy();
       const card = await firstPendingIncident(page);
-      await card.getByLabel("Proctor's comment", { exact: true }).fill("E2E: the student copied text during the exam (confirmed).");
+      await card.getByLabel("Decision comment", { exact: true }).fill("E2E: the student copied text during the exam (confirmed).");
       const [response] = await Promise.all([
         page.waitForResponse((r) => /\/incidents\/[^/]+\/review$/.test(r.url())),
         card.getByRole("button", { name: "Confirm the violation" }).click(),
@@ -193,9 +193,9 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       await reviewRow(page, student2.full_name, world.exams.simple.title).first().click();
       await expect(page.locator(".review-header h1")).toHaveText(student2.full_name);
       let card = await selectReviewIncident(page, /Phone in view/i, "Pending");
-      await card.getByLabel("Proctor's comment", { exact: true }).fill("E2E: the object is not clearly a phone.");
-      // "Mark as inconclusive" sits behind the "Other decisions" disclosure.
-      await card.locator("details.more-decisions > summary", { hasText: "Other decisions" }).click();
+      await card.getByLabel("Decision comment", { exact: true }).fill("E2E: the object is not clearly a phone.");
+      // "Mark as inconclusive" sits behind the "More actions" disclosure.
+      await card.locator("details.more-decisions > summary", { hasText: "More actions" }).click();
       const [inconclusive] = await Promise.all([
         page.waitForResponse((r) => /\/incidents\/[^/]+\/review$/.test(r.url()) && r.request().method() === "POST"),
         card.getByRole("button", { name: "Mark as inconclusive" }).click(),
@@ -213,7 +213,7 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
       await reviewRow(page, student2.full_name, world.exams.simple.title).first().click();
       card = await selectReviewIncident(page, /Phone in view/i, "Unclear");
       await expect(card.getByRole("button", { name: "False positive" }), "an INCONCLUSIVE incident can be reviewed again").toBeVisible();
-      await card.getByLabel("Proctor's comment", { exact: true }).fill("E2E: second look — a calculator, not a phone.");
+      await card.getByLabel("Decision comment", { exact: true }).fill("E2E: second look — a calculator, not a phone.");
       const [response] = await Promise.all([
         page.waitForResponse((r) => r.url().endsWith(`/incidents/${reviewedId}/review`)),
         card.getByRole("button", { name: "False positive" }).click(),
@@ -343,8 +343,8 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         await expect(page.locator(".review-header h1")).toHaveText(student2.full_name, { timeout: 20_000 });
         await expect(nav(page).getByRole("button", { name: EN.nav.review, exact: true })).toHaveAttribute("aria-current", "page");
         const card = await selectReviewIncident(page, /Second person entered the room/);
-        // Escalation is a disclosure below the decision buttons ("Escalate" → recipient, comment).
-        await card.locator("details.more-decisions > summary", { hasText: /^Escalate$/ }).click();
+        // Escalation lives in the "More actions" disclosure below the decision buttons (recipient, comment).
+        await card.locator("details.more-decisions > summary", { hasText: "More actions" }).click();
         await expect(card.getByRole("radio", { name: "To the exam committee" }), "the committee is the default recipient").toBeChecked();
         await card.getByLabel("Comment for the recipient", { exact: true }).fill("E2E: please decide — possible outside help.");
         const [response] = await Promise.all([
@@ -476,7 +476,7 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         await expect(card).toContainText("A decision on this incident can be made after the attempt ends");
         await expect(card.getByRole("button", { name: "Confirm the violation" })).toHaveCount(0);
         await expect(card.getByRole("button", { name: "False positive" })).toHaveCount(0);
-        await expect(card.locator("details.more-decisions > summary", { hasText: /^Escalate$/ })).toHaveCount(0);
+        await expect(card.getByRole("button", { name: "Escalate", exact: true })).toHaveCount(0);
       }, "RECORDED-REVIEW-UI");
 
       await softStep("after the attempt ends the incident is reviewed in the UI", async () => {
@@ -487,7 +487,7 @@ test.describe("08 — proctor: monitoring, review, evidence, identity, live cont
         await goTo(page, EN.nav.monitoring);
         await openSession(page, exam.title, student3.full_name);
         const card = await firstPendingIncident(page);
-        await card.getByLabel("Proctor's comment", { exact: true }).fill("E2E: reviewed after the exam from the recording.");
+        await card.getByLabel("Decision comment", { exact: true }).fill("E2E: reviewed after the exam from the recording.");
         const [review] = await Promise.all([
           page.waitForResponse((r) => /\/incidents\/[^/]+\/review$/.test(r.url())),
           card.getByRole("button", { name: "False positive" }).click(),

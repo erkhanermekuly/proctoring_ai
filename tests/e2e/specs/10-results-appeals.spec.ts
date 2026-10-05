@@ -206,7 +206,7 @@ test.describe("10 â€” student results (visibility rules) and appeals (student â†
       const card = page.locator("section.incident-card");
       await expect(card.getByRole("heading", { level: 2 })).toHaveText(/Second person entered the room/);
       await expect.soft(card).toContainText("Escalated: To the exam committee.");
-      const comment = card.getByLabel("Proctor's comment", { exact: true });
+      const comment = card.getByLabel("Decision comment", { exact: true });
       // Fewer than 10 characters: no request, a hint next to the field.
       await comment.fill("short");
       await card.getByRole("button", { name: "Confirm the violation" }).click();
