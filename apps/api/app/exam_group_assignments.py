@@ -9,7 +9,7 @@
 from collections.abc import Iterable
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -17,10 +17,13 @@ from app.models import (
     ExamAssignment,
     ExamGroupAssignment,
     ExamStatus,
+    Group,
     Role,
     User,
+    UserGroup,
     UserStatus,
 )
+from app.schemas_exams import ExamGroupAssignmentRow
 
 
 async def link_exam_groups(
@@ -133,3 +136,88 @@ async def assign_group_exams(
             )
             created += 1
     return created
+
+
+async def exam_group_rows(
+    db: AsyncSession, organization_id: str, exam_id: str
+) -> list[ExamGroupAssignmentRow]:
+    """Группы экзамена со счётчиками: активных студентов в группе и назначенных из них."""
+    links = (
+        await db.execute(
+            select(ExamGroupAssignment, Group.name, Group.code)
+            .join(Group, Group.id == ExamGroupAssignment.group_id)
+            .where(
+                ExamGroupAssignment.exam_id == exam_id,
+                ExamGroupAssignment.organization_id == organization_id,
+            )
+            .order_by(Group.name, Group.id)
+        )
+    ).all()
+    if not links:
+        return []
+    group_ids = [link.group_id for link, _, _ in links]
+    active_students = (
+        select(UserGroup.group_id, UserGroup.user_id)
+        .join(User, User.id == UserGroup.user_id)
+        .join(User.roles)
+        .where(
+            UserGroup.group_id.in_(group_ids),
+            User.organization_id == organization_id,
+            User.status == UserStatus.ACTIVE,
+            Role.code == "STUDENT",
+        )
+        .distinct()
+        .subquery()
+    )
+    members = dict(
+        (
+            await db.execute(
+                select(active_students.c.group_id, func.count()).group_by(
+                    active_students.c.group_id
+                )
+            )
+        ).all()
+    )
+    assigned = dict(
+        (
+            await db.execute(
+                select(active_students.c.group_id, func.count())
+                .join(
+                    ExamAssignment,
+                    (ExamAssignment.student_id == active_students.c.user_id)
+                    & (ExamAssignment.exam_id == exam_id),
+                )
+                .group_by(active_students.c.group_id)
+            )
+        ).all()
+    )
+    return [
+        ExamGroupAssignmentRow(
+            group_id=link.group_id,
+            name=name,
+            code=code,
+            member_count=int(members.get(link.group_id, 0)),
+            assigned_count=int(assigned.get(link.group_id, 0)),
+            extra_time_minutes=link.extra_time_minutes,
+            accommodations=link.accommodations_json,
+            assigned_at=link.assigned_at,
+        )
+        for link, name, code in links
+    ]
+
+
+async def unlink_exam_group(
+    db: AsyncSession, organization_id: str, exam_id: str, group_id: str
+) -> bool:
+    """Снимает связь экзамена с группой; уже созданные назначения студентов не трогает."""
+    link = await db.scalar(
+        select(ExamGroupAssignment).where(
+            ExamGroupAssignment.exam_id == exam_id,
+            ExamGroupAssignment.group_id == group_id,
+            ExamGroupAssignment.organization_id == organization_id,
+        )
+    )
+    if link is None:
+        return False
+    await db.delete(link)
+    return True

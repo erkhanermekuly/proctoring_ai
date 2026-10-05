@@ -2574,6 +2574,71 @@
         "title": "ExamCreateRequest",
         "type": "object"
       },
+      "ExamGroupAssignmentRow": {
+        "description": "Группа, которой назначен экзамен (постоянная связь): состав и условия для новых.",
+        "properties": {
+          "accommodations": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accommodations"
+          },
+          "assigned_at": {
+            "format": "date-time",
+            "title": "Assigned At",
+            "type": "string"
+          },
+          "assigned_count": {
+            "title": "Assigned Count",
+            "type": "integer"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "extra_time_minutes": {
+            "title": "Extra Time Minutes",
+            "type": "integer"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "string"
+          },
+          "member_count": {
+            "title": "Member Count",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "group_id",
+          "name",
+          "code",
+          "member_count",
+          "assigned_count",
+          "extra_time_minutes",
+          "accommodations",
+          "assigned_at"
+        ],
+        "title": "ExamGroupAssignmentRow",
+        "type": "object"
+      },
       "ExamQuestionResponse": {
         "description": "Вопрос экзамена в ответе сотрудникам: без эталона, но с признаком ручной проверки\n(ESSAY, IMAGE_FILE, SHORT_TEXT без эталонных ответов), чтобы автор видел, какие баллы\nпоявятся только после проверки.",
         "properties": {
@@ -13308,6 +13373,150 @@
           }
         ],
         "summary": "Assign Exam",
+        "tags": [
+          "exams",
+          "exams"
+        ]
+      }
+    },
+    "/api/v1/exams/{exam_id}/assignments/groups": {
+      "get": {
+        "description": "Группы, которым назначен экзамен (постоянные связи), со счётчиками студентов.",
+        "operationId": "list_assignment_groups_api_v1_exams__exam_id__assignments_groups_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exam_id",
+            "required": true,
+            "schema": {
+              "title": "Exam Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExamGroupAssignmentRow"
+                  },
+                  "title": "Response List Assignment Groups Api V1 Exams  Exam Id  Assignments Groups Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: EXAM_MANAGE_FORBIDDEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: EXAM_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Assignment Groups",
+        "tags": [
+          "exams",
+          "exams"
+        ]
+      }
+    },
+    "/api/v1/exams/{exam_id}/assignments/groups/{group_id}": {
+      "delete": {
+        "description": "Снимает назначение с группы: новые участники группы экзамен больше не получают.\nНазначения уже добавленных студентов сохраняются (их снимают по одному).",
+        "operationId": "delete_assignment_group_api_v1_exams__exam_id__assignments_groups__group_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exam_id",
+            "required": true,
+            "schema": {
+              "title": "Exam Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: EXAM_MANAGE_FORBIDDEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            },
+            "description": "Error codes: EXAM_NOT_FOUND, GROUP_ASSIGNMENT_NOT_FOUND"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Assignment Group",
         "tags": [
           "exams",
           "exams"

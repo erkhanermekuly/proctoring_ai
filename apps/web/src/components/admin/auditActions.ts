@@ -83,6 +83,7 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
       "exam.assigned",
       "exam.assignment_updated",
       "exam.assignment_deleted",
+      "exam.group_unassigned",
       "exam.retake_granted",
       "exam.staff_added",
       "exam.staff_removed",

@@ -276,6 +276,20 @@ class ExamAssignmentRow(BaseModel):
     access_until: datetime | None = None
 
 
+class ExamGroupAssignmentRow(BaseModel):
+    """Группа, которой назначен экзамен (постоянная связь): состав и условия для новых."""
+
+    group_id: str
+    name: str
+    code: str | None
+    # Активные студенты группы и сколько из них уже назначено на экзамен.
+    member_count: int
+    assigned_count: int
+    extra_time_minutes: int
+    accommodations: dict[str, Any] | None
+    assigned_at: datetime
+
+
 class ExamAssignmentPage(BaseModel):
     items: list[ExamAssignmentRow]
     total: int

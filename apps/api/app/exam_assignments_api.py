@@ -23,7 +23,7 @@ from app.exam_assignment_service import (
     students_with_role,
     validated_accommodations,
 )
-from app.exam_group_assignments import link_exam_groups
+from app.exam_group_assignments import exam_group_rows, link_exam_groups, unlink_exam_group
 from app.models import (
     ExamAssignment,
     User,
@@ -33,6 +33,7 @@ from app.schemas_exams import (
     ExamAssignmentPage,
     ExamAssignmentRow,
     ExamAssignmentUpdateRequest,
+    ExamGroupAssignmentRow,
     error_responses,
 )
 
@@ -72,6 +73,58 @@ async def list_assignments(
     return ExamAssignmentPage(
         items=await build_rows(db, page), total=len(matched), limit=limit, offset=offset
     )
+
+
+@router.get(
+    "/exams/{exam_id}/assignments/groups",
+    response_model=list[ExamGroupAssignmentRow],
+    responses=error_responses({403: ["EXAM_MANAGE_FORBIDDEN"], 404: ["EXAM_NOT_FOUND"]}),
+)
+async def list_assignment_groups(
+    exam_id: str,
+    principal: Principal = Depends(require_permission("exams.manage", OVERSEE_PERMISSION)),
+    db: AsyncSession = Depends(get_db),
+) -> list[ExamGroupAssignmentRow]:
+    """Группы, которым назначен экзамен (постоянные связи), со счётчиками студентов."""
+    exam = await authorize_exam(db, principal, exam_id, manage=True)
+    return await exam_group_rows(db, principal.organization_id, exam.id)
+
+
+@router.delete(
+    "/exams/{exam_id}/assignments/groups/{group_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=error_responses(
+        {
+            403: ["EXAM_MANAGE_FORBIDDEN"],
+            404: ["EXAM_NOT_FOUND", "GROUP_ASSIGNMENT_NOT_FOUND"],
+        }
+    ),
+)
+async def delete_assignment_group(
+    exam_id: str,
+    group_id: str,
+    request: Request,
+    principal: Principal = Depends(require_permission("exams.manage")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    """Снимает назначение с группы: новые участники группы экзамен больше не получают.
+    Назначения уже добавленных студентов сохраняются (их снимают по одному)."""
+    organization_id, actor_id = principal.organization_id, principal.user.id
+    exam = await authorize_exam(db, principal, exam_id, lock=True, manage=True)
+    if not await unlink_exam_group(db, organization_id, exam.id, group_id):
+        raise api_error(404, "GROUP_ASSIGNMENT_NOT_FOUND", "The exam is not assigned to this group")
+    add_audit_log(
+        db,
+        request=request,
+        action="exam.group_unassigned",
+        object_type="exam",
+        organization_id=organization_id,
+        actor_id=actor_id,
+        object_id=exam.id,
+        old_values={"group_id": group_id},
+    )
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

@@ -132,6 +132,17 @@ export interface GroupSummary extends GroupRef {
   member_count?: number;
 }
 
+/** A group the exam is assigned to (permanent link): new members get the exam automatically. */
+export interface ExamGroupAssignmentRow extends GroupRef {
+  group_id: string;
+  code: string | null;
+  member_count: number;
+  assigned_count: number;
+  extra_time_minutes: number;
+  accommodations: Record<string, unknown> | null;
+  assigned_at: string;
+}
+
 export interface AssignmentSessionRef {
   id: string;
   attempt_number: number;

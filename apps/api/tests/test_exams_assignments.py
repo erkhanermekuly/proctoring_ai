@@ -189,6 +189,15 @@ def test_group_assignment_follows_new_members(
     rows = client.get(f"/api/v1/exams/{exam_id}/assignments", headers=headers).json()
     assert {row["student_id"] for row in rows["items"]} == {"student-a", "student-a2"}
 
+    # Карточка групп: связь видна со счётчиками (из 2 активных студентов назначены 2).
+    groups = client.get(f"/api/v1/exams/{exam_id}/assignments/groups", headers=headers)
+    assert groups.status_code == 200, groups.text
+    summary = [
+        (g["name"], g["member_count"], g["assigned_count"], g["extra_time_minutes"])
+        for g in groups.json()
+    ]
+    assert summary == [("ИС-23", 2, 2, 10)]
+
     # Новый студент, созданный сразу в группе, тоже получает экзамен.
     new_student = client.post(
         "/api/v1/admin/groups/group-f/students",
@@ -198,3 +207,34 @@ def test_group_assignment_follows_new_members(
     assert new_student.status_code == 201, new_student.text
     rows = client.get(f"/api/v1/exams/{exam_id}/assignments", headers=headers).json()
     assert "fresh@example.edu" in {row["student_email"] for row in rows["items"]}
+
+
+def test_unassigning_a_group_stops_auto_assignment(
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    headers = bearer(teacher_tokens)
+    exam_id = draft_exam(client, teacher_tokens)
+    run_db(
+        session_factory,
+        Group(id="group-u", organization_id="org-a", name="ИС-24", owner_id="teacher-a"),
+        UserGroup(user_id="student-a", group_id="group-u"),
+    )
+    created = client.post(
+        f"/api/v1/exams/{exam_id}/assignments", headers=headers, json={"group_ids": ["group-u"]}
+    )
+    assert created.status_code == 201, created.text
+    gone = client.delete(f"/api/v1/exams/{exam_id}/assignments/groups/group-u", headers=headers)
+    assert gone.status_code == 204, gone.text
+    again = client.delete(f"/api/v1/exams/{exam_id}/assignments/groups/group-u", headers=headers)
+    assert again.status_code == 404
+    assert again.json()["detail"]["code"] == "GROUP_ASSIGNMENT_NOT_FOUND"
+    assert client.get(f"/api/v1/exams/{exam_id}/assignments/groups", headers=headers).json() == []
+    # Уже назначенный студент доступ сохраняет, новый участник группы экзамен не получает.
+    added = client.post(
+        "/api/v1/admin/groups/group-u/members", headers=headers, json={"user_ids": ["student-a2"]}
+    )
+    assert added.status_code == 200, added.text
+    rows = client.get(f"/api/v1/exams/{exam_id}/assignments", headers=headers).json()
+    assert {row["student_id"] for row in rows["items"]} == {"student-a"}

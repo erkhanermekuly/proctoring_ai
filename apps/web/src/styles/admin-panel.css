@@ -156,6 +156,8 @@ input.ap-switch:focus-visible { outline: 3px solid var(--focus); outline-offset:
 .ap-participants > .segmented { align-self: flex-start; }
 .ap-participants > .segmented button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .ap-group-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.ap-group-tile-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ap-group-unassign { flex: none; align-self: center; }
 .ap-group-tile { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 6px; border: 1px solid #e1e4ff; background: rgb(250 250 255 / var(--glass-alpha)); }
 .ap-group-tile[data-kind="individual"] { background: var(--surface); border-color: var(--line); }
 .ap-group-tile b, .ap-group-tile small { display: block; }

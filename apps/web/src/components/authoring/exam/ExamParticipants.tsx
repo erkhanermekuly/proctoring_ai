@@ -2,10 +2,9 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAsyncData } from "../../../hooks/useAsyncData";
-import { request } from "../../../lib/exams/http";
+import { request, requestRaw } from "../../../lib/exams/http";
 import { describeError } from "../../../lib/errors";
-import { formatNumber } from "../../../lib/format";
-import type { AssignmentRow, GroupSummary, Page, StaffExam } from "../../../lib/types/exams";
+import type { ExamGroupAssignmentRow, StaffExam } from "../../../lib/types/exams";
 import { Alert } from "../../Alert";
 import { Icon } from "../../Icon";
 import { AssignmentsPanel } from "./AssignmentsPanel";
@@ -22,80 +21,85 @@ interface ExamParticipantsProps {
   onAssignmentsChanged: () => void;
 }
 
-interface GroupLine {
-  id: string;
-  name: string;
-  assigned: number;
-  members: number | null;
+interface ExamGroupsSummaryProps {
+  examId: string;
+  version: number;
+  canManage: boolean;
+  onChanged: () => void;
 }
 
 /**
- * «Группы на экзамене»: which groups the exam is assigned to and how many of their students
- * (a teacher assigns whole groups). Built from the assignments (up to 2000) and the groups list.
+ * «Группы на экзамене»: постоянные связи экзамена с группами (новые участники получают экзамен
+ * автоматически), по каждой — сколько активных студентов группы назначено. Снятие назначения
+ * с группы останавливает автоназначение, доступ уже назначенных студентов сохраняется.
  */
-function ExamGroupsSummary({ examId, version }: { examId: string; version: number }) {
-  const { t, i18n } = useTranslation();
+function ExamGroupsSummary({ examId, version, canManage, onChanged }: ExamGroupsSummaryProps) {
+  const { t } = useTranslation();
   const titleId = useId();
-  const assignments = useAsyncData(
-    (signal) => request<Page<AssignmentRow>>(`/exams/${examId}/assignments?limit=2000&offset=0`, { signal }),
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const groups = useAsyncData(
+    (signal) => request<ExamGroupAssignmentRow[]>(`/exams/${examId}/assignments/groups`, { signal }),
     [examId, version],
   );
-  const groups = useAsyncData((signal) => request<Page<GroupSummary>>("/admin/groups?limit=500&offset=0", { signal }), []);
-  if (assignments.error !== null) return <Alert tone="error">{describeError(assignments.error, t)}</Alert>;
-  const page = assignments.data;
-  const members = new Map((groups.data?.items ?? []).map((group) => [group.id, group.member_count ?? null]));
-  const lines = new Map<string, GroupLine>();
-  let individual = 0;
-  for (const row of page?.items ?? []) {
-    if (!row.groups.length) individual += 1;
-    for (const group of row.groups) {
-      const line = lines.get(group.id) ?? { id: group.id, name: group.name, assigned: 0, members: members.get(group.id) ?? null };
-      line.assigned += 1;
-      lines.set(group.id, line);
+  const unassign = async (row: ExamGroupAssignmentRow) => {
+    setBusyId(row.group_id);
+    setError(null);
+    try {
+      await requestRaw(`/exams/${examId}/assignments/groups/${row.group_id}`, { method: "DELETE" });
+      groups.reload();
+      onChanged();
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setBusyId(null);
     }
-  }
-  const sorted = [...lines.values()].sort((left, right) => left.name.localeCompare(right.name, i18n.language));
+  };
+  const rows = groups.data ?? [];
   return (
     <section className="ap-card" aria-labelledby={titleId}>
       <div className="ap-card-head">
         <h2 className="ap-card-title" id={titleId}>
           {t("adminUi.participants.groupsTitle")}
         </h2>
-        {page && <span className="count">{t("adminUi.participants.studentsTotal", { count: page.total })}</span>}
+        {groups.data && rows.length > 0 && <span className="count">{t("adminUi.participants.groupsCount", { count: rows.length })}</span>}
       </div>
-      {!page && <p className="muted" role="status">{t("common.loading")}</p>}
-      {page && page.total === 0 && <p className="ap-card-note">{t("adminUi.participants.noneYet")}</p>}
-      {page && page.total > 0 && (
-        <ul className="ap-group-tiles">
-          {sorted.map((line) => (
-            <li key={line.id} className="ap-group-tile">
-              <span className="ap-group-icon" aria-hidden="true">
-                <Icon name="group" size={20} />
-              </span>
-              <span>
-                <b>{line.name}</b>
-                <small>
-                  {line.members !== null
-                    ? t("adminUi.participants.ofMembers", { count: line.assigned, total: formatNumber(line.members, i18n.language) })
-                    : t("adminUi.participants.assignedCount", { count: line.assigned })}
-                </small>
-              </span>
-            </li>
-          ))}
-          {individual > 0 && (
-            <li className="ap-group-tile" data-kind="individual">
-              <span className="ap-group-icon" aria-hidden="true">
-                <Icon name="user" size={20} />
-              </span>
-              <span>
-                <b>{t("adminUi.participants.individual")}</b>
-                <small>{t("adminUi.participants.assignedCount", { count: individual })}</small>
-              </span>
-            </li>
-          )}
-        </ul>
+      {groups.error !== null && <Alert tone="error">{describeError(groups.error, t)}</Alert>}
+      {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
+      {!groups.data && groups.error === null && <p className="muted" role="status">{t("common.loading")}</p>}
+      {groups.data && rows.length === 0 && <p className="ap-card-note">{t("adminUi.participants.noneYet")}</p>}
+      {rows.length > 0 && (
+        <>
+          <ul className="ap-group-tiles">
+            {rows.map((row) => (
+              <li key={row.group_id} className="ap-group-tile">
+                <span className="ap-group-icon" aria-hidden="true">
+                  <Icon name="group" size={20} />
+                </span>
+                <span className="ap-group-tile-text">
+                  <b>{row.name}</b>
+                  <small>
+                    {t("adminUi.participants.ofMembers", { count: row.assigned_count, total: row.member_count })}
+                    {row.extra_time_minutes > 0 && ` · ${t("authoring.assignments.extraTime", { count: row.extra_time_minutes })}`}
+                  </small>
+                </span>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="secondary small ap-group-unassign"
+                    disabled={busyId !== null}
+                    aria-label={t("adminUi.participants.unassignNamed", { name: row.name })}
+                    onClick={() => void unassign(row)}
+                  >
+                    {busyId === row.group_id ? t("common.loading") : t("adminUi.participants.unassign")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="ap-card-note">{t("adminUi.participants.groupsNote")}</p>
+        </>
       )}
-      {page && page.total > page.items.length && <p className="muted small-text">{t("adminUi.participants.partial", { count: page.items.length })}</p>}
     </section>
   );
 }
@@ -146,7 +150,8 @@ export function ExamParticipants({ exam, canSeeAssignments, canManage, onAssignm
         {part === "students" &&
           (canSeeAssignments ? (
             <>
-              <ExamGroupsSummary examId={exam.id} version={version} />
+              {exam.status === "DRAFT" && <Alert tone="info">{t("adminUi.participants.draftHint")}</Alert>}
+              <ExamGroupsSummary examId={exam.id} version={version} canManage={canManage} onChanged={changed} />
               <AssignmentsPanel exam={exam} readOnly={!canManage} onChanged={changed} />
             </>
           ) : (
