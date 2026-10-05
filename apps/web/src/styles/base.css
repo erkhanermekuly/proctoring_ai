@@ -136,11 +136,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .icon-button:disabled { opacity: 0.4; }
 
 /* Segmented control (filters, view switches) */
-.segmented { display: inline-flex; padding: 4px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); gap: 2px; flex-wrap: wrap; }
-.segmented.tinted { background: rgb(244 245 251 / var(--tint-alpha)); border-color: transparent; }
-.segmented button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 600; }
-.segmented button[aria-pressed="true"], .segmented button[aria-selected="true"] { background: var(--indigo-50); color: var(--indigo-700); font-weight: 700; }
-.segmented.tinted button[aria-pressed="true"], .segmented.tinted button[aria-selected="true"] { background: var(--surface); box-shadow: 0 1px 4px rgba(20, 26, 58, 0.1); }
+.segmented { display: inline-flex; padding: 3px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-strong); gap: 2px; flex-wrap: wrap; }
+.segmented.tinted { background: var(--surface-2); }
+.segmented button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 4px; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 500; }
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-pressed="true"], .segmented button[aria-selected="true"] { background: var(--indigo-50); color: var(--indigo-700); font-weight: 600; }
+.segmented.tinted button[aria-pressed="true"], .segmented.tinted button[aria-selected="true"] { background: var(--surface); color: var(--indigo-700); border: 1px solid var(--line-strong); }
 
 /* Forms */
 .field { display: grid; gap: 6px; }

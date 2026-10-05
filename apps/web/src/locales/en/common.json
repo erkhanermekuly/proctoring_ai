@@ -35,6 +35,7 @@
     "appeals": "Appeals",
     "account": "Account",
     "examLocked": "Exam in progress: navigation is unavailable until you submit.",
+    "myGroups": "My groups",
     "groups": {
       "proctoring": "Proctoring",
       "exams": "Exams",

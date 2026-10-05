@@ -22,15 +22,6 @@ function avatarColour(seed: string): string {
   return AVATAR_COLOURS[hash % AVATAR_COLOURS.length];
 }
 
-const ROLE_TONE: Record<string, string> = {
-  STUDENT: "student",
-  TEACHER: "teacher",
-  PROCTOR: "proctor",
-  ADMINISTRATOR: "admin",
-  SUPER_ADMIN: "admin",
-  EXAM_COMMITTEE: "committee",
-};
-
 /** Setup problems of an account that need an administrator's attention (shown under the status). */
 function setupNotes(user: User, t: (key: string) => string): string[] {
   const notes: string[] = [];
@@ -86,7 +77,7 @@ export function UserTable({ users, detailed = false, actions }: UserTableProps) 
                 <td>
                   <span className="ap-roles">
                     {user.roles.map((role) => (
-                      <span key={role.code} className={`ap-role ${ROLE_TONE[role.code] ?? "other"}`}>
+                      <span key={role.code} className="ap-role">
                         {t(`roles.${role.code}`, { defaultValue: role.name })}
                       </span>
                     ))}

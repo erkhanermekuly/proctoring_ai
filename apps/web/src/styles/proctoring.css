@@ -24,8 +24,6 @@
 
 /* Консоль проктора */
 .monitor-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.segmented { display: inline-flex; gap: 4px; }
-.segmented button[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .sessions-table tr.selected td { background: rgb(79 91 255 / 0.08); }
 .incident-list button[aria-pressed="true"] { border-width: 2px; }
 .session-panel h2 { font-size: 20px; margin-bottom: 4px; }

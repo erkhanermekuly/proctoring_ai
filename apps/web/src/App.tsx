@@ -145,7 +145,7 @@ function AppContent() {
       {
         id: "users",
         icon: "users",
-        label: can(user, PERMISSIONS.usersCreate) ? t("nav.users") : t("nav.groups"),
+        label: can(user, PERMISSIONS.usersCreate) ? t("nav.users") : t("nav.myGroups"),
         show: can(user, PERMISSIONS.usersCreate, PERMISSIONS.groupsManageOwn),
       },
       { id: "policies", icon: "settings", label: t("nav.policies"), show: can(user, PERMISSIONS.policiesManage) },
