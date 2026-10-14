@@ -24,7 +24,7 @@ export function GroupStudentForm({ group, onCreated }: GroupStudentFormProps) {
   const ids = { email: useId(), name: useId(), title: useId() };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [created, setCreated] = useState<{ user: User; password: string } | null>(null);
+  const [created, setCreated] = useState<{ user: User; password: string; expiresAt: string | null } | null>(null);
   const [message, setMessage] = useState("");
   const mounted = useMountedRef();
 
@@ -46,7 +46,7 @@ export function GroupStudentForm({ group, onCreated }: GroupStudentFormProps) {
       setMessage(t("groups.studentCreated", { name: student.full_name }));
       if (student.temporary_password) {
         const user: User = { id: student.user_id, organization_id: "", email: student.email, full_name: student.full_name, status: "ACTIVE", roles: [] };
-        setCreated({ user, password: student.temporary_password });
+        setCreated({ user, password: student.temporary_password, expiresAt: student.expires_at });
       }
       onCreated();
     } catch (cause) {
@@ -75,7 +75,7 @@ export function GroupStudentForm({ group, onCreated }: GroupStudentFormProps) {
       <p className="muted small-text">{t("groups.newStudentHint")}</p>
       {message && <Alert tone="success">{message}</Alert>}
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
-      <TemporaryPasswordDialog user={created?.user ?? null} password={created?.password ?? null} onClose={() => setCreated(null)} />
+      <TemporaryPasswordDialog user={created?.user ?? null} password={created?.password ?? null} expiresAt={created?.expiresAt} onClose={() => setCreated(null)} />
     </div>
   );
 }

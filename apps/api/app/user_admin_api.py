@@ -25,7 +25,11 @@ from app.errors import api_error
 from app.models import User, UserStatus
 from app.schemas import UserResponse, UserRoleUpdateRequest
 from app.schemas_accounts import TemporaryPasswordResponse, UserUpdateRequest
-from app.security import generate_temporary_password, hash_password_async
+from app.security import (
+    generate_temporary_password,
+    hash_password_async,
+    temporary_password_deadline,
+)
 
 router = APIRouter()
 
@@ -213,6 +217,7 @@ async def reset_password(
     user = await load_target(db, organization_id, user_id)
     user.password_hash = encoded
     user.must_change_password = True
+    user.temporary_password_expires_at = temporary_password_deadline()
     await end_all_sessions(db, user)
     add_audit_log(
         db,
@@ -224,9 +229,11 @@ async def reset_password(
         object_id=user.id,
         new_values={"must_change_password": True},
     )
-    target_id = user.id
+    target_id, expires_at = user.id, user.temporary_password_expires_at
     await db.commit()
-    return TemporaryPasswordResponse(user_id=target_id, temporary_password=temporary)
+    return TemporaryPasswordResponse(
+        user_id=target_id, temporary_password=temporary, expires_at=expires_at
+    )
 
 
 @router.post("/users/{user_id}/mfa-reset", response_model=UserResponse)

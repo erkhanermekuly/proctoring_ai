@@ -80,6 +80,8 @@ class TemporaryPasswordResponse(BaseModel):
     user_id: str
     temporary_password: str
     must_change_password: bool = True
+    # До какого момента действует пароль (None — бессрочно, TEMPORARY_PASSWORD_TTL_DAYS=0).
+    expires_at: datetime | None = None
 
 
 class GroupCreateRequest(BaseModel):
@@ -135,6 +137,7 @@ class GroupStudentCreateResponse(BaseModel):
     group_id: str
     temporary_password: str | None = None
     must_change_password: bool = True
+    expires_at: datetime | None = None
 
 
 class GroupMembersResult(BaseModel):
@@ -158,6 +161,18 @@ class UserImportCredential(BaseModel):
     temporary_password: str
 
 
+class UserImportStudent(BaseModel):
+    """Студент, попавший в систему при импорте: CREATED — новая учётная запись (пароль
+    показывается один раз, если его сгенерировал сервер), ADDED — существующий студент,
+    добавленный в группу (пароль не меняется)."""
+
+    user_id: str
+    email: str
+    full_name: str
+    status: Literal["CREATED", "ADDED"]
+    temporary_password: str | None = None
+
+
 class UserImportResponse(BaseModel):
     dry_run: bool
     created: int
@@ -167,6 +182,10 @@ class UserImportResponse(BaseModel):
     errors: list[UserImportError]
     # Только для сгенерированных паролей и только при реальном импорте (не dry_run).
     credentials: list[UserImportCredential]
+    # Новые и добавленные в группу пользователи (только при реальном импорте).
+    students: list[UserImportStudent] = []
+    # Срок действия выданных при импорте временных паролей (None — бессрочно или не выдавались).
+    temporary_password_expires_at: datetime | None = None
 
 
 class IntegrationSyncJobResponse(BaseModel):

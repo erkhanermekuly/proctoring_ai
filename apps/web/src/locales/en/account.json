@@ -14,7 +14,7 @@
     },
     "setup": {
       "passwordTitle": "Change your temporary password",
-      "passwordIntro": "Your password was issued by an administrator. Before you start, set a password that only you know.",
+      "passwordIntro": "You signed in with a one-time password issued by your teacher or administrator. Before you start, set a password that only you know.",
       "mfaTitle": "Set up two-factor authentication",
       "mfaIntro": "For your role, sign-in is additionally protected by a code from an app on your phone.",
       "signOut": "Sign out",
@@ -162,7 +162,8 @@
       "FACE_NOT_FOUND": "No face was found in the photo. Face the camera and take it again.",
       "FACE_MULTIPLE": "There is more than one face in the photo. Only you should be in the frame.",
       "FACE_TOO_SMALL": "The face in the photo is too small. Move closer to the camera.",
-      "FACE_IMAGE_INVALID": "The photo is damaged. Take it again."
+      "FACE_IMAGE_INVALID": "The photo is damaged. Take it again.",
+      "TEMPORARY_PASSWORD_EXPIRED": "The one-time password has expired. Ask your teacher or administrator for a new one."
     }
   }
 }

@@ -4,14 +4,17 @@ import { useTranslation } from "react-i18next";
 import { api, type User } from "../../api";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import { describeError } from "../../lib/errors";
-import { initials } from "../../lib/format";
+import { formatDate, initials } from "../../lib/format";
 import { timeoutSignal } from "../../lib/time";
-import type { Group, GroupMembersResult, UserList } from "../../lib/types/accounts";
+import type { Group, GroupMembersResult, TemporaryPassword, UserList } from "../../lib/types/accounts";
 import { useMountedRef } from "../account/useMountedRef";
 import { Alert } from "../Alert";
+import { ConfirmDialog } from "../ConfirmDialog";
 import { EmptyState } from "../EmptyState";
+import { StatusBadge } from "../StatusBadge";
 import { GroupStudentForm } from "./GroupStudentForm";
 import { ImportTab } from "./ImportTab";
+import { TemporaryPasswordDialog } from "./TemporaryPasswordDialog";
 
 interface GroupMembersProps {
   group: Group;
@@ -23,7 +26,8 @@ interface GroupMembersProps {
 
 /**
  * Members of one group: list, removal, adding users found by search, a new student account
- * right in the group and a CSV import of students into it.
+ * right in the group, an Excel import of students into it and a new one-time password for a
+ * student who lost theirs.
  */
 export function GroupMembers({ group, canManage, studentsOnly = false, onChanged }: GroupMembersProps) {
   const { t } = useTranslation();
@@ -32,6 +36,9 @@ export function GroupMembers({ group, canManage, studentsOnly = false, onChanged
   const [debounced, setDebounced] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<User | null>(null);
+  const [resetting, setResetting] = useState<User | null>(null);
+  const [issued, setIssued] = useState<{ user: User; password: TemporaryPassword } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const mounted = useMountedRef();
 
@@ -86,13 +93,36 @@ export function GroupMembers({ group, canManage, studentsOnly = false, onChanged
         signal: timeoutSignal(),
       }),
     );
-  const remove = (user: User) =>
-    change(() =>
+  const remove = async (user: User) => {
+    await change(() =>
       api(`/admin/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(user.id)}`, {
         method: "DELETE",
         signal: timeoutSignal(),
       }),
     );
+    if (mounted.current) setRemoving(null);
+  };
+
+  const resetPassword = async (user: User) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const password = await api<TemporaryPassword>(
+        `/admin/groups/${encodeURIComponent(group.id)}/members/${encodeURIComponent(user.id)}/password-reset`,
+        { method: "POST", signal: timeoutSignal() },
+      );
+      if (!mounted.current) return;
+      setIssued({ user, password });
+      members.reload();
+    } catch (cause) {
+      if (mounted.current) setError(cause);
+    } finally {
+      if (mounted.current) {
+        setResetting(null);
+        setBusy(false);
+      }
+    }
+  };
 
   const toggle = (id: string) =>
     setSelected((current) => {
@@ -122,17 +152,31 @@ export function GroupMembers({ group, canManage, studentsOnly = false, onChanged
             <span className="grow ap-user-text">
               <b>{user.full_name}</b>
               <small>{user.email}</small>
+              {canManage && user.must_change_password && <PasswordState expiresAt={user.temporary_password_expires_at ?? null} />}
             </span>
             {canManage && (
-              <button
-                type="button"
-                className="text-button small ap-danger-text"
-                onClick={() => void remove(user)}
-                disabled={busy}
-                aria-label={t("groups.removeMember", { name: user.full_name })}
-              >
-                {t("groups.remove")}
-              </button>
+              <span className="ap-member-actions">
+                {user.roles.every((role) => role.code === "STUDENT") && (
+                  <button
+                    type="button"
+                    className="text-button small"
+                    onClick={() => setResetting(user)}
+                    disabled={busy}
+                    aria-label={t("groups.newPasswordFor", { name: user.full_name })}
+                  >
+                    {t("groups.newPassword")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="text-button small ap-danger-text"
+                  onClick={() => setRemoving(user)}
+                  disabled={busy}
+                  aria-label={t("groups.removeMember", { name: user.full_name })}
+                >
+                  {t("groups.remove")}
+                </button>
+              </span>
             )}
           </li>
         ))}
@@ -171,6 +215,46 @@ export function GroupMembers({ group, canManage, studentsOnly = false, onChanged
           <ImportTab groupId={group.id} onImported={refresh} />
         </details>
       )}
+      <ConfirmDialog
+        open={removing !== null}
+        title={t("groups.removeTitle", { name: removing?.full_name ?? "" })}
+        confirmLabel={t("groups.remove")}
+        danger
+        busy={busy}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) void remove(removing);
+        }}
+      >
+        <p>{t("groups.removeText")}</p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={resetting !== null}
+        title={t("groups.newPasswordTitle", { name: resetting?.full_name ?? "" })}
+        confirmLabel={t("groups.newPasswordConfirm")}
+        busy={busy}
+        onCancel={() => setResetting(null)}
+        onConfirm={() => {
+          if (resetting) void resetPassword(resetting);
+        }}
+      >
+        <p>{t("groups.newPasswordText")}</p>
+      </ConfirmDialog>
+      <TemporaryPasswordDialog
+        user={issued?.user ?? null}
+        password={issued?.password.temporary_password ?? null}
+        expiresAt={issued?.password.expires_at}
+        onClose={() => setIssued(null)}
+      />
     </section>
   );
+}
+
+/** A member who has not replaced the issued one-time password yet: valid until … or expired. */
+function PasswordState({ expiresAt }: { expiresAt: string | null }) {
+  const { t } = useTranslation();
+  if (expiresAt !== null && new Date(expiresAt).getTime() <= Date.now()) {
+    return <StatusBadge kind="plain" value={t("groups.passwordExpired")} tone="warning" />;
+  }
+  return <small>{expiresAt ? t("groups.awaitingFirstLoginUntil", { date: formatDate(expiresAt) }) : t("groups.awaitingFirstLogin")}</small>;
 }

@@ -65,6 +65,8 @@ export interface User {
   permissions?: string[];
   created_at?: string;
   must_change_password?: boolean;
+  /** Until when the issued temporary password is valid (administrators and the group owner). */
+  temporary_password_expires_at?: string | null;
   mfa_enabled?: boolean;
   mfa_required?: boolean;
   /** Reference face photo is saved / required for the user's roles. */

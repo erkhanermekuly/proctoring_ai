@@ -316,7 +316,10 @@ select.ap-compact-select { width: auto; min-width: 140px; max-width: 220px; }
 .ap-empty-card p { margin: 0; }
 .ap-empty-icon { width: 64px; height: 64px; border-radius: 6px; display: grid; place-items: center; background: linear-gradient(135deg, #eef0ff, #ddf7f1); color: var(--indigo-600); }
 .ap-member-list { max-height: 420px; }
-.ap-member-list li { border-radius: 6px; }
+.ap-member-list li { border-radius: 6px; flex-wrap: wrap; }
+.ap-member-list .ap-user-text { flex: 1 1 180px; gap: 2px; }
+.ap-member-list .ap-user-text .badge { align-self: flex-start; }
+.ap-member-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; }
 .ap-members .member-add { border-top: 1px solid var(--line-soft); padding-top: 14px; }
 .ap-members .user-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ap-import { max-width: 900px; }

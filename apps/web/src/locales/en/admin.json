@@ -76,7 +76,8 @@
       "copy": "Copy",
       "copied": "Copied",
       "once": "The password is shown once and is not stored in plain text. The user must change it at sign-in.",
-      "done": "Done"
+      "done": "Done",
+      "validUntil": "The password is valid until {{date}}"
     }
   },
   "groups": {
@@ -113,11 +114,21 @@
     "createStudent": "Create and add to the group",
     "newStudentHint": "The system issues a temporary password. At first sign-in the student changes it and takes the reference face photo.",
     "studentCreated": "Student {{name}} has been added to the group.",
-    "importStudents": "Import students from CSV"
+    "importStudents": "Import students from Excel",
+    "newPassword": "New password",
+    "newPasswordFor": "Issue a new password: {{name}}",
+    "newPasswordTitle": "Issue a new password to {{name}}?",
+    "newPasswordConfirm": "Issue password",
+    "newPasswordText": "The system creates a new one-time password. The previous password stops working and the student's open sessions end. At sign-in the student sets a new password.",
+    "passwordExpired": "Password expired",
+    "awaitingFirstLogin": "Has not replaced the issued password yet",
+    "awaitingFirstLoginUntil": "Has not replaced the issued password yet · valid until {{date}}",
+    "removeTitle": "Remove {{name}} from the group?",
+    "removeText": "If the student is not in any other group, their account is deleted and the e-mail is freed: the student can be created again with the same address. Results of completed exams are kept."
   },
   "import": {
     "title": "Import users",
-    "intro": "Check the file first: the check shows what will be created and the errors per line. Nothing is saved before the import.",
+    "intro": "Upload the file and press “Import” — the students get into the system right away and a table with their one-time passwords opens below. “Check file” shows in advance what will be created and the errors per line (nothing is saved).",
     "formatColumns": "Fill in the Excel template: the “Email” and “Full name” columns are required; “Role”, “Group” and “Password” are optional. A CSV with the header email, full_name, role, group, password also works (UTF-8, comma or semicolon separator).",
     "formatRoles": "Role: STUDENT, TEACHER, PROCTOR, EXAM_COMMITTEE or ADMINISTRATOR (STUDENT by default). A missing group is created automatically.",
     "formatPasswords": "Without a password the system creates a temporary one. All imported users change their password at first sign-in.",
@@ -139,7 +150,7 @@
     "errorsCaption": "Errors per file line",
     "line": "Line",
     "problem": "Problem",
-    "credentialsOnce": "Temporary passwords generated: {{count}}. Download them now — they are not shown again.",
+    "credentialsOnce": "One-time passwords: {{count}}. Save them now (copy or download Excel) — they are not shown again. At first sign-in the student sets a new password.",
     "downloadCredentials": "Download credentials (Excel)",
     "credentialsEmail": "Email",
     "credentialsName": "Full name",
@@ -181,7 +192,15 @@
       "exampleNote": "This is only a sample — this row is not imported. The password can be left empty: the system issues a temporary one.",
       "unreadable": "Could not read the Excel file. Save it as “Excel Workbook (.xlsx)” or upload a CSV.",
       "empty": "The file has no data: fill in the students below the header row."
-    }
+    },
+    "studentsTitle": "Added to the system: {{count}}",
+    "studentsCaption": "Students added by the import and their one-time passwords",
+    "studentStatuses": {
+      "CREATED": "New",
+      "ADDED": "Added to the group"
+    },
+    "passwordFromFile": "Password from the file",
+    "passwordUnchanged": "Password is not changed"
   },
   "audit": {
     "filterAction": "Action",
@@ -340,7 +359,9 @@
       "user.face_reset": "Face reference reset",
       "group.students_imported": "Students imported into a group",
       "identity.reference_url_issued": "Student's reference photo opened",
-      "proctor.live_view_started": "Proctor opened the live camera view"
+      "proctor.live_view_started": "Proctor opened the live camera view",
+      "user.deleted": "Student account deleted",
+      "user.archived": "Student account archived"
     }
   },
   "policies": {
@@ -498,7 +519,19 @@
       "SYNC_DUPLICATE_ENTITY": "The batch contains duplicate records.",
       "FORBIDDEN": "You do not have permission for this action.",
       "GROUP_MANAGE_FORBIDDEN": "Only the group owner or an administrator can change this group.",
-      "USER_NOT_STUDENT": "Only active students can be added to your group."
+      "USER_NOT_STUDENT": "Only active students can be added to your group.",
+      "MEMBER_NOT_FOUND": "The student is not a member of this group.",
+      "USER_NOT_ACTIVE": "The account is blocked — an administrator must unblock it first."
     }
+  },
+  "accessCards": {
+    "print": "Print access cards ({{count}})",
+    "title": "Online exam system access",
+    "address": "Address",
+    "organization": "Organization",
+    "email": "Login (e-mail)",
+    "password": "Password",
+    "validUntil": "One-time password, valid until {{date}}",
+    "note": "Set your own password at first sign-in."
   }
 }

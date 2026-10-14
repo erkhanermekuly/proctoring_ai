@@ -203,6 +203,22 @@ def test_teacher_imports_students_into_own_group(
     assert imported.status_code == 200, imported.text
     result = imported.json()
     assert result["created"] == 2 and len(result["credentials"]) == 2
+    # Сразу после импорта — список попавших в группу студентов, у новых — временный пароль.
+    students = {item["email"]: item for item in result["students"]}
+    assert {email: item["status"] for email, item in students.items()} == {
+        "anna@example.edu": "CREATED",
+        "boris@example.edu": "CREATED",
+        "student-a2@example.edu": "ADDED",
+    }
+    assert students["anna@example.edu"]["temporary_password"]
+    assert students["student-a2@example.edu"]["temporary_password"] is None
+    assert [item["status"] for item in result["students"]] == ["CREATED", "CREATED", "ADDED"]
+    # С временным паролем студент входит и обязан сменить его.
+    login = post_login(
+        client, "anna@example.edu", students["anna@example.edu"]["temporary_password"]
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["setup_required"] == "PASSWORD_CHANGE_REQUIRED"
     members = client.get(
         f"/api/v1/admin/groups/{group_id}/members?limit=50", headers=bearer(teacher_tokens)
     ).json()
@@ -219,3 +235,66 @@ def test_teacher_imports_students_into_own_group(
 
     repeated = client.post(url, headers={**bearer(teacher_tokens), **CSV_HEADERS}, content=csv_body)
     assert repeated.json()["created"] == 0 and repeated.json()["memberships_added"] == 0
+
+
+def test_removing_student_from_last_group_frees_email(
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    admin_tokens: dict[str, str],
+) -> None:
+    group_id = create_group(client, teacher_tokens, "ИС-23")["id"]
+    other_id = create_group(client, teacher_tokens, "ИС-24")["id"]
+    students_url = f"/api/v1/admin/groups/{group_id}/students"
+    payload = {"email": "gone@example.edu", "full_name": "Ушедший Студент"}
+    created = client.post(students_url, headers=bearer(teacher_tokens), json=payload)
+    assert created.status_code == 201, created.text
+    user_id = created.json()["user_id"]
+    client.post(
+        f"/api/v1/admin/groups/{other_id}/members",
+        headers=bearer(teacher_tokens),
+        json={"user_ids": [user_id]},
+    )
+
+    # Из одной из двух групп — учётная запись остаётся.
+    first = client.delete(
+        f"/api/v1/admin/groups/{other_id}/members/{user_id}", headers=bearer(teacher_tokens)
+    )
+    assert first.status_code == 204
+    found = client.get("/api/v1/admin/users?q=gone@", headers=bearer(admin_tokens)).json()
+    assert found["total"] == 1
+
+    # Из последней группы: студент без следов в системе удаляется, e-mail свободен.
+    last = client.delete(
+        f"/api/v1/admin/groups/{group_id}/members/{user_id}", headers=bearer(teacher_tokens)
+    )
+    assert last.status_code == 204
+    found = client.get("/api/v1/admin/users?q=gone@", headers=bearer(admin_tokens)).json()
+    assert found["total"] == 0
+    again = client.post(students_url, headers=bearer(teacher_tokens), json=payload)
+    assert again.status_code == 201, again.text
+    assert again.json()["user_id"] != user_id
+
+    # Студент, который уже входил, архивируется: история сохраняется, адрес освобождается.
+    login = post_login(client, "gone@example.edu", again.json()["temporary_password"])
+    assert login.status_code == 200, login.text
+    archived_id = again.json()["user_id"]
+    removed = client.delete(
+        f"/api/v1/admin/groups/{group_id}/members/{archived_id}", headers=bearer(teacher_tokens)
+    )
+    assert removed.status_code == 204
+    users = client.get("/api/v1/admin/users?q=deleted-", headers=bearer(admin_tokens)).json()
+    [archived] = [user for user in users["items"] if user["id"] == archived_id]
+    assert archived["status"] == "DISABLED" and archived["email"].startswith("deleted-")
+    blocked = post_login(client, "gone@example.edu", again.json()["temporary_password"])
+    assert blocked.status_code == 401
+    third = client.post(students_url, headers=bearer(teacher_tokens), json=payload)
+    assert third.status_code == 201, third.text
+
+    # Студент другой группы и сотрудник адрес не освобождают.
+    for email in ["gone@example.edu", "teacher-a2@example.edu"]:
+        busy = client.post(
+            students_url,
+            headers=bearer(teacher_tokens),
+            json={"email": email, "full_name": "Кто-то"},
+        )
+        assert busy.status_code == 409 and busy.json()["detail"]["code"] == "USER_EXISTS"

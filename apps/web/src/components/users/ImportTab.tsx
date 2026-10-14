@@ -10,6 +10,8 @@ import type { ImportResult } from "../../lib/types/accounts";
 import { useMountedRef } from "../account/useMountedRef";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
+import { PrintAccessCards } from "./AccessCards";
+import { ImportedStudents } from "./ImportedStudents";
 import { ImportSummary } from "./ImportSummary";
 import { credentialsWorkbook, importFileBody, templateWorkbook } from "./importWorkbook";
 
@@ -23,8 +25,9 @@ interface ImportTabProps {
 }
 
 /**
- * Import of users from Excel (.xlsx, converted to CSV in the browser) or CSV: dry run preview
- * first, then the import and one-time credentials (downloaded as Excel).
+ * Import of users from Excel (.xlsx, converted to CSV in the browser) or CSV: an optional dry
+ * run preview, then the import; the imported users are listed right away with their one-time
+ * passwords (also downloadable as Excel).
  */
 export function ImportTab({ onImported, groupId }: ImportTabProps) {
   const { t } = useTranslation();
@@ -32,14 +35,15 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportResult | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"check" | "run" | null>(null);
+  const busy = pending !== null;
   const [error, setError] = useState<unknown>(null);
   const [localError, setLocalError] = useState("");
   const mounted = useMountedRef();
 
   const send = async (dryRun: boolean) => {
     if (!file) return;
-    setBusy(true);
+    setPending(dryRun ? "check" : "run");
     setError(null);
     setLocalError("");
     try {
@@ -68,7 +72,7 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
     } catch (cause) {
       if (mounted.current) setError(cause);
     } finally {
-      if (mounted.current) setBusy(false);
+      if (mounted.current) setPending(null);
     }
   };
 
@@ -137,27 +141,36 @@ export function ImportTab({ onImported, groupId }: ImportTabProps) {
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="button-row">
         <button type="button" className="secondary" onClick={() => void send(true)} disabled={!file || busy}>
-          {busy && !preview ? t("common.loading") : t("import.check")}
+          {pending === "check" ? t("common.loading") : t("import.check")}
         </button>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => void send(false)}
-          disabled={!file || !preview || fatal || preview.created + preview.memberships_added === 0 || busy}
+          disabled={!file || busy || (preview !== null && (fatal || preview.created + preview.memberships_added === 0))}
         >
-          {busy && preview ? t("import.importing") : t("import.run")}
+          {pending === "run" ? t("import.importing") : t("import.run")}
         </button>
       </div>
       {preview && <ImportSummary result={preview} />}
       {result && (
         <>
           <ImportSummary result={result} />
+          {result.students.length > 0 && <ImportedStudents students={result.students} />}
           {result.credentials.length > 0 && (
             <>
               <Alert tone="warning">{t("import.credentialsOnce", { count: result.credentials.length })}</Alert>
-              <button type="button" className="btn btn-primary" onClick={downloadCredentials}>
-                {t("import.downloadCredentials")}
-              </button>
+              <div className="button-row">
+                <button type="button" className="btn btn-primary" onClick={downloadCredentials}>
+                  {t("import.downloadCredentials")}
+                </button>
+                <PrintAccessCards
+                  cards={result.students.flatMap((student) =>
+                    student.temporary_password ? [{ full_name: student.full_name, email: student.email, password: student.temporary_password }] : [],
+                  )}
+                  expiresAt={result.temporary_password_expires_at}
+                />
+              </div>
             </>
           )}
         </>

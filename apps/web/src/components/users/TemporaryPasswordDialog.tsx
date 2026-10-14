@@ -2,15 +2,19 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { User } from "../../api";
+import { formatDate } from "../../lib/format";
+import { PrintAccessCards } from "./AccessCards";
 
 interface TemporaryPasswordDialogProps {
   user: User | null;
   password: string | null;
+  /** Until when the password is valid (null — no limit). */
+  expiresAt?: string | null;
   onClose: () => void;
 }
 
 /** Shows a generated temporary password exactly once (the server keeps only its hash). */
-export function TemporaryPasswordDialog({ user, password, onClose }: TemporaryPasswordDialogProps) {
+export function TemporaryPasswordDialog({ user, password, expiresAt = null, onClose }: TemporaryPasswordDialogProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -63,9 +67,13 @@ export function TemporaryPasswordDialog({ user, password, onClose }: TemporaryPa
             </button>
           </p>
           <p className="muted">{t("users.temporary.once")}</p>
+          {expiresAt && <p className="muted">{t("users.temporary.validUntil", { date: formatDate(expiresAt) })}</p>}
         </div>
       )}
       <div className="dialog-actions">
+        {user && password && (
+          <PrintAccessCards cards={[{ full_name: user.full_name, email: user.email, password }]} expiresAt={expiresAt} />
+        )}
         <button type="button" className="btn btn-primary" onClick={onClose} autoFocus>
           {t("users.temporary.done")}
         </button>

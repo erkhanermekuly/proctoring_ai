@@ -39,6 +39,7 @@ from app.security import (
     create_mfa_challenge,
     create_token_pair,
     decode_token,
+    temporary_password_expired,
     token_hash,
     verify_password_async,
 )
@@ -144,6 +145,23 @@ async def login(
         )
         await db.commit()
         raise invalid_credentials()
+    # Истёкший временный пароль сообщается только после верного пароля (без утечки сведений).
+    if user.must_change_password and temporary_password_expired(user.temporary_password_expires_at):
+        add_audit_log(
+            db,
+            request=request,
+            action="auth.login_failed",
+            object_type="user",
+            organization_id=user.organization_id,
+            object_id=user.id,
+            new_values={"reason": "temporary_password_expired"},
+        )
+        await db.commit()
+        raise api_error(
+            status.HTTP_401_UNAUTHORIZED,
+            "TEMPORARY_PASSWORD_EXPIRED",
+            "The temporary password has expired; ask your teacher or administrator for a new one",
+        )
     if user.mfa_enabled_at is not None:
         challenge = create_mfa_challenge(
             user_id=user.id, organization_id=user.organization_id, token_version=user.token_version

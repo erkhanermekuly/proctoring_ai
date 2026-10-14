@@ -21,7 +21,7 @@ from app.exam_group_assignments import assign_group_exams
 from app.models import AuditLog, Role, User, UserGroup, UserRole, UserStatus
 from app.password_policy import ensure_password_policy
 from app.schemas import AuditLogResponse, UserCreateRequest, UserListResponse, UserResponse
-from app.security import hash_password_async
+from app.security import hash_password_async, temporary_password_deadline
 from app.user_admin_api import router as user_admin_router
 
 router = APIRouter(prefix="/admin", tags=["administration"])
@@ -194,6 +194,9 @@ async def create_user(
         password_hash=encoded,
         roles=roles,
         must_change_password=payload.must_change_password,
+        temporary_password_expires_at=(
+            temporary_password_deadline() if payload.must_change_password else None
+        ),
     )
     db.add(user)
     try:

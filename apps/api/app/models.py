@@ -210,6 +210,10 @@ class User(Base):
     status: Mapped[str] = mapped_column(String(20), default=UserStatus.ACTIVE)
     token_version: Mapped[int] = mapped_column(default=0)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    # До какого момента действует выданный временный пароль (NULL — бессрочно или не выдан).
+    temporary_password_expires_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime, nullable=True
+    )
     password_changed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # TOTP: секрет хранится зашифрованным (app.integration_secrets), коды восстановления —

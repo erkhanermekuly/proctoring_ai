@@ -115,6 +115,7 @@ async def change_password(
     user = await load_user_for_update(db, principal.user.id)
     user.password_hash = encoded
     user.must_change_password = False
+    user.temporary_password_expires_at = None
     user.password_changed_at = utc_now()
     # token_version: прочие access-токены недействительны сразу; refresh-семьи отозваны.
     user.token_version = int(user.token_version or 0) + 1

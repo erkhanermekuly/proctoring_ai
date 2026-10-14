@@ -13,14 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.accounts import groups_by_user, user_response
+from app.accounts import end_all_sessions, groups_by_user, user_response
 from app.admin_api import filtered_users, like_pattern
 from app.audit import add_audit_log
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.exam_group_assignments import assign_group_exams
-from app.models import Group, Role, User, UserGroup, UserRole, UserStatus
+from app.models import ExamGroupAssignment, Group, Role, User, UserGroup, UserRole, UserStatus
 from app.password_policy import ensure_password_policy
 from app.schemas import UserListResponse
 from app.schemas_accounts import (
@@ -32,13 +32,16 @@ from app.schemas_accounts import (
     GroupStudentCreateRequest,
     GroupStudentCreateResponse,
     GroupUpdateRequest,
+    TemporaryPasswordResponse,
     UserImportResponse,
 )
 from app.security import (
     generate_temporary_password,
     hash_password_async,
     hash_temporary_password_async,
+    temporary_password_deadline,
 )
+from app.student_release import release_orphan_student
 from app.user_import_api import router as import_router
 
 router = APIRouter(prefix="/admin", tags=["groups"])
@@ -130,6 +133,26 @@ async def ensure_students(db: AsyncSession, organization_id: str, user_ids: list
             "Only active students can be added to your group",
             user_ids=others[:50],
         )
+
+
+async def release_student(
+    db: AsyncSession, request: Request, principal: Principal, user_id: str, group_id: str
+) -> bool:
+    """Освобождает e-mail студента без групп (см. app.student_release) и пишет аудит."""
+    released = await release_orphan_student(db, principal.organization_id, user_id)
+    if released is None:
+        return False
+    add_audit_log(
+        db,
+        request=request,
+        action="user.deleted" if released == "deleted" else "user.archived",
+        object_type="user",
+        organization_id=principal.organization_id,
+        actor_id=principal.user.id,
+        object_id=user_id,
+        new_values={"reason": "removed_from_groups", "group_id": group_id},
+    )
+    return True
 
 
 def group_exists() -> Exception:
@@ -255,12 +278,14 @@ async def delete_group(
     principal: Principal = Depends(require_permission(ALL_GROUPS, OWN_GROUPS)),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
-    """Удаляет группу и членство; назначения экзаменов (по студентам) не затрагиваются."""
+    """Удаляет группу, членство и постоянные назначения экзаменов группе; назначения
+    экзаменов студентам (exam_assignments) не затрагиваются."""
     actor_id, organization_id = principal.user.id, principal.organization_id
     group = await load_managed_group(db, principal, group_id)
     members = await member_count(db, group_id)
     old_values = {"name": group.name, "code": group.code, "member_count": members}
     await db.execute(delete(UserGroup).where(UserGroup.group_id == group_id))
+    await db.execute(delete(ExamGroupAssignment).where(ExamGroupAssignment.group_id == group_id))
     await db.delete(group)
     add_audit_log(
         db,
@@ -285,7 +310,7 @@ async def list_members(
     principal: Principal = Depends(require_permission("users.read")),
     db: AsyncSession = Depends(get_db),
 ) -> UserListResponse:
-    await load_group(db, principal.organization_id, group_id)
+    group = await load_group(db, principal.organization_id, group_id)
     detailed = "users.manage" in principal.permissions
     statement = filtered_users(
         principal.organization_id,
@@ -305,12 +330,13 @@ async def list_members(
         )
     )
     groups = await groups_by_user(db, [user.id for user in users]) if detailed else {}
-    return UserListResponse(
-        items=[user_response(u, groups=groups.get(u.id), detailed=detailed) for u in users],
-        total=int(total or 0),
-        limit=limit,
-        offset=offset,
-    )
+    items = [user_response(u, groups=groups.get(u.id), detailed=detailed) for u in users]
+    if not detailed and may_manage(principal, group):
+        # Владелец группы видит, кто ещё не сменил выданный пароль и не истёк ли он.
+        for item, user in zip(items, users, strict=True):
+            item.must_change_password = bool(user.must_change_password)
+            item.temporary_password_expires_at = user.temporary_password_expires_at
+    return UserListResponse(items=items, total=int(total or 0), limit=limit, offset=offset)
 
 
 @router.post("/groups/{group_id}/members", response_model=GroupMembersResult)
@@ -396,7 +422,8 @@ async def create_student_in_group(
 ) -> GroupStudentCreateResponse:
     """Новая учётная запись студента сразу в группе. Роль всегда STUDENT; при первом входе
     студент меняет пароль и снимает эталон лица. Существующий e-mail — 409 USER_EXISTS
-    (такого студента добавляют в группу через /members, его учётная запись не меняется)."""
+    (такого студента добавляют в группу через /members, его учётная запись не меняется);
+    исключение — студент без групп: его адрес освобождается (app.student_release)."""
     actor_id, organization_id = principal.user.id, principal.organization_id
     await load_managed_group(db, principal, group_id)
     email = str(payload.email).lower()
@@ -410,6 +437,9 @@ async def create_student_in_group(
     existing = await db.scalar(
         select(User.id).where(User.organization_id == organization_id, User.email == email)
     )
+    # Студент, исключённый из всех групп, освобождает адрес: создаём учётную запись заново.
+    if existing is not None and await release_student(db, request, principal, existing, group_id):
+        existing = None
     if existing is not None:
         raise api_error(
             status.HTTP_409_CONFLICT, "USER_EXISTS", "User already exists", user_id=existing
@@ -430,7 +460,9 @@ async def create_student_in_group(
         password_hash=encoded,
         roles=[role],
         must_change_password=True,
+        temporary_password_expires_at=temporary_password_deadline(),
     )
+    expires_at = user.temporary_password_expires_at
     db.add(user)
     try:
         await db.flush()
@@ -463,6 +495,75 @@ async def create_student_in_group(
         full_name=full_name,
         group_id=group_id,
         temporary_password=temporary,
+        expires_at=expires_at,
+    )
+
+
+@router.post(
+    "/groups/{group_id}/members/{user_id}/password-reset",
+    response_model=TemporaryPasswordResponse,
+)
+async def reset_member_password(
+    group_id: str,
+    user_id: str,
+    request: Request,
+    principal: Principal = Depends(require_permission(ALL_GROUPS, OWN_GROUPS)),
+    db: AsyncSession = Depends(get_db),
+) -> TemporaryPasswordResponse:
+    """Новый временный пароль участнику группы (студент потерял или забыл пароль). Только
+    активному студенту без других ролей: преподаватель не может так получить доступ к учётной
+    записи сотрудника. Пароль показывается один раз, при входе его нужно сменить; все сеансы
+    студента завершаются."""
+    actor_id, organization_id = principal.user.id, principal.organization_id
+    await load_managed_group(db, principal, group_id)
+    user = await db.scalar(
+        select(User)
+        .join(UserGroup, UserGroup.user_id == User.id)
+        .where(
+            UserGroup.group_id == group_id,
+            User.id == user_id,
+            User.organization_id == organization_id,
+        )
+        .options(selectinload(User.roles))
+    )
+    if user is None:
+        raise api_error(status.HTTP_404_NOT_FOUND, "MEMBER_NOT_FOUND", "Not a member of the group")
+    if {role.code for role in user.roles} != {STUDENT_ROLE}:
+        raise api_error(
+            status.HTTP_403_FORBIDDEN,
+            "USER_NOT_STUDENT",
+            "Only a student's password can be reset from a group",
+        )
+    if user.status != UserStatus.ACTIVE:
+        raise api_error(status.HTTP_409_CONFLICT, "USER_NOT_ACTIVE", "The user is blocked")
+    temporary = generate_temporary_password()
+    # Хеширование (облегчённый Argon2id для случайного пароля) — без открытой транзакции.
+    await db.commit()
+    encoded = await hash_temporary_password_async(temporary)
+    await load_managed_group(db, principal, group_id)
+    user = await db.scalar(
+        select(User).where(User.id == user_id, User.organization_id == organization_id)
+    )
+    if user is None:  # pragma: no cover - удалён, пока хешировался пароль
+        raise api_error(status.HTTP_404_NOT_FOUND, "MEMBER_NOT_FOUND", "Not a member of the group")
+    user.password_hash = encoded
+    user.must_change_password = True
+    user.temporary_password_expires_at = temporary_password_deadline()
+    expires_at = user.temporary_password_expires_at
+    await end_all_sessions(db, user)
+    add_audit_log(
+        db,
+        request=request,
+        action="user.password_reset",
+        object_type="user",
+        organization_id=organization_id,
+        actor_id=actor_id,
+        object_id=user_id,
+        new_values={"must_change_password": True, "group_id": group_id, "source": "group"},
+    )
+    await db.commit()
+    return TemporaryPasswordResponse(
+        user_id=user_id, temporary_password=temporary, expires_at=expires_at
     )
 
 
@@ -490,6 +591,8 @@ async def remove_member(
             object_id=group_id,
             old_values={"user_id": user_id},
         )
+        # Исключённый из последней группы студент удаляется, его e-mail снова свободен.
+        await release_student(db, request, principal, user_id, group_id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

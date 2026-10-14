@@ -54,6 +54,8 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
       "user.password_reset",
       "user.mfa_reset",
       "user.face_reset",
+      "user.deleted",
+      "user.archived",
       "users.imported",
     ],
   },

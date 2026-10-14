@@ -4353,6 +4353,18 @@
             "title": "Email",
             "type": "string"
           },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "full_name": {
             "title": "Full Name",
             "type": "string"
@@ -10231,6 +10243,18 @@
       "TemporaryPasswordResponse": {
         "description": "Временный пароль показывается администратору один раз.",
         "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
           "must_change_password": {
             "default": true,
             "title": "Must Change Password",
@@ -10573,6 +10597,26 @@
           "skipped": {
             "title": "Skipped",
             "type": "integer"
+          },
+          "students": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/UserImportStudent"
+            },
+            "title": "Students",
+            "type": "array"
+          },
+          "temporary_password_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary Password Expires At"
           }
         },
         "required": [
@@ -10585,6 +10629,50 @@
           "credentials"
         ],
         "title": "UserImportResponse",
+        "type": "object"
+      },
+      "UserImportStudent": {
+        "description": "Студент, попавший в систему при импорте: CREATED — новая учётная запись (пароль\nпоказывается один раз, если его сгенерировал сервер), ADDED — существующий студент,\nдобавленный в группу (пароль не меняется).",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "ADDED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "temporary_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary Password"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "full_name",
+          "status"
+        ],
+        "title": "UserImportStudent",
         "type": "object"
       },
       "UserListResponse": {
@@ -10704,6 +10792,18 @@
           "status": {
             "title": "Status",
             "type": "string"
+          },
+          "temporary_password_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temporary Password Expires At"
           }
         },
         "required": [
@@ -11465,7 +11565,7 @@
     },
     "/api/v1/admin/groups/{group_id}": {
       "delete": {
-        "description": "Удаляет группу и членство; назначения экзаменов (по студентам) не затрагиваются.",
+        "description": "Удаляет группу, членство и постоянные назначения экзаменов группе; назначения\nэкзаменов студентам (exam_assignments) не затрагиваются.",
         "operationId": "delete_group_api_v1_admin_groups__group_id__delete",
         "parameters": [
           {
@@ -11807,9 +11907,66 @@
         ]
       }
     },
+    "/api/v1/admin/groups/{group_id}/members/{user_id}/password-reset": {
+      "post": {
+        "description": "Новый временный пароль участнику группы (студент потерял или забыл пароль). Только\nактивному студенту без других ролей: преподаватель не может так получить доступ к учётной\nзаписи сотрудника. Пароль показывается один раз, при входе его нужно сменить; все сеансы\nстудента завершаются.",
+        "operationId": "reset_member_password_api_v1_admin_groups__group_id__members__user_id__password_reset_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "group_id",
+            "required": true,
+            "schema": {
+              "title": "Group Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryPasswordResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reset Member Password",
+        "tags": [
+          "groups"
+        ]
+      }
+    },
     "/api/v1/admin/groups/{group_id}/students": {
       "post": {
-        "description": "Новая учётная запись студента сразу в группе. Роль всегда STUDENT; при первом входе\nстудент меняет пароль и снимает эталон лица. Существующий e-mail — 409 USER_EXISTS\n(такого студента добавляют в группу через /members, его учётная запись не меняется).",
+        "description": "Новая учётная запись студента сразу в группе. Роль всегда STUDENT; при первом входе\nстудент меняет пароль и снимает эталон лица. Существующий e-mail — 409 USER_EXISTS\n(такого студента добавляют в группу через /members, его учётная запись не меняется);\nисключение — студент без групп: его адрес освобождается (app.student_release).",
         "operationId": "create_student_in_group_api_v1_admin_groups__group_id__students_post",
         "parameters": [
           {

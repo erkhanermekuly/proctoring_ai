@@ -113,6 +113,8 @@ class UserResponse(BaseModel):
     permissions: list[str] = Field(default_factory=list)
     created_at: datetime
     must_change_password: bool = False
+    # Срок временного пароля; вместе с must_change_password — администраторам и владельцу группы.
+    temporary_password_expires_at: datetime | None = None
     mfa_enabled: bool = False
     mfa_required: bool = False
     # Эталон лица: сохранён ли и обязателен ли он для ролей пользователя.

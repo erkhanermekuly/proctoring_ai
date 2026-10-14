@@ -17,8 +17,13 @@ from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.exam_group_assignments import assign_group_exams
 from app.models import Group, Role, User, UserGroup
-from app.schemas_accounts import UserImportCredential, UserImportError, UserImportResponse
-from app.security import generate_temporary_password
+from app.schemas_accounts import (
+    UserImportCredential,
+    UserImportError,
+    UserImportResponse,
+    UserImportStudent,
+)
+from app.security import generate_temporary_password, temporary_password_deadline
 from app.user_import import (
     MAX_IMPORT_BYTES,
     ImportRow,
@@ -129,6 +134,7 @@ async def import_users(
         )
     await db.commit()  # хеширование — без открытой транзакции
     generated = {row.email: generate_temporary_password() for row in to_create if not row.password}
+    expires_at = temporary_password_deadline()
     hashes = await hash_all(
         [(row.password or generated[row.email], row.password is None) for row in to_create]
     )
@@ -139,9 +145,19 @@ async def import_users(
             groups[name.lower()] = group
         await db.flush()
         created_ids: list[str] = []
+        students: list[UserImportStudent] = []
         for row, encoded in zip(to_create, hashes, strict=True):
             # id задаётся заранее: членство и аудит без flush на каждую строку.
             user_id = str(uuid.uuid4())
+            students.append(
+                UserImportStudent(
+                    user_id=user_id,
+                    email=row.email,
+                    full_name=row.full_name,
+                    status="CREATED",
+                    temporary_password=generated.get(row.email),
+                )
+            )
             db.add(
                 User(
                     id=user_id,
@@ -151,6 +167,7 @@ async def import_users(
                     password_hash=encoded,
                     roles=[roles[row.role]],
                     must_change_password=True,
+                    temporary_password_expires_at=expires_at,
                 )
             )
             created_ids.append(user_id)
@@ -213,4 +230,6 @@ async def import_users(
             for row in to_create
             if row.email in generated
         ],
+        students=sorted(students, key=lambda item: item.full_name),
+        temporary_password_expires_at=expires_at if to_create else None,
     )

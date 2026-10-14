@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     jwt_issuer: str = "proctoring-api"
     access_token_minutes: int = 15
     refresh_token_days: int = 7
+    # Срок действия выданного временного (одноразового) пароля, дней; 0 — бессрочно.
+    temporary_password_ttl_days: int = Field(default=7, ge=0, le=365)
     refresh_cookie_name: str = "proctoring_refresh"
     # None → Secure вне development. Явное значение нужно для TLS-терминации на прокси.
     cookie_secure: bool | None = None

@@ -197,7 +197,7 @@ export function UsersTab({ currentUser, groups, createOpen, onCreateOpenChange }
           reload();
         }}
       />
-      <TemporaryPasswordDialog user={temporary?.user ?? null} password={temporary?.password.temporary_password ?? null} onClose={closeTemporary} />
+      <TemporaryPasswordDialog user={temporary?.user ?? null} password={temporary?.password.temporary_password ?? null} expiresAt={temporary?.password.expires_at} onClose={closeTemporary} />
     </>
   );
 }

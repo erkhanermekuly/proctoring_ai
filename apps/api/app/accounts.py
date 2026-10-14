@@ -189,6 +189,7 @@ def user_response(
     )
     if detailed:
         response.must_change_password = bool(user.must_change_password)
+        response.temporary_password_expires_at = user.temporary_password_expires_at
         response.mfa_enabled = user.mfa_enabled_at is not None
         response.mfa_required = user_requires_mfa(user)
         response.face_enrolled = user.face_enrolled_at is not None

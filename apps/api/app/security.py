@@ -88,6 +88,20 @@ async def hash_temporary_password_async(password: str) -> str:
     return await run_in_threadpool(_temporary_password_hash.hash, password)
 
 
+def temporary_password_deadline() -> datetime | None:
+    """Срок действия нового временного пароля (TEMPORARY_PASSWORD_TTL_DAYS; 0 — бессрочно)."""
+    days = get_settings().temporary_password_ttl_days
+    return datetime.now(UTC) + timedelta(days=days) if days else None
+
+
+def temporary_password_expired(expires_at: datetime | None) -> bool:
+    if expires_at is None:
+        return False
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    return expires_at <= datetime.now(UTC)
+
+
 def generate_temporary_password() -> str:
     """Временный пароль (≈95 бит): четыре группы по 4 символа, например ``Kq7m-x9Pt-…``."""
     groups = [
