@@ -6,7 +6,7 @@
 .picker-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; max-height: 320px; overflow: auto; }
 .picker-list .choice { padding: 9px 12px; }
 .policy-list, .connections { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.policy-list li, .connections li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 12px; flex-wrap: wrap; }
+.policy-list li, .connections li { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: var(--radius-xs); padding: 12px; flex-wrap: wrap; }
 .policy-list b, .policy-list small, .connections b, .connections small, .connections code { display: block; }
 .policy-list b, .connections b { font-size: 13px; }
 .policy-list small, .connections small { font-size: 12px; color: var(--muted); margin-top: 3px; }

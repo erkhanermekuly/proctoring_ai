@@ -30,6 +30,8 @@ from app.logging_config import correlation_id_var
 # AuditLog.correlation_id — String(64); произвольный заголовок не должен ломать запись аудита.
 CORRELATION_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 CORRELATION_HEADER = b"x-correlation-id"
+# Шлюз ставит заголовок всем ответам; API ставит его сам — на случай прямого обращения к нему.
+NOSNIFF_HEADER = (b"x-content-type-options", b"nosniff")
 # Пробы балансировщика/healthcheck пишутся в access-лог на уровне DEBUG (метрики — всегда).
 QUIET_ROUTES = frozenset({"/api/v1/health", "/api/v1/ready"})
 # Метод от клиента — произвольный токен: в метки попадают только стандартные.
@@ -129,6 +131,8 @@ def _with_correlation_header(message: Message, correlation_id: str) -> None:
         if key.lower() != CORRELATION_HEADER
     ]
     headers.append((CORRELATION_HEADER, correlation_id.encode("latin-1")))
+    if not any(key.lower() == NOSNIFF_HEADER[0] for key, _ in headers):
+        headers.append(NOSNIFF_HEADER)
     message["headers"] = headers
 
 
@@ -203,6 +207,7 @@ class CorrelationIdMiddleware:
                         (b"content-length", str(len(body)).encode()),
                         (b"cache-control", b"no-store"),
                         (CORRELATION_HEADER, correlation_id.encode("latin-1")),
+                        NOSNIFF_HEADER,
                     ],
                 }
             )

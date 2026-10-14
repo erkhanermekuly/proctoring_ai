@@ -67,6 +67,7 @@ SSL_CERT_FILE=infra/tls/certs/ca.crt k6 run -e PROFILE=pilot tests/load/k6-proct
 ## Структура
 
 - `apps/web` — React/TypeScript интерфейс и конфигурация шлюза nginx (`nginx.conf`, `nginx/`).
+- `apps/web/src/design` — дизайн-система «Өрнек» (токены, шрифт, иконки, орнамент, компоненты; docs/design/README.md), галерея — `apps/web/design.html` на dev-сервере.
 - `apps/api` — FastAPI backend, Alembic-миграции, фоновый worker `app.maintenance`.
 - `infra/docker` — Compose (`compose.yml`, `compose.ha.yml`, `compose.offline.yml`), сборка MinIO/mc/backup-tools из исходников, init-скрипт MySQL.
 - `infra/tls` — локальный CA и серверный сертификат, deploy-hook certbot.

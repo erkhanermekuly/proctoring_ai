@@ -118,7 +118,7 @@ export function GroupsTab({ groups, canCreate, studentsOnly = false, onChanged }
             <EmptyState compact text={t("groups.none")} />
           ) : (
             <div className="ap-table-scroll">
-              <table className="ap-table">
+              <table className="ap-table ap-groups-table">
                 <caption className="sr-only">{t("groups.list")}</caption>
                 <thead>
                   <tr>
@@ -150,7 +150,7 @@ export function GroupsTab({ groups, canCreate, studentsOnly = false, onChanged }
                         <span className="row-buttons ap-row-buttons">
                           <button
                             type="button"
-                            className={group.id === selectedId ? "tonal small" : "secondary small"}
+                            className="secondary small"
                             aria-pressed={group.id === selectedId}
                             aria-label={t("groups.openMembers", { name: group.name })}
                             onClick={() => setSelectedId(group.id)}

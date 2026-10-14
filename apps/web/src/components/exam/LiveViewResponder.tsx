@@ -9,6 +9,8 @@ import { Icon } from "../Icon";
 interface LiveViewResponderProps {
   sessionId: string;
   getStreams: () => LiveStreams;
+  /** Кто сейчас смотрит (ФИО проверяющих): окно «Ваша камера» показывает это прямо на видео. */
+  onViewers?: (names: string[]) => void;
 }
 
 /**
@@ -16,14 +18,19 @@ interface LiveViewResponderProps {
  * already uses; the video goes directly to the proctor and is not recorded. While someone watches,
  * the student sees who — the view is never hidden from them.
  */
-export function LiveViewResponder({ sessionId, getStreams }: LiveViewResponderProps) {
+export function LiveViewResponder({ sessionId, getStreams, onViewers }: LiveViewResponderProps) {
   const { t } = useTranslation();
   const [viewers, setViewers] = useState<string[]>([]);
   const streamsRef = useRef(getStreams);
   streamsRef.current = getStreams;
+  const viewersRef = useRef(onViewers);
+  viewersRef.current = onViewers;
 
   useEffect(() => {
-    const responder = new LiveResponder(sessionId, () => streamsRef.current(), setViewers);
+    const responder = new LiveResponder(sessionId, () => streamsRef.current(), (names) => {
+      setViewers(names);
+      viewersRef.current?.(names);
+    });
     const onMessage = (event: Event) => {
       const detail = (event as CustomEvent<{ sessionId: string; message: SocketMessage }>).detail;
       if (detail?.sessionId !== sessionId || detail.message.type !== "live.signal") return;

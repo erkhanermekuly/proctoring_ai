@@ -1,0 +1,25 @@
+/* Галерея дизайн-системы (design.html, только dev): разметка самой галереи. */
+.g-page { max-width: 1280px; margin: 0 auto; padding: 32px 32px 80px; display: flex; flex-direction: column; gap: 40px; }
+.g-head { display: flex; align-items: center; gap: 16px; }
+.g-head h1 { margin: 0; font-size: 28px; }
+.g-head p { margin: 0; color: var(--muted); }
+.g-section { display: flex; flex-direction: column; gap: 16px; }
+.g-section > h2 { margin: 0; font-size: 20px; }
+.g-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.g-swatch { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.g-swatch span:first-child { height: 56px; border-radius: var(--radius-sm); border: 1px solid rgb(0 0 0 / 0.06); }
+.g-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.g-icon { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+.g-icon > div { display: flex; gap: 10px; align-items: center; color: var(--text); }
+.g-icon .accent { color: var(--accent); }
+.g-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.g-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 24px; box-shadow: var(--shadow); }
+.g-dark { background: linear-gradient(150deg, var(--kok-700), var(--kok-900)); color: #fff; border-radius: var(--radius-md); padding: 32px; min-height: 240px; display: grid; place-items: center; }
+.g-type > * { margin: 0 0 8px; }
+.g-sizes { display: flex; gap: 24px; align-items: flex-end; }
+.g-sizes figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.g-stack { display: flex; flex-direction: column; gap: 14px; }
+.g-stack h3 { margin: 10px 0 0; font-size: 14px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.g-intro-stage { background: radial-gradient(120% 90% at 50% 40%, var(--kok-900) 0%, #06161c 55%, #030a0d 100%); border-radius: var(--radius-md); padding: 0; aspect-ratio: 2 / 1; display: grid; place-items: center; overflow: hidden; }
+.g-intro-stage .hands-scene { width: 100%; height: 100%; }
+.g-intro-stage.orn-carpet::before { opacity: 0.08; }

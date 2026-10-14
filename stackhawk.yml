@@ -1,0 +1,47 @@
+# HawkScan (StackHawk DAST) для API прокторинга.
+# Цель — изолированный экземпляр API из рабочего дерева с отдельной базой, НЕ рабочий стенд:
+# скан создаёт и удаляет пользователей, группы и экзамены.
+# Запуск: APP_HOST=http://127.0.0.1:8099 HAWK_SCAN_USERNAME=... HAWK_SCAN_PASSWORD=... hawk scan
+# Пользователь скана — преподаватель (не администратор) организации hawk-test.
+app:
+  applicationId: ${APP_ID:e140a422-aa28-4a1d-b972-e3be764cd430}
+  env: ${APP_ENV:Development}
+  host: ${APP_HOST:http://127.0.0.1:8099}
+  # Схему отдаёт сам API (вне production).
+  openApiConf:
+    path: /api/v1/openapi.json
+  excludePaths:
+    # Выход и смена собственного пароля обрывают сессию скана.
+    - "/api/v1/auth/logout"
+    - "/api/v1/account/password"
+  authentication:
+    usernamePassword:
+      type: JSON
+      loginPath: /api/v1/auth/login
+      usernameField: email
+      passwordField: password
+      scanUsername: ${HAWK_SCAN_USERNAME}
+      scanPassword: ${HAWK_SCAN_PASSWORD}
+      otherParams:
+        - name: organization_slug
+          val: hawk-test
+    tokenExtraction:
+      type: TOKEN_PATH
+      value: "$.access_token"
+    tokenAuthorization:
+      type: HEADER
+      value: Authorization
+      tokenType: Bearer
+      isJWT: true
+    testPath:
+      path: /api/v1/auth/me
+      success: ".*200.*"
+tags:
+  - name: _STACKHAWK_AGENT
+    value: ${HAWK_AGENT:none}
+  - name: _STACKHAWK_GIT_COMMIT_SHA
+    value: ${COMMIT_SHA:none}
+  - name: _STACKHAWK_GIT_BRANCH
+    value: ${BRANCH_NAME:none}
+  - name: git_origin
+    value: erkhanermekuly/proctoring_ai

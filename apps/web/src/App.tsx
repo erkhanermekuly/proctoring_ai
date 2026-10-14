@@ -3,8 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import { api, auth, isTransient, type User } from "./api";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { IntroSplash } from "./components/IntroSplash";
 import { Shell, type NavItem } from "./components/Shell";
 import { CurrentUserContext } from "./lib/currentUser";
+import { shouldPlayIntro } from "./lib/intro";
 import { NavigationContext, type NavigationParams } from "./lib/navigation";
 import { ExamModeProvider } from "./lib/examMode";
 import { useExamMode } from "./lib/examModeContext";
@@ -12,6 +14,7 @@ import { PERMISSIONS, can, hasRole } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { BrandMark } from "./components/BrandLogo";
+import { OrnRosette } from "./design/ornament/Ornament";
 
 // Разделы загружаются по требованию: студент на слабом канале не скачивает код страниц
 // персонала (мониторинг, авторинг, проверка, администрирование).
@@ -68,6 +71,8 @@ function AppContent() {
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<View>("overview");
   const [viewParams, setViewParams] = useState<NavigationParams>({});
+  // Заставка «две руки» — один раз за сеанс, только до входа (restored-сессия идёт сразу в приложение).
+  const [intro, setIntro] = useState(shouldPlayIntro);
   const phaseRef = useRef<Phase>("booting");
   const loggingOut = useRef(false);
   phaseRef.current = phase;
@@ -170,10 +175,16 @@ function AppContent() {
     [activeView, viewParams, examMode.active],
   );
 
+  const splash = intro && (phase === "booting" || phase === "anonymous") ? <IntroSplash onDone={() => setIntro(false)} /> : null;
+
   if (phase === "booting") {
     return (
       <div className="boot" role="status">
-        <BrandMark size={64} />
+        {splash}
+        <div className="boot-art">
+          <OrnRosette size={132} className="spin" />
+          <BrandMark size={52} />
+        </div>
         <p>{t("app.loading")}</p>
       </div>
     );
@@ -182,7 +193,10 @@ function AppContent() {
   if (phase === "offline") {
     return (
       <div className="boot" role="alert">
-        <BrandMark size={64} />
+        <div className="boot-art">
+          <OrnRosette size={132} />
+          <BrandMark size={52} />
+        </div>
         <h1>{t("app.offlineTitle")}</h1>
         <p>{t("app.offlineText")}</p>
         <button type="button" className="btn btn-primary" onClick={() => void boot()}>
@@ -194,14 +208,17 @@ function AppContent() {
 
   if (phase === "anonymous" || !user) {
     return (
-      <LoginPage
-        notice={notice}
-        onSuccess={(me) => {
-          setNotice(null);
-          setUser(me);
-          setPhase("ready");
-        }}
-      />
+      <>
+        {splash}
+        <LoginPage
+          notice={notice}
+          onSuccess={(me) => {
+            setNotice(null);
+            setUser(me);
+            setPhase("ready");
+          }}
+        />
+      </>
     );
   }
 
@@ -229,7 +246,7 @@ function AppContent() {
             </div>
           }
         >
-          {activeView === "overview" && <OverviewPage user={user} go={setView} />}
+          {activeView === "overview" && <OverviewPage user={user} go={setView} sections={items} onOpen={(next) => navigation.navigate(next)} />}
           {activeView === "exam" && <StudentExam onOpenResults={() => setView("results")} />}
           {activeView === "results" && <MyResultsPage />}
           {activeView === "monitoring" && <Monitoring />}

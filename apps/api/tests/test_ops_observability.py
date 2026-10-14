@@ -137,6 +137,7 @@ def test_unhandled_exception_returns_json_500_with_correlation_id(
     assert response.status_code == 500
     assert response.headers["content-type"] == "application/json"
     assert response.headers["x-correlation-id"] == "corr-500"
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert response.json() == {
         "detail": {
             "code": "INTERNAL_ERROR",
@@ -177,6 +178,12 @@ def test_http_metrics_use_route_templates_and_bounded_labels() -> None:
     assert 'route="__unmatched__"' in exposition
     assert "no-such-endpoint" not in exposition
     assert "abc123" not in exposition
+
+
+def test_api_responses_forbid_mime_sniffing() -> None:
+    with TestClient(app) as test_client:
+        response = test_client.get("/api/v1/health")
+    assert response.headers.get_list("x-content-type-options") == ["nosniff"]
 
 
 def test_route_template_for_request_rejected_before_routing() -> None:

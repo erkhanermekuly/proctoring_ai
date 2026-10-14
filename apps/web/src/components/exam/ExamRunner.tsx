@@ -60,6 +60,8 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
   const limits = useMemo(() => attemptLimits(detail.exam), [detail.exam]);
   const autosave = useAutosave(sessionId, detail.answers, { valueMaxBytes: limits.answer_value_max_bytes });
   const [index, setIndex] = useState(0);
+  // Проверяющие, которые сейчас смотрят камеру студента (живой просмотр).
+  const [watchers, setWatchers] = useState<string[]>([]);
   const [flags, setFlags] = useState<Set<string>>(() => loadFlags(sessionId));
   const running = RUNNING_STATUSES.has(session.status);
   const { applyServerVersions, flush, clearLocal } = autosave;
@@ -184,7 +186,7 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
 
         <div className="runner-column">
           <div className="runner-notices">
-            <LiveViewResponder sessionId={sessionId} getStreams={proctoring.getLiveStreams} />
+            <LiveViewResponder sessionId={sessionId} getStreams={proctoring.getLiveStreams} onViewers={setWatchers} />
             <ProctorMessages sessionId={sessionId} identityMaxBytes={limits.identity_check_max_bytes} />
             <RunnerNotices session={session} auto={submission.auto} />
             {autosave.rejected.length > 0 && (
@@ -256,7 +258,7 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
         </div>
       </div>
 
-      {showCamera && <SelfCamera stream={proctoring.cameraStream} camera={proctoring.camera} alerts={proctoring.cameraAlerts} />}
+      {showCamera && <SelfCamera stream={proctoring.cameraStream} camera={proctoring.camera} alerts={proctoring.cameraAlerts} watchers={watchers} />}
 
       <SubmitDialog submit={submission} unanswered={unanswered} pending={autosave.pendingCount} flagged={flaggedCount} />
       <ConflictDialog

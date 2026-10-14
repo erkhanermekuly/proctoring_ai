@@ -14,6 +14,8 @@ import { OPEN_SESSION_STATUSES } from "../monitoring/proctoringMode";
 import { usePolling } from "../monitoring/usePolling";
 import { EventList } from "./EventList";
 import { IncidentCard } from "./IncidentCard";
+import { LiveBroadcast } from "../monitoring/live/LiveBroadcast";
+import "../../styles/live.css";
 import { RecordingPlayer } from "./RecordingPlayer";
 import { ReviewPlayer } from "./ReviewPlayer";
 import { downloadProtocol, fetchSessionReview } from "./reviewApi";
@@ -39,6 +41,8 @@ function dayMonth(value: string | null, language: string): string {
   return new Intl.DateTimeFormat(intlLocale(language), { day: "numeric", month: "long" }).format(millis);
 }
 
+const LIVE_STATUSES = new Set(["IN_PROGRESS", "TEMP_OFFLINE"]);
+
 /** Экран разбора одной попытки (макет Review): запись, список событий под ней, решения. */
 export function SessionReview({ sessionId }: { sessionId: string }) {
   const { t, i18n } = useTranslation();
@@ -51,9 +55,13 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [playerMode, setPlayerMode] = useState<"live" | "record">("live");
 
   const detail = data.data?.detail ?? null;
   const open = detail ? OPEN_SESSION_STATUSES.has(detail.session_status) : false;
+  // Прямой эфир: попытка идёт, у проверяющего есть право управлять ею, режим — не «Проверка по записи».
+  const liveAvailable = Boolean(detail && canControl && LIVE_STATUSES.has(detail.session_status) && detail.proctoring_mode !== "RECORDED_REVIEW");
+  const showLive = liveAvailable && playerMode === "live";
   // Идущая попытка: новые события появляются — данные и «сейчас» обновляются по таймеру.
   usePolling(
     () => {
@@ -185,7 +193,21 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
       <div className="review-layout">
         <section className="review-main" aria-label={t("review.player.title")}>
           <div className="review-card player-card">
-            {recording.length > 0 && range ? (
+            {liveAvailable && (
+              <div className="segmented player-mode" role="group" aria-label={t("live.review.modeLabel")}>
+                <button type="button" aria-pressed={playerMode === "live"} onClick={() => setPlayerMode("live")}>
+                  <span className="wall-live-dot" aria-hidden="true" />
+                  {t("live.review.live")}
+                </button>
+                <button type="button" aria-pressed={playerMode === "record"} onClick={() => setPlayerMode("record")}>
+                  <Icon name="replay" size={16} />
+                  {t("live.review.record")}
+                </button>
+              </div>
+            )}
+            {showLive ? (
+              <LiveBroadcast sessionId={sessionId} studentName={detail.student_name} />
+            ) : recording.length > 0 && range ? (
               <RecordingPlayer
                 sessionId={sessionId}
                 segments={recording}

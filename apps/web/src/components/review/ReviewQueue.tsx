@@ -23,7 +23,7 @@ const REFRESH_MS = 20_000;
 
 /**
  * Очередь «Разбор сессий»: попытки с событиями, сгруппированные по сессии, с фильтрами. Каждая
- * попытка — карточка Bootstrap (.card) в сетке .row / .col-sm-6 (styles/bootstrap.scss).
+ * попытка — карточка дизайн-системы (.card) в сетке .queue-grid (styles/review.css).
  */
 export function ReviewQueue() {
   const { t, i18n } = useTranslation();
@@ -93,7 +93,7 @@ export function ReviewQueue() {
         ) : items.length === 0 ? (
           <EmptyState compact text={bucket === "needs_review" && !examId && !eventType ? t("review.queue.emptyPending") : t("review.queue.empty")} />
         ) : (
-          <ul className="row g-3 queue-grid">
+          <ul className="queue-grid">
             {items.map((row) => (
               <QueueRow key={row.session_id} row={row} now={now} language={i18n.language} onOpen={() => navigate("review", { sessionId: row.session_id })} />
             ))}
@@ -122,7 +122,7 @@ function QueueRow({ row, now, language, onOpen }: QueueRowProps) {
   const titleId = useId();
   const groups = row.groups.length ? row.groups.map((group) => group.name).join(", ") : t("review.queue.noGroup");
   return (
-    <li className="col-sm-6">
+    <li className="queue-col">
       <article className="card queue-item" aria-labelledby={titleId}>
         <div className="card-body">
           <div className="queue-item-head">

@@ -7,6 +7,7 @@ import { useExamMode } from "../lib/examModeContext";
 import { initials } from "../lib/format";
 import { Icon, type IconName } from "./Icon";
 import { BrandMark, BrandName } from "./BrandLogo";
+import { SidebarArt } from "./SidebarArt";
 
 export interface NavItem<V extends string> {
   id: V;
@@ -128,7 +129,7 @@ export function Shell<V extends string>({ user, items, view, onNavigate, onLogou
       title={collapsed ? item.label : undefined}
       onClick={() => onNavigate(item.id)}
     >
-      <Icon name={item.icon} />
+      <Icon name={item.icon} variant={view === item.id ? "fill" : "outline"} />
       <span className="nav-label">{item.label}</span>
       {item.badge ? (
         <span className="nav-badge" aria-label={t("nav.badge", { count: item.badge })}>
@@ -142,7 +143,7 @@ export function Shell<V extends string>({ user, items, view, onNavigate, onLogou
   // (the student's open attempt) is not remounted.
   const immersive = examMode.immersive;
   return (
-    <div className={`app-shell${immersive ? " immersive" : ""}${collapsed ? " sidebar-collapsed" : ""}`}>
+    <div className={`app-shell app-enter${immersive ? " immersive" : ""}${collapsed ? " sidebar-collapsed" : ""}`}>
       <a className="skip-link" href="#main">
         {t("app.skipToContent")}
       </a>
@@ -184,6 +185,9 @@ export function Shell<V extends string>({ user, items, view, onNavigate, onLogou
               {t("nav.examLocked")}
             </p>
           )}
+          <div className="sidebar-art">
+            <SidebarArt />
+          </div>
         </aside>
       )}
       <div className="workspace">

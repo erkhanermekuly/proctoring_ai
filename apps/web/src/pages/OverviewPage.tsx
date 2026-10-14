@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import { api, type User } from "../api";
 import { Alert } from "../components/Alert";
 import { EmptyState } from "../components/EmptyState";
+import { Icon } from "../components/Icon";
 import { PageHeader } from "../components/PageHeader";
+import { SectionHub } from "../components/SectionHub";
+import type { NavItem } from "../components/Shell";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { useServiceStatus } from "../hooks/useServiceStatus";
@@ -17,6 +20,9 @@ export type OverviewTarget = "exam" | "monitoring";
 interface OverviewPageProps {
   user: User;
   go: (view: OverviewTarget) => void;
+  /** Пункты меню пользователя (те же права, что в боковом меню) — для кругового навигатора. */
+  sections?: NavItem<string>[];
+  onOpen?: (view: string) => void;
 }
 
 interface ReviewerSummary {
@@ -26,7 +32,8 @@ interface ReviewerSummary {
 }
 
 /** Every figure on this page comes from the API; nothing is invented. */
-export function OverviewPage({ user, go }: OverviewPageProps) {
+export function OverviewPage({ user, go, sections = [], onOpen }: OverviewPageProps) {
+  const hubItems = sections.filter((item) => item.id !== "overview");
   const { t, i18n } = useTranslation();
   // Как меню студента в App.tsx: по роли STUDENT, а не по праву sessions.self (оно есть и у
   // администратора, но раздела «Экзамены» у него нет — кнопка «Перейти к экзамену» не работала бы).
@@ -65,17 +72,28 @@ export function OverviewPage({ user, go }: OverviewPageProps) {
 
   return (
     <>
-      <PageHeader
-        eyebrow={t("overview.eyebrow")}
-        title={t("overview.greeting", { name: firstName(user.full_name) })}
-        intro={t("overview.intro")}
-        aside={<span className="date-chip">{formatDate(new Date(), i18n.language)}</span>}
-      />
+      <section className={`hub-hero orn-carpet${onOpen && hubItems.length > 0 ? "" : " plain"}`}>
+        <div className="hub-hero-text">
+          <PageHeader
+            eyebrow={t("overview.eyebrow")}
+            title={t("overview.greeting", { name: firstName(user.full_name) })}
+            intro={t("overview.intro")}
+            aside={<span className="date-chip">{formatDate(new Date(), i18n.language)}</span>}
+          />
+        </div>
+        {onOpen && hubItems.length > 0 && (
+          <div className="hub-hero-stage">
+            {/* Кадр «рука держит кольцо» (public/intro/hub-hand-hd.jpg): кольцо разделов парит над ладонью. */}
+            <img className="hub-hero-hand" src="/intro/hub-hand-hd.jpg" alt="" aria-hidden="true" decoding="async" />
+            <SectionHub items={hubItems} onOpen={onOpen} />
+          </div>
+        )}
+      </section>
       <div className="metric-grid">
         {student && (
           <article className="metric accent">
             <span className="metric-icon" aria-hidden="true">
-              ◉
+              <Icon name="exams" size={22} variant="fill" />
             </span>
             <div>
               <small>{t("overview.assignedExams")}</small>
@@ -87,7 +105,7 @@ export function OverviewPage({ user, go }: OverviewPageProps) {
         {reviewer && (
           <article className="metric accent">
             <span className="metric-icon" aria-hidden="true">
-              ◉
+              <Icon name="flag" size={22} variant="fill" />
             </span>
             <div>
               <small>{t("overview.needsReview")}</small>
@@ -98,7 +116,7 @@ export function OverviewPage({ user, go }: OverviewPageProps) {
         )}
         <article className="metric">
           <span className={`metric-icon ${services.state === "ok" ? "green" : ""}`} aria-hidden="true">
-            {services.state === "ok" ? "✓" : services.state === "checking" ? "…" : "▲"}
+            <Icon name={services.state === "ok" ? "checkCircle" : services.state === "checking" ? "clock" : "warning"} size={22} variant="fill" />
           </span>
           <div>
             <small>{t("services.title")}</small>
@@ -108,7 +126,7 @@ export function OverviewPage({ user, go }: OverviewPageProps) {
         </article>
         <article className="metric">
           <span className="metric-icon violet" aria-hidden="true">
-            AI
+            <Icon name="ai" size={22} variant="fill" />
           </span>
           <div>
             <small>{t("overview.aiProfile")}</small>

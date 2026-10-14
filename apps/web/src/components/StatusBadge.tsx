@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 
+import { Icon, type IconName } from "./Icon";
+
 export type BadgeKind = "session" | "incident" | "severity" | "exam" | "plain";
 export type BadgeTone = "neutral" | "info" | "success" | "warning" | "danger" | "muted";
 
@@ -45,13 +47,13 @@ const EXAM_TONES: Record<string, BadgeTone> = {
   ARCHIVED: "muted",
 };
 
-const ICONS: Record<BadgeTone, string> = {
-  neutral: "○",
-  info: "◔",
-  success: "✓",
-  warning: "▲",
-  danger: "■",
-  muted: "◌",
+const ICONS: Record<BadgeTone, IconName> = {
+  neutral: "circle",
+  info: "clock",
+  success: "check",
+  warning: "warning",
+  danger: "stop",
+  muted: "minusCircle",
 };
 
 /** Status conveyed with text + icon shape, never colour alone. */
@@ -81,7 +83,7 @@ export function StatusBadge({ kind, value, tone }: StatusBadgeProps) {
   }
   return (
     <span className={`badge ${resolvedTone}`}>
-      <span aria-hidden="true">{ICONS[resolvedTone]}</span> {label}
+      <Icon name={ICONS[resolvedTone]} size={14} strokeWidth={2.2} /> {label}
     </span>
   );
 }

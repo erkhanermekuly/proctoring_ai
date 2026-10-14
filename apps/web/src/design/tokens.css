@@ -1,0 +1,158 @@
+/*
+ * Дизайн-система «Өрнек» (örnek — узор, орнамент) платформы Proctoring AI.
+ *
+ * Три слоя переменных:
+ *   1. Палитра — именованные шкалы: ink (қара, чернила), kök (көк, небесно-бирюзовый
+ *      цвет флага — цвет действия), altyn (алтын, золото орнамента), семантика.
+ *   2. Роли — текст, поверхности, линии, фокус, радиусы, тени, типографика.
+ *   3. Прежние имена (--indigo-*, --blue, --mint, --violet…) — псевдонимы на роли, чтобы
+ *      существующие стили страниц переехали на новую систему без правки каждого правила.
+ *
+ * Правила: золото никогда не несёт текст на светлом фоне (контраст < 4.5:1) — только линии
+ * орнамента, на тёмном көк и как «ореол». Статусы (норма/внимание/нарушение) по-прежнему
+ * одной нейтральной гаммы и всегда названы словом или иконкой (официальный вид).
+ */
+:root {
+  /* ---- 1. Палитра ---- */
+  --ink-900: #0f1d23;
+  --ink-800: #182a32;
+  --ink-700: #233640;
+  --ink-600: #36494f;
+  --ink-500: #4b5e68;   /* 6.8:1 на белом — самый светлый цвет основного текста */
+  --ink-400: #64777f;   /* 4.7:1 — только для подписей ≥ 14 px */
+  --ink-300: #8a9aa3;   /* декоративный: плейсхолдеры, неактивные иконки крупнее 24 px */
+  --ink-200: #c6d1d7;
+  --ink-150: #d8e0e4;
+  --ink-100: #e3e9ec;
+  --ink-50: #eef2f4;
+  --ink-25: #f4f6f8;
+
+  --kok-900: #05333e;
+  --kok-800: #064755;
+  --kok-700: #085c6e;
+  --kok-600: #0a7389;   /* действие: 5.5:1 с белым текстом */
+  --kok-500: #0f8aa3;
+  --kok-400: #35a3ba;   /* цвет флага в интерфейсе — рамки, индикаторы */
+  --kok-300: #6dbfd0;
+  --kok-200: #a3d7e2;
+  --kok-100: #cfeaf0;
+  --kok-50: #e8f5f8;
+
+  --altyn-700: #7a5a10;
+  --altyn-600: #9e7619;
+  --altyn-500: #c3952a;  /* линии орнамента на светлом */
+  --altyn-400: #d9b04a;
+  --altyn-300: #e9c96a;  /* орнамент на тёмном көк */
+  --altyn-200: #f3de9f;
+  --altyn-100: #fbf1d6;
+
+  --red-600: #b3261e;
+  --red-50: #fbecea;
+  --green-600: #1b7a4a;
+  --green-50: #e6f4ec;
+  --amber-700: #8a5a00;
+  --amber-50: #fff3da;
+
+  /* ---- 2. Роли ---- */
+  --text: var(--ink-900);
+  --text-2: var(--ink-700);
+  --muted: var(--ink-500);
+  --muted-2: var(--ink-500);
+  --placeholder: var(--ink-400);
+  --bg: #f2f5f7;
+  --surface: #ffffff;
+  --surface-2: var(--ink-25);
+  --surface-3: var(--ink-50);
+  --line: var(--ink-100);
+  --line-soft: var(--ink-50);
+  --line-strong: var(--ink-200);
+  --accent: var(--kok-600);
+  --accent-strong: var(--kok-700);
+  --accent-soft: var(--kok-50);
+  --accent-line: var(--kok-200);
+  --accent-text: var(--kok-700);
+  --on-accent: #ffffff;
+  --ornament: var(--altyn-500);
+  --ornament-strong: var(--altyn-600);
+  --ornament-soft: var(--altyn-100);
+  --focus: var(--kok-500);
+  --focus-ring: 0 0 0 3px rgb(15 138 163 / 0.35);
+
+  --danger: var(--red-600);
+  --danger-bg: var(--red-50);
+  --success: var(--green-600);
+  --success-bg: var(--green-50);
+  --warning: var(--amber-700);
+  --warning-bg: var(--amber-50);
+  --info: var(--kok-700);
+  --info-bg: var(--kok-50);
+
+  /* Статусы риска и бейджи — нейтральная гамма (официальный вид) */
+  --neutral-bg: var(--ink-50);
+  --neutral-frame: var(--ink-200);
+  --risk-ok: var(--neutral-frame); --risk-ok-bg: var(--neutral-bg); --risk-ok-text: var(--text-2);
+  --risk-att: var(--neutral-frame); --risk-att-bg: var(--neutral-bg); --risk-att-text: var(--text-2);
+  --risk-sus: var(--neutral-frame); --risk-sus-bg: var(--neutral-bg); --risk-sus-text: var(--text-2);
+  --risk-vio: var(--text); --risk-vio-bg: var(--neutral-bg); --risk-vio-text: var(--text);
+
+  /* Форма: радиусы в духе iOS/macOS — мягкие, но не «пилюли» */
+  --radius-xs: 6px;    /* чипы, маленькие плитки, номера шагов */
+  --radius-sm: 8px;    /* кнопки, поля, пункты меню */
+  --radius-md: 12px;   /* карточки, панели */
+  --radius-lg: 16px;   /* диалоги, парадные карточки */
+  --radius-pill: 999px;
+  --radius: var(--radius-sm);
+  --radius-card: var(--radius-md);
+
+  /* Тени: мягкие, двухслойные, без синевы */
+  --shadow-sm: 0 1px 2px rgb(15 29 35 / 0.06), 0 1px 1px rgb(15 29 35 / 0.03);
+  --shadow: 0 1px 2px rgb(15 29 35 / 0.04), 0 10px 28px -14px rgb(15 29 35 / 0.14);
+  --shadow-raised: 0 2px 4px rgb(15 29 35 / 0.05), 0 18px 44px -18px rgb(15 29 35 / 0.2);
+  --shadow-pop: 0 14px 44px -10px rgb(15 29 35 / 0.26), 0 0 0 1px rgb(15 29 35 / 0.06);
+  --shadow-accent: 0 8px 20px -10px rgb(10 115 137 / 0.55);
+
+  /* Типографика */
+  --font-sans: "Google Sans", -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --mono: var(--font-mono);
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 28px;
+  --text-4xl: 34px;
+  --leading: 1.5;
+  --tracking-tight: -0.02em;
+  --tracking-caps: 0.06em;
+
+  /* Шаг сетки 4 px */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px;
+
+  /* Движение */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --duration: 160ms;
+
+  /* ---- 3. Прежние имена ---- */
+  --indigo-700: var(--kok-700);
+  --indigo-600: var(--kok-600);
+  --indigo-500: var(--kok-500);
+  --indigo-200: var(--kok-200);
+  --indigo-50: var(--kok-50);
+  --violet: var(--kok-500);
+  --violet-text: var(--kok-700);
+  --ai-gradient: linear-gradient(135deg, var(--kok-600), var(--kok-400));
+  --action-gradient: var(--kok-600);
+  --ai-soft: var(--kok-50);
+  --mint: var(--neutral-frame);
+  --mint-text: var(--text-2);
+  --mint-50: var(--neutral-bg);
+  --blue: var(--kok-600);
+  --blue-dark: var(--kok-700);
+  --blue-soft: var(--kok-50);
+  --navy: var(--text);
+  --bs-primary: var(--kok-600);
+}

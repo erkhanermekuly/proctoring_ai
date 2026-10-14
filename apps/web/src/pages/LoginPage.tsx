@@ -8,7 +8,7 @@ import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { AccountSetupFlow } from "../components/account/AccountSetupFlow";
 import { MfaChallengeForm } from "../components/account/MfaChallengeForm";
 import { useMountedRef } from "../components/account/useMountedRef";
-import { KazRosette, OrnamentFrieze } from "../components/login/Ornament";
+import { OrnFrieze, OrnRosette, OrnRule } from "../design/ornament/Ornament";
 import { DEMO_ACCOUNTS, DEMO_ORGANIZATION, type DemoAccount } from "../lib/demoLogin";
 import { describeError } from "../lib/errors";
 import { timeoutSignal } from "../lib/time";
@@ -48,6 +48,7 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
   const [organizationOpen, setOrganizationOpen] = useState(() => organization === "");
   const [showPassword, setShowPassword] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "credentials" });
+  const [leaving, setLeaving] = useState(false);
   const mounted = useMountedRef();
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
@@ -57,7 +58,12 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
     const me = await api<User>("/auth/me", { signal: timeoutSignal() });
     if (!mounted.current) return;
     if (auth.pendingSetup()) setStep({ kind: "setup", user: me });
-    else onSuccessRef.current(me);
+    else {
+      // Форма гаснет (styles/intro.css: .auth-split.leaving), затем поднимается каркас приложения.
+      setLeaving(true);
+      await new Promise((resolve) => setTimeout(resolve, 420));
+      if (mounted.current) onSuccessRef.current(me);
+    }
   }, [mounted]);
 
   // Restored session (cookie) with unfinished setup → continue with the setup steps (once).
@@ -147,14 +153,14 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
   };
 
   return (
-    <main className="auth-split">
+    <main className={`auth-split${leaving ? " leaving" : ""}`}>
       <section className="auth-aside orn-carpet">
-        <OrnamentFrieze height={62} className="auth-aside__frieze" />
+        <OrnFrieze className="auth-aside__frieze" />
         <div className="auth-aside__inner">
-          <KazRosette size={124} className="auth-aside__mark" />
+          <OrnRosette size={136} className="auth-aside__mark" />
           <p className="auth-aside__title">{t("auth.asideTitle")}</p>
           <p className="auth-aside__lead">{t("auth.asideLead")}</p>
-          <OrnamentFrieze height={38} className="auth-aside__rule" />
+          <OrnRule className="auth-aside__rule" />
           <ul className="auth-aside__points">
             <li>
               <Icon name="shield" size={18} />
@@ -166,12 +172,12 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
             </li>
           </ul>
         </div>
-        <OrnamentFrieze height={62} flip className="auth-aside__frieze" />
+        <OrnFrieze flip className="auth-aside__frieze" />
       </section>
 
       <div className="auth-main">
-        <OrnamentFrieze height={40} className="auth-main__frieze" />
-        <section className="auth-card" aria-labelledby={ids.title}>
+        <OrnRule className="auth-main__frieze center" />
+        <section className="auth-card orn-corners" aria-labelledby={ids.title}>
           <div className="auth-card__head">
             <span className="auth-brand">
               <BrandMark size={40} className="auth-brand__mark" />
@@ -181,7 +187,7 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
               </span>
             </span>
             <p className="auth-card__tagline">{t("auth.asideLead")}</p>
-            <OrnamentFrieze height={26} className="auth-card__rule" />
+            <OrnRule className="auth-card__rule" />
           </div>
 
           {step.kind === "setup" ? (
@@ -221,7 +227,7 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
                       </button>
                     ))}
                   </div>
-                  <OrnamentFrieze height={22} className="auth-card__rule" />
+                  <OrnRule className="auth-card__rule" />
                 </section>
               )}
               {notice && <Alert tone="info">{notice}</Alert>}
@@ -271,10 +277,10 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
                 </div>
                 {error && <Alert tone="error">{error}</Alert>}
                 <button type="submit" className="auth-btn auth-btn--primary" disabled={busy}>
-                  <Icon name="logout" size={18} />
+                  <Icon name="login" size={18} />
                   {busy ? t("auth.submitting") : t("auth.signIn")}
                 </button>
-                <OrnamentFrieze height={22} className="auth-card__rule" />
+                <OrnRule className="auth-card__rule" />
               </form>
             </>
           )}

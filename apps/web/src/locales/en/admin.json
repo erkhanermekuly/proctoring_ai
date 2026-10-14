@@ -103,6 +103,8 @@
     "noMembers": "The group has no members yet.",
     "remove": "Remove",
     "removeMember": "Remove {{name}} from the group",
+    "removeTitle": "Remove {{name}} from the group?",
+    "removeText": "If the student is not in any other group, their account is deleted and the e-mail is freed: the student can be created again with the same address. Results of completed exams are kept.",
     "addSearch": "Find users to add (at least 2 characters)",
     "addSelected": "Add selected ({{count}})",
     "teacherEyebrow": "Teacher",
@@ -122,9 +124,7 @@
     "newPasswordText": "The system creates a new one-time password. The previous password stops working and the student's open sessions end. At sign-in the student sets a new password.",
     "passwordExpired": "Password expired",
     "awaitingFirstLogin": "Has not replaced the issued password yet",
-    "awaitingFirstLoginUntil": "Has not replaced the issued password yet · valid until {{date}}",
-    "removeTitle": "Remove {{name}} from the group?",
-    "removeText": "If the student is not in any other group, their account is deleted and the e-mail is freed: the student can be created again with the same address. Results of completed exams are kept."
+    "awaitingFirstLoginUntil": "Has not replaced the issued password yet · valid until {{date}}"
   },
   "import": {
     "title": "Import users",
@@ -282,6 +282,8 @@
       "user.enabled": "User unblocked",
       "user.password_reset": "Password reset",
       "user.mfa_reset": "Two-factor authentication reset",
+      "user.deleted": "Student account deleted",
+      "user.archived": "Student account archived",
       "users.imported": "Users imported from CSV",
       "group.created": "Group created",
       "group.updated": "Group changed",
@@ -359,9 +361,7 @@
       "user.face_reset": "Face reference reset",
       "group.students_imported": "Students imported into a group",
       "identity.reference_url_issued": "Student's reference photo opened",
-      "proctor.live_view_started": "Proctor opened the live camera view",
-      "user.deleted": "Student account deleted",
-      "user.archived": "Student account archived"
+      "proctor.live_view_started": "Proctor opened the live camera view"
     }
   },
   "policies": {

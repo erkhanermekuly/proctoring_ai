@@ -147,3 +147,17 @@ describe("live view signalling", () => {
     expect(parseLiveSignal({ viewer_id: "v-1", kind: "stop", data: "x" })).toEqual({ viewer_id: "v-1", kind: "stop", data: null, viewer_name: undefined });
   });
 });
+
+describe("live view quality", () => {
+  it("uses the light grid stream only when the proctor asks for it", async () => {
+    const { parseQuality, LIVE_ENCODING } = await import("./liveView");
+    expect(parseQuality({ quality: "grid" })).toBe("grid");
+    expect(parseQuality({ quality: "full" })).toBe("full");
+    expect(parseQuality(null)).toBe("full");
+    expect(parseQuality({ quality: "4k" })).toBe("full");
+    expect(LIVE_ENCODING.grid.camera.maxBitrate).toBeLessThan(LIVE_ENCODING.full.camera.maxBitrate);
+    // 30 плиток стены укладываются в ~10 Мбит/с у проктора.
+    const wall = 30 * (LIVE_ENCODING.grid.camera.maxBitrate + LIVE_ENCODING.grid.screen.maxBitrate);
+    expect(wall).toBeLessThanOrEqual(13_000_000);
+  });
+});

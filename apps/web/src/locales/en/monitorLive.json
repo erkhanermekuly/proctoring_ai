@@ -64,6 +64,29 @@
         "ended": "Live view ended: the student closed the exam or the connection.",
         "unsupported": "This browser does not support live view (WebRTC)."
       }
+    },
+    "wall": {
+      "label": "Student video wall",
+      "viewLabel": "Monitoring view",
+      "viewWall": "Video wall",
+      "viewList": "List",
+      "note": "Live camera and screen streams go directly from the students' browsers and are not recorded. Attempts in progress: {{count}}. Click a tile to watch it large.",
+      "expand": "Watch large: {{name}}",
+      "toReview": "Events to review — open the review",
+      "openReview": "Open the review",
+      "disabled": "Live view is disabled on the server (LIVE_VIEW_ENABLED). Only the list is available.",
+      "notActive": {
+        "waiting": "The student is passing the pre-exam checks — the stream starts after the exam starts",
+        "finished": "Attempt finished",
+        "offline": "No connection to the student's browser",
+        "online": "",
+        "recorded": "The exam is reviewed from recordings — live view is off"
+      }
+    },
+    "review": {
+      "modeLabel": "What to show",
+      "live": "Live",
+      "record": "Recording"
     }
   }
 }

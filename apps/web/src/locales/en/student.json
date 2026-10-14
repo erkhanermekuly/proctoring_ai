@@ -154,14 +154,17 @@
         "no_face": "Nobody is in view",
         "dark": "The camera is covered or too dark",
         "label": "Camera warnings"
-      }
+      },
+      "move": "Drag the camera window with the mouse or arrow keys; double-click to put it back"
     },
     "list": {
       "subtitle": "Before you start, pass the equipment check and, if required, the identity check."
     },
     "live": {
       "title": "A proctor is watching your camera",
-      "text": "Watching now: {{names}}. The video goes directly to the proctor and is not recorded."
+      "text": "Watching now: {{names}}. The video goes directly to the proctor and is not recorded.",
+      "badge": "Proctor watching",
+      "toast": "{{names}} is now watching your camera. The video is not recorded."
     }
   }
 }

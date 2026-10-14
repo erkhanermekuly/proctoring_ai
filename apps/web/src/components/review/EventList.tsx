@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Incident } from "../../lib/types";
 import { incidentTitle } from "../monitoring/incidentText";
-import { formatOffset, severityTone, toMillis } from "./reviewModel";
+import { formatOffset, isTechnicalIncident, severityTone, toMillis } from "./reviewModel";
 
 interface EventListProps {
   incidents: Incident[];
@@ -14,7 +14,7 @@ interface EventListProps {
   toolbar?: ReactNode;
 }
 
-/** «Все события»: инциденты попытки по времени. */
+/** «Все события»: инциденты попытки по времени — строгая таблица: время, название, уровень словом. */
 export function EventList({ incidents, origin, selectedId, onSelect, toolbar }: EventListProps) {
   const { t } = useTranslation();
   return (
@@ -35,12 +35,14 @@ export function EventList({ incidents, origin, selectedId, onSelect, toolbar }: 
             const time = start !== null && origin !== null ? formatOffset(start, origin) : "—";
             const selected = incident.id === selectedId;
             const title = incidentTitle(t, incident);
+            const tone = severityTone(incident.severity);
+            const technical = isTechnicalIncident(incident);
             return (
               <li key={incident.id}>
                 <button type="button" className={`event-row${selected ? " selected" : ""}`} aria-pressed={selected} onClick={() => onSelect(incident.id)}>
-                  <span className={`event-square mark-${severityTone(incident.severity)}`} aria-hidden="true" />
                   <span className="event-time">{time}</span>
                   <span className="event-title">{title}</span>
+                  <span className="event-kind">{technical ? t("review.incident.technical") : t(`risk.band.${tone}`)}</span>
                 </button>
               </li>
             );

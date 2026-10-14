@@ -4,20 +4,20 @@
    менять другие страницы. Состояние — формой и текстом, не только цветом (WCAG 2.1 AA). */
 
 /* Консоль проктора */
-.sessions-table tr.selected td { background: rgb(79 91 255 / 0.08); }
+.sessions-table tr.selected td { background: rgb(10 115 137 / 0.08); }
 .incident-list button[aria-pressed="true"] { border-width: 2px; }
 .evidence-player { margin-top: 8px; }
 .media-frame { margin: 0; display: grid; gap: 6px; }
-.media-frame video, .media-frame img { width: 100%; max-width: 560px; border-radius: 4px; background: #0d1426; }
+.media-frame video, .media-frame img { width: 100%; max-width: 560px; border-radius: var(--radius-xs); background: var(--ink-900); }
 .media-frame figcaption { font-size: 12px; }
 .identity-reference { margin-bottom: 12px; }
 
 /* Апелляции */
 .appeals-layout { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 20px; align-items: start; }
 .appeal-detail h3 { margin-top: 18px; }
-.appeal-quote { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--blue); background: rgb(245 248 255 / var(--glass-alpha)); white-space: pre-wrap; }
+.appeal-quote { margin: 8px 0; padding: 10px 14px; border-left: 3px solid var(--blue); background: var(--surface-2); white-space: pre-wrap; }
 .review-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.review-history li { border: 1px solid var(--line-soft); border-radius: 4px; padding: 10px 12px; }
+.review-history li { border: 1px solid var(--line-soft); border-radius: var(--radius-xs); padding: 10px 12px; }
 .review-history p { margin: 6px 0 0; white-space: pre-wrap; }
 .student-appeals .alert { margin: 8px 0; }
 .student-appeals .inline-form, .appeal-detail .inline-form { display: grid; gap: 10px; margin-top: 14px; }

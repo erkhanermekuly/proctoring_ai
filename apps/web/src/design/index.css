@@ -1,0 +1,9 @@
+/*
+ * Дизайн-система «Өрнек» — единая точка подключения (styles/base.css импортирует её).
+ * Порядок слоёв: шрифт → токены → основа → компоненты → орнамент.
+ */
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./components.css";
+@import "./ornament/ornament.css";

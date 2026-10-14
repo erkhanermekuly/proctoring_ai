@@ -626,5 +626,14 @@
     },
     "trust": "Trust index",
     "noData": "No data"
+  },
+  "intro": {
+    "skip": "Skip"
+  },
+  "hub": {
+    "label": "Sections",
+    "hint": "Choose a section and the ring turns to it",
+    "opening": "Opening: {{section}}",
+    "open": "Open {{section}}"
   }
 }

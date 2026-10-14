@@ -8,10 +8,10 @@
 .live-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .live-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 480px; }
 .live-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.live-title-row h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+.live-title-row h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
 .live-subtitle { margin: 0; font-size: 14px; color: var(--muted); }
 .live-header-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.live-search { display: flex; align-items: center; gap: 8px; height: 44px; width: 220px; padding: 0 14px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); }
+.live-search { display: flex; align-items: center; gap: 8px; height: 44px; width: 220px; padding: 0 14px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line-strong); color: var(--muted); }
 .live-search:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
 .live-search input[type="search"]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]) { flex: 1 1 auto; min-width: 0; border: 0; padding: 0; min-height: 0; height: 100%; background: transparent; border-radius: 0; outline: 0; box-shadow: none; }
 .exam-picker.compact select { min-height: 44px; width: 280px; max-width: 100%; }
@@ -32,7 +32,7 @@
 .live-page .segmented button[aria-pressed="true"] { background: var(--indigo-50); color: var(--indigo-700); }
 .live-page .segmented.tinted button[aria-pressed="true"] { background: var(--surface); color: var(--indigo-700); }
 .live-page .segmented button { min-height: 44px; }
-.live-sort { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 6px; font-size: 14px; }
+.live-sort { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: var(--radius-sm); font-size: 14px; }
 .live-sort[aria-pressed="true"] { border-color: var(--indigo-200); background: var(--indigo-50); color: var(--indigo-700); }
 .live-subbar { margin: 10px 0 12px; }
 .live-subbar p { margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
@@ -40,14 +40,14 @@
 /* Group sections */
 .live-group { margin-bottom: 14px; }
 .live-group-heading { margin: 0 0 8px; font-size: 16px; }
-.live-group-heading button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 16px; font-weight: 800; text-align: left; flex-wrap: wrap; }
+.live-group-heading button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text); font-size: 16px; font-weight: 700; text-align: left; flex-wrap: wrap; }
 .live-group-heading button:hover { background: var(--surface); }
 .live-group-heading .icon { color: var(--indigo-600); }
 .live-group-chevron { transition: transform 0.15s ease; }
 .live-group.collapsed .live-group-chevron { transform: rotate(-90deg); }
 .live-group-name { letter-spacing: -0.01em; }
 .small-badge { font-size: 12px; padding: 2px 9px; }
-.live-group .table-card { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.live-group .table-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); }
 
 /* Student tiles */
 /* Скелетон таблицы участников, пока список загружается. */
@@ -56,9 +56,9 @@
 .live-pick-icon { color: var(--indigo-600); }
 .live-pick h2 { margin: 0; font-size: 22px; }
 .live-pick p { margin: 0; max-width: 520px; font-size: 15px; color: var(--muted); }
-.live-page:has(.live-pick) .exam-picker select { border-color: var(--indigo-500); box-shadow: 0 0 0 4px rgb(79 91 255 / 0.25); }
+.live-page:has(.live-pick) .exam-picker select { border-color: var(--indigo-500); box-shadow: 0 0 0 4px rgb(10 115 137 / 0.25); }
 .live-table-skeleton { display: flex; flex-direction: column; gap: 12px; }
-.live-skeleton-row { display: block; height: 36px; border-radius: 4px; }
+.live-skeleton-row { display: block; height: 36px; border-radius: var(--radius-xs); }
 
 /* Session panel in the right column */
 
@@ -78,14 +78,14 @@
 .live-group .sessions-table th, .live-group .sessions-table td { padding: 14px 16px; }
 .live-group .sessions-table th { font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .live-group .sessions-table tbody tr:nth-child(even) td { background: transparent; }
-.live-group .sessions-table tbody tr:hover td { background: rgb(79 91 255 / 0.04); }
+.live-group .sessions-table tbody tr:hover td { background: rgb(10 115 137 / 0.04); }
 .live-group .sessions-table tbody tr:last-child td { border-bottom: 0; }
 .live-group .sessions-table td b { font-weight: 600; }
 .live-group .sessions-table td small { color: var(--muted); }
 .sessions-table .sessions-actions { width: 1%; white-space: nowrap; text-align: right; }
 .session-state { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
-.session-state-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #a3a8c3; }
-.session-state.state-online .session-state-dot { background: var(--indigo-500); box-shadow: 0 0 0 3px rgb(79 91 255 / 0.18); }
+.session-state-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ink-300); }
+.session-state.state-online .session-state-dot { background: var(--indigo-500); box-shadow: 0 0 0 3px rgb(10 115 137 / 0.18); }
 .live-group-meta { font-size: 13px; font-weight: 500; color: var(--muted); }
 
 /* Живой просмотр камеры студента (WebRTC) в панели сессии. */
@@ -94,11 +94,51 @@
 .live-view-head h3 { margin: 0; }
 .live-view-head p { margin: 4px 0 0; }
 .live-view-head button { display: inline-flex; align-items: center; gap: 6px; }
-.live-view-stage { position: relative; aspect-ratio: 4 / 3; max-height: 420px; border-radius: 6px; overflow: hidden; background: #0f1422; color: #cfd6e6; }
-.live-view-camera { width: 100%; height: 100%; object-fit: contain; background: #0f1422; display: block; }
-.live-view-screen { position: absolute; right: 10px; bottom: 10px; width: 34%; min-width: 120px; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: 4px; border: 2px solid rgb(255 255 255 / 0.7); }
+.live-view-stage { position: relative; aspect-ratio: 4 / 3; max-height: 420px; border-radius: var(--radius-sm); overflow: hidden; background: var(--ink-900); color: var(--ink-200); }
+.live-view-camera { width: 100%; height: 100%; object-fit: contain; background: var(--ink-900); display: block; }
+.live-view-screen { position: absolute; right: 10px; bottom: 10px; width: 34%; min-width: 120px; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: var(--radius-xs); border: 2px solid rgb(255 255 255 / 0.7); }
 .live-view-placeholder { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; }
 .live-view-placeholder p { margin: 0; max-width: 36ch; font-size: 14px; }
-.live-view-chip { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 4px; background: rgb(0 0 0 / 0.55); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+.live-view-chip { position: absolute; left: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--radius-xs); background: rgb(0 0 0 / 0.55); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 
 /* Идущая попытка: метка «Сдаёт сейчас», риск и устройства, кнопка «Смотреть» */
+
+/* ---------- Видеостена (components/monitoring/live/LiveWall.tsx) ---------- */
+.live-view-switch button { display: inline-flex; align-items: center; gap: 6px; }
+.wall-note { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+.wall { display: block; }
+.wall-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 12px; }
+.wall-tile { display: flex; flex-direction: column; border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; min-width: 0; }
+.wall-tile.attention { border-color: var(--ink-900); box-shadow: 0 0 0 1px var(--ink-900), var(--shadow); }
+.wall-tile.state-offline .wall-stage { filter: grayscale(0.6) brightness(0.8); }
+.wall-stage { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; border-radius: 0; background: var(--ink-900); color: var(--ink-200); cursor: zoom-in; overflow: hidden; }
+.wall-stage:disabled { cursor: default; background: var(--surface-3); color: var(--muted); }
+.wall-stage:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.wall-camera { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.wall-screen { position: absolute; right: 6px; bottom: 6px; width: 42%; aspect-ratio: 16 / 10; object-fit: contain; background: #000; border-radius: var(--radius-xs); border: 1.5px solid rgb(255 255 255 / 0.8); box-shadow: 0 4px 12px rgb(0 0 0 / 0.35); }
+.wall-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; text-align: center; font-size: 12.5px; line-height: 1.35; }
+.wall-placeholder p { margin: 0; max-width: 26ch; }
+.wall-live-chip { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-xs); background: rgb(0 0 0 / 0.55); color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; }
+.wall-live-dot { width: 7px; height: 7px; border-radius: 999px; background: #ff4d4f; animation: wall-blink 1.6s ease-in-out infinite; }
+@keyframes wall-blink { 50% { opacity: 0.35; } }
+.wall-expand { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-xs); background: rgb(0 0 0 / 0.45); color: #fff; opacity: 0; transition: opacity var(--duration) var(--ease); }
+.wall-stage:hover .wall-expand, .wall-stage:focus-visible .wall-expand { opacity: 1; }
+.wall-meta { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-width: 0; }
+.wall-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.wall-who b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wall-who small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wall-flag { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: var(--ink-900); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.wall-focus { width: min(1100px, calc(100vw - 32px)); }
+.wall-focus-stage { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--ink-900); color: var(--ink-200); margin-top: 10px; }
+.wall-focus-stage .wall-camera { object-fit: contain; }
+.wall-focus-stage .wall-screen { width: 38%; right: 12px; bottom: 12px; }
+@media (prefers-reduced-motion: reduce) { .wall-live-dot { animation: none; } }
+
+/* ---------- Прямой эфир в «Разборе сессий» (components/monitoring/live/LiveBroadcast.tsx) ---------- */
+.player-mode { margin-bottom: 12px; }
+.player-mode button { display: inline-flex; align-items: center; gap: 8px; }
+.broadcast { display: flex; flex-direction: column; gap: 10px; }
+.broadcast-stage { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--ink-900); color: var(--ink-200); }
+.broadcast-stage .wall-camera { object-fit: contain; }
+.broadcast-stage .wall-screen { width: 36%; right: 12px; bottom: 12px; }
+.broadcast-note { display: flex; align-items: center; gap: 6px; margin: 0; }

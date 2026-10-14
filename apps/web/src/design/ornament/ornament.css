@@ -1,0 +1,66 @@
+/*
+ * Орнаментальный слой дизайн-системы «Өрнек»: фоновые фактуры (маски из SVG, цвет задаёт
+ * background-color псевдоэлемента), уголки рамок и правила применения. Орнамент — «ювелирная»
+ * деталь: тонкие линии, малая плотность, одно-два места на экране, никогда не мешает тексту.
+ * Сами мотивы (қошқар мүйіз, ботагөз, тұмарша, ирек) описаны в design/ornament/motifs.ts.
+ */
+:root {
+  --orn-felt: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23000' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 1 63 32 32 63 1 32Z'/%3E%3Cpath d='M32 25 39 32 32 39 25 32Z'/%3E%3C/g%3E%3C/svg%3E");
+  --orn-carpet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M80 3 157 80 80 157 3 80Z'/%3E%3Cpath d='M80 47 113 80 80 113 47 80Z'/%3E%3Ccircle cx='80' cy='80' r='5'/%3E%3Cg transform='rotate%280 80 80%29 translate%2880 80%29 scale%280.34%29 translate%28-50 -128%29'%3E%3Cpath d='M50 95V48'/%3E%3Cpath d='M50 48C50 30 36 22 22 26 10 30 8 44 16 50c6 5 16 0 14-8-1-5-7-6-10-2'/%3E%3Cpath d='M50 48c0-18 14-26 28-22 12 4 14 18 6 24-6 5-16 0-14-8 1-5 7-6 10-2'/%3E%3C/g%3E%3Cg transform='rotate%2890 80 80%29 translate%2880 80%29 scale%280.34%29 translate%28-50 -128%29'%3E%3Cpath d='M50 95V48'/%3E%3Cpath d='M50 48C50 30 36 22 22 26 10 30 8 44 16 50c6 5 16 0 14-8-1-5-7-6-10-2'/%3E%3Cpath d='M50 48c0-18 14-26 28-22 12 4 14 18 6 24-6 5-16 0-14-8 1-5 7-6 10-2'/%3E%3C/g%3E%3Cg transform='rotate%28180 80 80%29 translate%2880 80%29 scale%280.34%29 translate%28-50 -128%29'%3E%3Cpath d='M50 95V48'/%3E%3Cpath d='M50 48C50 30 36 22 22 26 10 30 8 44 16 50c6 5 16 0 14-8-1-5-7-6-10-2'/%3E%3Cpath d='M50 48c0-18 14-26 28-22 12 4 14 18 6 24-6 5-16 0-14-8 1-5 7-6 10-2'/%3E%3C/g%3E%3Cg transform='rotate%28270 80 80%29 translate%2880 80%29 scale%280.34%29 translate%28-50 -128%29'%3E%3Cpath d='M50 95V48'/%3E%3Cpath d='M50 48C50 30 36 22 22 26 10 30 8 44 16 50c6 5 16 0 14-8-1-5-7-6-10-2'/%3E%3Cpath d='M50 48c0-18 14-26 28-22 12 4 14 18 6 24-6 5-16 0-14-8 1-5 7-6 10-2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  --orn-meander-v: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='64' viewBox='0 0 16 64'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 0v8H3v16h10v16H3v16h10v8'/%3E%3C/g%3E%3C/svg%3E");
+  --orn-meander-h: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='16' viewBox='0 0 64 16'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M0 13h8V3h16v10h16V3h16v10h8'/%3E%3C/g%3E%3C/svg%3E");
+  --orn-corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M56 3H18C9 3 3 9 3 18v38'/%3E%3Cpath d='M12 12c6-1 9 3 7 7-1.5 3-5 3-6 .5'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Фактура «киіз» под рабочей областью: ромбическая решётка 4 % чернил. */
+.orn-felt { position: relative; isolation: isolate; }
+.orn-felt::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-color: var(--ink-900);
+  -webkit-mask-image: var(--orn-felt); mask-image: var(--orn-felt);
+  -webkit-mask-size: 48px 48px; mask-size: 48px 48px;
+  opacity: 0.045;
+}
+
+/* Ковёр «текемет» на глубоком көк (парадные панели: вход, загрузка): золото 14 %. */
+.orn-carpet { position: relative; isolation: isolate; overflow: hidden; }
+.orn-carpet::before, .orn-carpet::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; background-color: var(--altyn-300); }
+.orn-carpet::before {
+  -webkit-mask-image: var(--orn-carpet), var(--orn-meander-v), var(--orn-meander-v);
+  mask-image: var(--orn-carpet), var(--orn-meander-v), var(--orn-meander-v);
+  -webkit-mask-size: 180px 180px, 14px 56px, 14px 56px; mask-size: 180px 180px, 14px 56px, 14px 56px;
+  -webkit-mask-position: center, left 16px top, right 16px top; mask-position: center, left 16px top, right 16px top;
+  -webkit-mask-repeat: repeat, repeat-y, repeat-y; mask-repeat: repeat, repeat-y, repeat-y;
+  opacity: 0.14;
+}
+.orn-carpet::after {
+  -webkit-mask-image: var(--orn-felt); mask-image: var(--orn-felt);
+  -webkit-mask-size: 30px 30px; mask-size: 30px 30px;
+  opacity: 0.05;
+}
+.orn-carpet > * { position: relative; z-index: 1; }
+
+/* Уголки рамки (верхний левый и нижний правый) у парадных карточек. */
+.orn-corners { position: relative; }
+.orn-corners::before, .orn-corners::after {
+  content: ""; position: absolute; width: 44px; height: 44px; pointer-events: none;
+  background-color: var(--ornament);
+  -webkit-mask-image: var(--orn-corner); mask-image: var(--orn-corner);
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%;
+  opacity: 0.9;
+}
+.orn-corners::before { left: 10px; top: 10px; }
+.orn-corners::after { right: 10px; bottom: 10px; transform: rotate(180deg); }
+
+/* Горизонтальная лента-меандр (тонкая кромка таблиц, подвал меню). */
+.orn-meander { height: 8px; background-color: var(--ornament); -webkit-mask-image: var(--orn-meander-h); mask-image: var(--orn-meander-h); -webkit-mask-size: 32px 8px; mask-size: 32px 8px; -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; opacity: 0.7; }
+
+/* Векторные компоненты (design/ornament/Ornament.tsx) */
+.orn-rule { display: block; width: 168px; max-width: 100%; height: 20px; color: var(--ornament); flex: none; }
+.orn-rule.center { margin-inline: auto; }
+.orn-frieze { display: block; width: 100%; height: 36px; color: var(--ornament); pointer-events: none; user-select: none; }
+.orn-frieze.flip { transform: scaleY(-1); }
+.orn-rosette { display: block; color: var(--ornament); flex: none; }
+.orn-rosette.spin { animation: orn-spin 36s linear infinite; }
+@keyframes orn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .orn-rosette.spin { animation: none; } }

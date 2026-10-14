@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * к <html>: атрибут `data-bg` выбирает пресет из styles/appearance.css, переменная
  * `--glass-alpha` задаёт непрозрачность панелей, `--app-bg-image` — своё изображение.
  */
-export const BACKGROUNDS = ["classic", "aurora", "ocean", "sunset", "mint", "lavender", "custom"] as const;
+export const BACKGROUNDS = ["ornek", "classic", "kok", "dala", "altyn", "custom"] as const;
 export type Background = (typeof BACKGROUNDS)[number];
 
 /** Прозрачность панелей в процентах: 0 — непрозрачные, MAX_TRANSPARENCY — самые «стеклянные». */
@@ -20,7 +20,7 @@ export interface Appearance {
 }
 
 const STORAGE_KEY = "proctoring.appearance";
-const DEFAULT_APPEARANCE: Appearance = { background: "aurora", transparency: 50, image: null };
+const DEFAULT_APPEARANCE: Appearance = { background: "ornek", transparency: 0, image: null };
 /** Своё изображение ужимается до этой ширины/высоты, чтобы поместиться в localStorage. */
 const IMAGE_MAX_SIDE = 1920;
 /** Только base64 data:-URL картинки: значение подставляется в CSS `url("…")`. */
@@ -93,6 +93,9 @@ function apply(appearance: Appearance): void {
   const root = document.documentElement;
   root.dataset.bg = appearance.background;
   root.style.setProperty("--glass-alpha", String(1 - appearance.transparency / 100));
+  // Размытие под панелями включается только при реальной прозрачности (экономит GPU).
+  if (appearance.transparency > 0) root.dataset.glass = "1";
+  else delete root.dataset.glass;
   if (appearance.background === "custom" && appearance.image) {
     // CSSOM, а не атрибут style: так переменная проходит CSP `style-src 'self'`.
     root.style.setProperty("--app-bg-image", `url("${appearance.image}")`);

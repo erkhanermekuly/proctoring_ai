@@ -8,6 +8,7 @@ import { Icon } from "../components/Icon";
 import { GroupSection } from "../components/monitoring/live/GroupSection";
 import { LiveHeader } from "../components/monitoring/live/LiveHeader";
 import { LiveKpis } from "../components/monitoring/live/LiveKpis";
+import { LiveWall } from "../components/monitoring/live/LiveWall";
 import {
   LIVE_FILTERS,
   computeKpis,
@@ -17,6 +18,7 @@ import {
   matchesFilter,
   matchesSearch,
   sortRows,
+  isActive,
   type LiveFilter,
   type LiveRow,
 } from "../components/monitoring/live/liveModel";
@@ -35,6 +37,16 @@ import "../styles/proctoring.css";
 import "../styles/live.css";
 
 const SESSIONS_REFRESH_MS = 15_000;
+const VIEW_KEY = "proctoring.monitoring.view";
+type MonitorView = "wall" | "list";
+
+function storedView(): MonitorView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "wall";
+  } catch {
+    return "wall";
+  }
+}
 const NO_GROUP_KEY = "__none__";
 
 interface ExamRows {
@@ -54,6 +66,18 @@ export function Monitoring() {
   const [filter, setFilter] = useState<LiveFilter>("all");
   const [problemsFirst, setProblemsFirst] = useState(true);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  // Видеостена — основной режим мониторинга: живая камера (и экран) каждого студента.
+  const [view, setView] = useState<MonitorView>(storedView);
+  const chooseView = (next: MonitorView) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* личная настройка этого браузера */
+    }
+  };
+  const liveConfig = useAsyncData((signal) => api<{ enabled: boolean }>("/live/config", { signal: requestSignal(undefined, signal) }), []);
+  const liveEnabled = liveConfig.data?.enabled !== false;
   const locale = i18n.language;
   const timeFormat = useMemo(() => new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }), [locale]);
 
@@ -106,7 +130,12 @@ export function Monitoring() {
   // Строка таблицы ведёт сразу на экран «Разбор сессий» этой попытки.
   const openReview = useCallback((sessionId: string) => navigate("review", { sessionId, examId }), [navigate, examId]);
 
-  const renderGroupBody = (groupRowsList: LiveRow[]) => (
+  const showWall = view === "wall" && liveEnabled;
+  const liveNow = rows.filter(isActive).length;
+  const renderGroupBody = (groupRowsList: LiveRow[], startIndex: number) =>
+    showWall ? (
+      <LiveWall rows={groupRowsList} startIndex={startIndex} serverNow={serverNow()} onReview={openReview} />
+    ) : (
     <div className="table-card">
       <SessionsTable
         sessions={groupRowsList}
@@ -156,6 +185,16 @@ export function Monitoring() {
                     </button>
                   ))}
                 </div>
+                <div className="segmented live-view-switch" role="group" aria-label={t("live.wall.viewLabel")}>
+                  <button type="button" aria-pressed={view === "wall"} onClick={() => chooseView("wall")} disabled={!liveEnabled}>
+                    <Icon name="camera" size={16} />
+                    {t("live.wall.viewWall")}
+                  </button>
+                  <button type="button" aria-pressed={view === "list"} onClick={() => chooseView("list")}>
+                    <Icon name="questions" size={16} />
+                    {t("live.wall.viewList")}
+                  </button>
+                </div>
                 <button type="button" className="secondary live-sort" aria-pressed={problemsFirst} onClick={() => setProblemsFirst((value) => !value)}>
                   <Icon name="sort" size={18} />
                   {t("live.problemsFirst")}
@@ -169,6 +208,13 @@ export function Monitoring() {
                   </button>
                 </p>
               </div>
+              {showWall && loaded && (
+                <p className="muted small-text wall-note" role="note">
+                  <Icon name="eye" size={16} />
+                  {t("live.wall.note", { count: liveNow })}
+                </p>
+              )}
+              {!liveEnabled && <Alert tone="info">{t("live.wall.disabled")}</Alert>}
               {sessions.error !== null && <Alert tone="error">{describeError(sessions.error, t)}</Alert>}
               {totalSessions > rows.length && (
                 <p className="muted" role="note">
@@ -186,11 +232,12 @@ export function Monitoring() {
               {loaded && rows.length > 0 && visibleRows.length === 0 && (
                 <EmptyState compact text={search.trim() ? t("live.noMatches", { query: search.trim() }) : t("live.noneInFilter")} />
               )}
-              {groups.map((group) => {
+              {groups.map((group, groupIndex) => {
                 const key = groupKey(group.id);
+                const startIndex = groups.slice(0, groupIndex).reduce((sum, item) => sum + item.rows.length, 0);
                 return (
                   <GroupSection key={key} group={group} expanded={!collapsed.has(key)} onToggle={() => toggleGroup(key)}>
-                    {renderGroupBody(group.rows)}
+                    {renderGroupBody(group.rows, startIndex)}
                   </GroupSection>
                 );
               })}

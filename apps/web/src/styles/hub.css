@@ -1,0 +1,90 @@
+/*
+ * Круговой навигатор разделов (components/SectionHub.tsx): кольцо с делениями, пункты на
+ * радиусе 160, золотые ботагөз между ними, указатель сверху и знак платформы в центре. Сцена
+ * 420 × 420 в своих координатах, масштабируется под ширину контейнера.
+ */
+.hub { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 22px; }
+.hub-wrap { width: min(420px, 100%); position: relative; }
+.hub-stage { position: absolute; left: 50%; top: 0; width: 420px; height: 420px; margin-left: -210px; transform-origin: top center; }
+.hub-rings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hub-ring-outer { fill: none; stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 1290; stroke-dashoffset: 1290; animation: hub-draw 1.4s 0.1s var(--ease) forwards; }
+.hub-ring-ticks line { stroke: var(--ink-200); stroke-width: 1.25; stroke-linecap: round; }
+.hub-ring-dash { fill: none; stroke: var(--accent-line); stroke-width: 1.25; stroke-dasharray: 2 7; stroke-linecap: round; opacity: 0; animation: hub-fade 0.8s 0.6s forwards; }
+.hub-ring-gems path { fill: var(--ornament); opacity: 0.9; }
+.hub-pointer { fill: var(--ornament); }
+.hub-item {
+  position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; padding: 0; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--text-2); box-shadow: var(--shadow); display: grid; place-items: center; cursor: pointer;
+  transform: translate(-50%, -50%); animation: hub-pop 0.5s var(--ease) both;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease), border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+}
+.hub-item:hover:not(:disabled) { border-color: var(--accent-line); color: var(--accent-text); box-shadow: var(--shadow-raised); }
+.hub-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.hub-item.selected { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-accent); }
+.hub-item:disabled:not(.selected) { cursor: default; opacity: 0.55; }
+.hub-item .icon { pointer-events: none; }
+.hub-item-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; border: 2px solid var(--surface); }
+.hub-core {
+  position: absolute; left: 50%; top: 50%; width: 108px; height: 108px; transform: translate(-50%, -50%); border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-raised), inset 0 0 0 6px var(--surface-2); display: grid; place-items: center;
+  animation: hub-pop 0.6s var(--ease) both;
+}
+.hub.spinning .hub-core { animation: hub-pulse 1.8s var(--ease); }
+.hub-core-face { position: absolute; display: grid; place-items: center; color: var(--accent); transition: opacity 0.4s var(--ease), transform 0.4s var(--ease); }
+.hub-core-face.hidden-face { opacity: 0; transform: scale(0.6); }
+.hub-caption { margin: 0; font-size: var(--text-sm); color: var(--muted); text-align: center; min-height: 20px; }
+.hub.spinning .hub-caption { color: var(--accent-text); font-weight: 600; }
+@keyframes hub-draw { to { stroke-dashoffset: 0; } }
+@keyframes hub-fade { to { opacity: 1; } }
+@keyframes hub-pop { from { opacity: 0; scale: 0.4; } to { opacity: 1; scale: 1; } }
+@keyframes hub-pulse { 0% { box-shadow: var(--shadow-raised), 0 0 0 0 rgb(10 115 137 / 0.35); } 100% { box-shadow: var(--shadow-raised), 0 0 0 28px rgb(10 115 137 / 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .hub-item, .hub-core, .hub-ring-outer, .hub-ring-dash { animation: none; opacity: 1; stroke-dashoffset: 0; }
+}
+
+/* ---------- Герой страницы «Обзор»: приветствие и кольцо разделов над ладонью (кадр public/intro/hub-hand-hd.jpg) ---------- */
+.hub-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px; min-height: 560px;
+  margin: 0 0 24px; padding: 28px 32px; border-radius: var(--radius-lg); overflow: hidden; color: #fff;
+  background: radial-gradient(120% 100% at 82% 18%, #0b4a5c 0%, var(--kok-900) 42%, #06161c 100%);
+  box-shadow: var(--shadow-raised);
+  /* Тёмная тема героя: роли дизайн-системы переопределяются локально. */
+  --text: #ffffff; --text-2: rgb(255 255 255 / 0.9); --muted: rgb(255 255 255 / 0.72); --placeholder: rgb(255 255 255 / 0.5);
+  --accent: var(--kok-400); --accent-strong: var(--kok-300); --accent-text: var(--kok-200); --accent-soft: rgb(53 163 186 / 0.22); --accent-line: rgb(163 215 226 / 0.5);
+  --ornament: var(--altyn-300); --surface: rgb(255 255 255 / 0.08); --surface-2: rgb(255 255 255 / 0.06); --surface-3: rgb(255 255 255 / 0.1);
+  --line: rgb(255 255 255 / 0.18); --line-soft: rgb(255 255 255 / 0.12); --line-strong: rgb(255 255 255 / 0.3); --ink-200: rgb(255 255 255 / 0.28); --ink-400: rgb(255 255 255 / 0.6);
+  --on-accent: #ffffff; --icon-knockout: #0b2f3a;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.35); --shadow-raised: 0 16px 40px rgb(0 0 0 / 0.45); --shadow-accent: 0 8px 24px rgb(53 163 186 / 0.45);
+  --glass: var(--surface); --glass-strong: rgb(6 22 28 / 0.85); --glass-border: var(--line);
+}
+.hub-hero.plain { min-height: 0; grid-template-columns: 1fr; }
+.hub-hero.orn-carpet::before { opacity: 0.07; }
+.hub-hero.orn-carpet::after { opacity: 0.03; }
+.hub-hero-text { position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
+.hub-hero-text .page-title { margin: 0; }
+.hub-hero-text .date-chip { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.hub-hero-stage { position: relative; z-index: 1; min-height: 500px; }
+.hub-hero-hand {
+  position: absolute; right: -40px; bottom: -28px; width: 980px; max-width: none; pointer-events: none; opacity: 0.96;
+  -webkit-mask-image: linear-gradient(to top, #000 0, #000 32%, transparent 56%), linear-gradient(to right, transparent 0, #000 30%);
+  mask-image: linear-gradient(to top, #000 0, #000 32%, transparent 56%), linear-gradient(to right, transparent 0, #000 30%);
+  -webkit-mask-composite: source-in; mask-composite: intersect;
+  animation: hub-hand-in 1.2s 0.2s var(--ease) both;
+}
+.hub-hero .hub { position: absolute; right: 24px; top: 12px; width: 400px; margin: 0; }
+.hub-hero .hub-item { color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.hub-hero .hub-item:hover:not(:disabled) { color: #fff; border-color: rgb(255 255 255 / 0.6); background: rgb(255 255 255 / 0.16); }
+.hub-hero .hub-core { background: rgb(6 22 28 / 0.72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: var(--shadow-raised), inset 0 0 0 6px rgb(255 255 255 / 0.05), 0 0 70px rgb(53 163 186 / 0.28); }
+.hub-hero .hub-core-face { color: var(--kok-200); }
+.hub-hero .hub-ring-outer { stroke: rgb(255 255 255 / 0.32); }
+.hub-hero .hub-ring-ticks line { stroke: rgb(255 255 255 / 0.4); }
+.hub-hero .hub-ring-dash { stroke: rgb(163 215 226 / 0.55); }
+.hub-hero .hub-caption { color: rgb(255 255 255 / 0.78); }
+.hub-hero .hub.spinning .hub-caption { color: var(--altyn-300); }
+@keyframes hub-hand-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 0.96; transform: none; } }
+@media (max-width: 1180px) {
+  .hub-hero { grid-template-columns: 1fr; min-height: 0; gap: 8px; padding: 24px 20px; }
+  .hub-hero-stage { min-height: 470px; }
+  .hub-hero-hand { display: none; }
+  .hub-hero .hub { position: relative; right: auto; top: auto; width: min(400px, 100%); margin: 0 auto; }
+}

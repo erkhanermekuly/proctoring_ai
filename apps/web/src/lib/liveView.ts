@@ -70,6 +70,39 @@ function candidateJson(candidate: RTCIceCandidate): Record<string, unknown> {
 // Student side
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Качество живого потока: «grid» — плитка видеостены (до 30 студентов на экране проктора),
+ * «full» — развёрнутый просмотр одного студента. Ограничения задаёт отправитель (браузер
+ * студента), чтобы стена из 30 плиток не забивала канал ни ему, ни проктору.
+ */
+export type LiveQuality = "grid" | "full";
+
+interface EncodingCap {
+  maxBitrate: number;
+  scaleResolutionDownBy: number;
+  maxFramerate: number;
+}
+
+export const LIVE_ENCODING: Record<LiveQuality, { camera: EncodingCap; screen: EncodingCap }> = {
+  grid: { camera: { maxBitrate: 180_000, scaleResolutionDownBy: 2, maxFramerate: 12 }, screen: { maxBitrate: 250_000, scaleResolutionDownBy: 2.5, maxFramerate: 5 } },
+  full: { camera: { maxBitrate: 900_000, scaleResolutionDownBy: 1, maxFramerate: 24 }, screen: { maxBitrate: 1_500_000, scaleResolutionDownBy: 1, maxFramerate: 10 } },
+};
+
+export function parseQuality(data: Record<string, unknown> | null | undefined): LiveQuality {
+  return data?.quality === "grid" ? "grid" : "full";
+}
+
+async function capSender(sender: RTCRtpSender, cap: EncodingCap): Promise<void> {
+  try {
+    const parameters = sender.getParameters();
+    const encodings = parameters.encodings?.length ? parameters.encodings : [{}];
+    parameters.encodings = encodings.map((encoding) => ({ ...encoding, ...cap }));
+    await sender.setParameters(parameters);
+  } catch {
+    /* браузер не поддерживает ограничения — поток идёт как есть */
+  }
+}
+
 export interface LiveStreams {
   camera: MediaStream | null;
   screen: MediaStream | null;
@@ -87,7 +120,7 @@ export class LiveResponder {
 
   async handle(signal: LiveSignal): Promise<void> {
     const peer = this.peers.get(signal.viewer_id);
-    if (signal.kind === "request") await this.start(signal.viewer_id, signal.viewer_name ?? "");
+    if (signal.kind === "request") await this.start(signal.viewer_id, signal.viewer_name ?? "", parseQuality(signal.data));
     else if (signal.kind === "answer" && peer && signal.data) {
       await peer.pc.setRemoteDescription({ type: "answer", sdp: String(signal.data.sdp ?? "") });
       // Candidates travel in separate requests and may arrive before the answer.
@@ -107,7 +140,7 @@ export class LiveResponder {
     return post(`/me/sessions/${encodeURIComponent(this.sessionId)}/live/signal`, body).catch(() => undefined);
   }
 
-  private async start(viewerId: string, name: string): Promise<void> {
+  private async start(viewerId: string, name: string, quality: LiveQuality): Promise<void> {
     this.close(viewerId);
     const { camera, screen } = this.getStreams();
     const cameraTracks = camera?.getVideoTracks().filter((track) => track.readyState === "live") ?? [];
@@ -120,8 +153,11 @@ export class LiveResponder {
     const pc = new RTCPeerConnection({ iceServers: config.ice_servers });
     this.peers.set(viewerId, { pc, name, pending: [] });
     this.notify();
-    for (const track of cameraTracks) pc.addTrack(track, camera!);
-    for (const track of screenTracks) pc.addTrack(track, screen!);
+    const caps = LIVE_ENCODING[quality];
+    const senders: Array<[RTCRtpSender, EncodingCap]> = [
+      ...cameraTracks.map((track) => [pc.addTrack(track, camera!), caps.camera] as [RTCRtpSender, EncodingCap]),
+      ...screenTracks.map((track) => [pc.addTrack(track, screen!), caps.screen] as [RTCRtpSender, EncodingCap]),
+    ];
     pc.onicecandidate = (event) => {
       if (event.candidate) void this.send({ viewer_id: viewerId, kind: "candidate", data: candidateJson(event.candidate) });
     };
@@ -130,6 +166,8 @@ export class LiveResponder {
     };
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    // Ограничения применяются после согласования кодеков (до этого параметры отправителя пусты).
+    for (const [sender, cap] of senders) void capSender(sender, cap);
     await this.send({
       viewer_id: viewerId,
       kind: "offer",
@@ -185,10 +223,10 @@ export class LiveViewer {
     private readonly responseTimeoutMs = 15_000,
   ) {}
 
-  async start(): Promise<void> {
+  async start(quality: LiveQuality = "full"): Promise<void> {
     this.reset();
     this.callbacks.onState("connecting");
-    const config = await post(this.path(), { viewer_id: this.viewerId, kind: "request" });
+    const config = await post(this.path(), { viewer_id: this.viewerId, kind: "request", data: { quality } });
     this.iceServers = (config as LiveConfig | undefined)?.ice_servers ?? [];
     this.timer = setTimeout(() => {
       if (!this.pc) this.callbacks.onState("no_response");

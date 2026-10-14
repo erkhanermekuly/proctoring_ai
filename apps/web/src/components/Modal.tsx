@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent, type ReactN
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
+import { Icon } from "./Icon";
+
 interface ModalProps {
   open: boolean;
   onClose: () => void;
@@ -76,7 +78,7 @@ function ModalDialog({ onClose, title, label, footer, closeOnBackdrop = false, c
               {title}
             </h2>
             <button type="button" className="icon-button" onClick={onClose} aria-label={t("common.close")} title={t("common.close")}>
-              <span aria-hidden="true">✕</span>
+              <Icon name="close" size={18} />
             </button>
           </header>
         )}

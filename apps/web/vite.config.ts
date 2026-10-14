@@ -49,11 +49,4 @@ export default defineConfig({
   // `new Worker(new URL("./ai.worker.ts", import.meta.url), { type: "module" })`.
   worker: { format: "es" },
   build: { sourcemap: false },
-  // styles/bootstrap.scss: исходники Bootstrap 5.3 написаны на @import и старых функциях Sass —
-  // предупреждения об устаревании в чужом коде не показываем.
-  css: {
-    preprocessorOptions: {
-      scss: { quietDeps: true, silenceDeprecations: ["import", "global-builtin", "color-functions", "if-function"] },
-    },
-  },
 });
