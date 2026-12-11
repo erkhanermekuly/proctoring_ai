@@ -47,7 +47,7 @@ jobs:
         with:
           version: "${{ env.UV_VERSION }}"
           enable-cache: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "${{ env.PYTHON_VERSION }}"
       - name: uv sync (api)
@@ -80,7 +80,7 @@ jobs:
         with:
           version: "${{ env.UV_VERSION }}"
           enable-cache: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "${{ env.PYTHON_VERSION }}"
       - name: uv sync
@@ -130,7 +130,7 @@ jobs:
       - uses: astral-sh/setup-uv@v3
         with:
           version: "${{ env.UV_VERSION }}"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "${{ env.PYTHON_VERSION }}"
       - name: uv sync
@@ -207,7 +207,7 @@ jobs:
         with:
           version: "${{ env.UV_VERSION }}"
           enable-cache: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "${{ env.PYTHON_VERSION }}"
       - name: uv sync
