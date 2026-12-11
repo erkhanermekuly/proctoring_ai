@@ -58,7 +58,7 @@ jobs:
         run: |
           uv run ruff check .
           uv run ruff format --check . || echo "::warning::ruff format отличается (не блокирует)"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "${{ env.NODE_VERSION }}"
         continue-on-error: true
@@ -106,7 +106,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "${{ env.NODE_VERSION }}"
       - name: npm ci
@@ -144,7 +144,7 @@ jobs:
       - name: bandit (SAST Python)
         working-directory: apps/api
         run: uv run bandit -q -r app ../worker/worker ../../services ../../packages/risk-engine/python -ll -ii --exclude tests
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "${{ env.NODE_VERSION }}"
       - name: npm audit (high+)
@@ -355,7 +355,7 @@ jobs:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run_e2e)
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "${{ env.NODE_VERSION }}"
       - name: Стек compose
