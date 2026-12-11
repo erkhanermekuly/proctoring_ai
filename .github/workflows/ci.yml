@@ -91,7 +91,7 @@ jobs:
         env:
           APP_ENV: test
         run: uv run pytest -q --cov=app --cov-report=xml --cov-report=term-missing:skip-covered --junitxml=pytest-report.xml
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: api-coverage
@@ -303,7 +303,7 @@ jobs:
           format: spdx-json
           output-file: sbom-${{ matrix.image }}.spdx.json
           upload-artifact: false
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sbom-${{ matrix.image }}
           path: sbom-${{ matrix.image }}.spdx.json
@@ -370,7 +370,7 @@ jobs:
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
           npx --workspace tests/e2e playwright install --with-deps chromium
           BASE_URL=http://localhost:8080 npm test --workspace tests/e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: playwright-report
@@ -406,7 +406,7 @@ jobs:
             -e BASE_URL=http://localhost:8080 -e PROFILE=smoke --summary-export=/scripts/../summary.json /scripts/exam-flow.js || true
           docker run --rm -i --network host -v "$PWD/tests/load/k6:/scripts:ro" grafana/k6:0.54.0 run \
             -e BASE_URL=http://localhost:8080 -e PROFILE=smoke /scripts/ws-load.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: k6-summary
