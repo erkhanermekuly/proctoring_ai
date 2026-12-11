@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Web (React/Vite SPA). Контекст сборки — корень монорепозитория (npm workspaces).
 # Immutable versioned image (ТЗ §26). Стадия 1: сборка статики; стадия 2: nginx со статикой.
-FROM node:18-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /src
 ENV CI=true NODE_ENV=development
 # Сначала манифесты — для кеша слоёв npm
