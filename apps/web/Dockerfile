@@ -28,7 +28,7 @@ RUN set -e; for w in packages/contracts packages/risk-engine packages/client-ai 
     done; \
     npm run build --workspace apps/web
 
-FROM nginx:1.27-alpine
+FROM nginx:1.29-alpine
 LABEL org.opencontainers.image.title="proctoring-web" org.opencontainers.image.source="https://github.com/example/proctoring"
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
