@@ -35,15 +35,15 @@
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
     "@vladmandic/face-api": "1.7.15",
-    "idb": "^8.0.0"
+    "idb": "^8.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "eslint": "^9.0.0",
-    "fake-indexeddb": "^6.0.0",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^25.0.0",
     "typescript": "^5.5.4",
-    "typescript-eslint": "^8.0.0",
+    "typescript-eslint": "^8.75.0",
     "vitest": "^2.0.0"
   },
   "engines": {
