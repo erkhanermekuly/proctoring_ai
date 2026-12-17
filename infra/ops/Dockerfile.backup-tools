@@ -1,0 +1,22 @@
+# Reuse the project's pinned runtime and the locally built, verified MinIO client.
+ARG API_BASE_IMAGE=proctoring-api:0.1.0
+ARG MC_IMAGE=proctoring-mc:RELEASE.2025-08-13T08-35-41Z
+FROM ${MC_IMAGE} AS mc
+FROM ${API_BASE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends age gnupg jq curl xz-utils openssh-client rsync ca-certificates
+COPY --from=mc /usr/bin/mc /usr/local/bin/mc
+ARG MYSQL_TARBALL_URL=https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.11-linux-glibc2.28-x86_64-minimal.tar.xz
+ARG MYSQL_TARBALL_SHA256=383f54e124d5f325d67f0c6912a8f96814eedc761a17ea30112e52fa4cc6b143
+RUN curl -fsSL --retry 3 --max-time 240 -o /tmp/mysql.tar.xz "${MYSQL_TARBALL_URL}" \
+    && echo "${MYSQL_TARBALL_SHA256}  /tmp/mysql.tar.xz" | sha256sum -c - \
+    && mkdir -p /opt/mysql/bin /opt/mysql/lib/private \
+    && tar -xJf /tmp/mysql.tar.xz --strip-components=1 -C /opt/mysql --wildcards \
+      '*/bin/mysqlbinlog' '*/lib/private/libssl.so.3' '*/lib/private/libcrypto.so.3' \
+    && ln -s /opt/mysql/bin/mysqlbinlog /usr/local/bin/mysqlbinlog \
+    && python -c "from pathlib import Path; import shutil; Path('/tmp/mysql.tar.xz').unlink(); shutil.rmtree('/var/lib/apt/lists')" \
+    && mc --version && age --version && mysqlbinlog --version
+ENV HOME=/tmp MC_CONFIG_DIR=/tmp/.mc TZ=UTC
+USER app
+WORKDIR /tmp
+CMD ["bash"]

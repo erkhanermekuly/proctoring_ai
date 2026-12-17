@@ -1,0 +1,214 @@
+{
+  "delivery": {
+    "points_one": "{{count}} point",
+    "points_other": "{{count}} points",
+    "trueFalse": {
+      "true": "True",
+      "false": "False"
+    },
+    "timer": {
+      "remaining": "Time remaining: {{time}}"
+    },
+    "tab": {
+      "checking": "Checking whether the exam is open in another tab…",
+      "busyTitle": "The exam is open in another tab",
+      "busyText": "The attempt “{{title}}” is already open in another tab or window of this browser. Please continue there so that your answers and the timer stay consistent.",
+      "autoResume": "If you close the other tab, the exam will continue here automatically."
+    },
+    "list": {
+      "rules": "Rules",
+      "openResults": "My results",
+      "resultsHint": "Results are in the “My results” section.",
+      "completed": "Finished: {{time}}",
+      "resultValue": "result {{earned}} of {{possible}}",
+      "resultPending": "the result will appear after review",
+      "resultHidden": "the result is not published",
+      "extraTime": "+{{count}} min extra time",
+      "reason": {
+        "SESSION_OPEN": "An attempt is in progress",
+        "NO_ATTEMPTS_LEFT": "No attempts left",
+        "NOT_STARTED": "Not started yet",
+        "WINDOW_CLOSED": "The exam window is closed"
+      }
+    },
+    "rules": {
+      "title": "Exam rules",
+      "intro": "Please read the conditions. “Continue to preparation” opens an attempt, and it counts towards your attempts right away. The timer starts only when you press “Start exam” at the end of the preparation.",
+      "window": "Access window",
+      "duration": "Time allowed",
+      "durationPlain": "{{minutes}} min",
+      "durationExtra": "{{base}} min + {{extra}} min extra time ({{total}} min in total)",
+      "questions": "Questions in this attempt",
+      "attempts": "Attempts",
+      "devices": "Devices",
+      "device": {
+        "camera": "Camera",
+        "microphone": "Microphone",
+        "screen": "Screen sharing",
+        "identity": "Identity check"
+      },
+      "required": "required",
+      "notRequired": "not required",
+      "materials": "Allowed materials",
+      "materialsNone": "The teacher has not listed any additional materials. Use only what is shown on the exam screen.",
+      "results": "Results",
+      "offline": "If the connection is lost",
+      "visibility": {
+        "IMMEDIATE": "Your score is shown right after submission; it may change after manual review.",
+        "AFTER_GRADING": "Your score is shown after all answers have been reviewed.",
+        "HIDDEN": "Scores for this exam are not shown to students."
+      },
+      "offlineRule": {
+        "CONTINUE": "The exam continues and the time runs as usual. Answers are saved on this device and sent once the connection is back.",
+        "PAUSE": "While there is no connection, the attempt's time does not run: once the connection is back, the deadline is extended by the offline time (within the exam window).",
+        "TERMINATE": "If there is no connection to the server for more than {{minutes}} min, the attempt ends automatically; answers already saved on the server are counted. A lost connection is not a violation.",
+        "TERMINATE_DEFAULT": "If there is no connection to the server for a long time, the attempt ends automatically (the exam policy sets the limit); answers already saved on the server are counted. A lost connection is not a violation."
+      },
+      "timerNote": "The timer follows the server clock and starts when the exam begins.",
+      "offlineNote": "If the network drops for a while, answers are saved on this device and sent once the connection is back. A lost connection is not a violation. What happens if the connection is lost for a long time is shown in the rules before the exam starts.",
+      "singleTabNote": "Open the exam in one browser tab only.",
+      "startsIn": "Time until the exam opens: {{time}}",
+      "proceed": "Continue to preparation",
+      "back": "Back to exams"
+    },
+    "runner": {
+      "loadingQuestions": "Loading questions…",
+      "reload": "Load again",
+      "reconnecting": "Reconnecting. Keep working — your answers are being saved.",
+      "rejectedTitle": "Some answers were not accepted by the server.",
+      "rejectedHint": "Open the marked questions to see the reason.",
+      "openQuestion": "Question {{number}}",
+      "offlinePaused": "While there is no connection, the attempt's time does not run: once the connection is back, the deadline is extended by the offline time (within the exam window)."
+    },
+    "sync": {
+      "retrying": "No connection — will retry automatically",
+      "rejected": "Not accepted by the server"
+    },
+    "nav": {
+      "notSynced": "not sent to the server",
+      "conflict": "version conflict",
+      "rejected": "not accepted by the server",
+      "attention": "needs attention"
+    },
+    "announce": {
+      "saved": "All answers are saved on the server.",
+      "offline": "No connection. Answers are being saved on this device.",
+      "conflict": "Please choose which version of an answer to keep.",
+      "rejected": "Answers not accepted by the server: {{count}}. Please check the marked questions."
+    },
+    "answerErrors": {
+      "ANSWER_INVALID": "This answer does not fit the question. Please choose an option or enter the answer again.",
+      "ANSWER_TOO_LARGE": "The answer is too long (over {{max}}). Please shorten it so it can be saved.",
+      "SESSION_DEADLINE_PASSED": "The exam time is over — this change can no longer be saved.",
+      "SESSION_NOT_WRITABLE": "The attempt is finished — changes are no longer saved.",
+      "QUESTION_NOT_IN_SESSION": "This question is not part of your attempt. Please reload the page.",
+      "LOCAL_STORAGE": "The answer could not be saved on this device. Keep this tab open; if the message repeats, tell the proctor.",
+      "default": "The server did not accept the answer (code {{code}}). Change the answer to send it again; if that does not help, tell the proctor."
+    },
+    "file": {
+      "hint": "PNG, JPEG, WebP or PDF, up to {{size}}.",
+      "progressLabel": "File upload",
+      "uploading": "Uploading: {{percent}}%",
+      "uploaded": "File uploaded: {{name}} ({{size}})",
+      "previewAlt": "Preview of the uploaded file {{name}}",
+      "errorType": "Only PNG, JPEG, WebP or PDF files can be uploaded.",
+      "errorSize": "The file is larger than {{size}}. Please choose a smaller file.",
+      "failed": "The file was not uploaded: {{message}}",
+      "retry": "Retry the upload"
+    },
+    "attachments": {
+      "label": "Materials for the question",
+      "image": "Illustration {{index}} for question {{number}}",
+      "open": "Open the attachment “{{name}}”",
+      "failed": "The attachment could not be displayed.",
+      "reload": "Refresh"
+    },
+    "matching": {
+      "select": "Select a match",
+      "for": "Match for “{{item}}”"
+    },
+    "ordering": {
+      "position": "Position {{position}} of {{total}}",
+      "accept": "Answer in this order",
+      "acceptHint": "The order is saved as your answer; you can change it until you submit."
+    },
+    "numeric": {
+      "tolerance": "Allowed tolerance: ± {{value}}"
+    },
+    "notice": {
+      "TECHNICAL_EVENTS": "The system noted technical events (network, devices). This is not a violation — just check that your camera, microphone and connection work.",
+      "CAMERA_REQUIRED": "The exam requires the camera to be on. Please check the device.",
+      "MICROPHONE_REQUIRED": "The exam requires the microphone to be on. Please check the device.",
+      "SCREEN_SHARE_REQUIRED": "The exam requires screen sharing. Please resume it.",
+      "default": "A message from the exam system. Please continue."
+    },
+    "auto": {
+      "deadline": "Time is up. Saving your answers and submitting…",
+      "waitingNetwork": "Time is up. Waiting for the connection to send your saved answers…",
+      "failed": "The work could not be submitted automatically. The server will close the attempt itself and count every answer that was saved."
+    },
+    "submit": {
+      "title": "Finish the exam?",
+      "text": "Answers cannot be changed after submission.",
+      "unanswered": "Unanswered questions: {{count}}.",
+      "pending": "Answers not yet confirmed by the server: {{count}} — they will be sent first.",
+      "saving": "Saving answers on the server…",
+      "submitting": "Submitting…",
+      "back": "Back to the exam",
+      "cancelSaving": "Cancel",
+      "confirm": "Finish the exam",
+      "working": "Please wait…",
+      "retry": "Retry",
+      "unsyncedTitle": "Not all answers are saved on the server",
+      "offline": "There is no connection to the server.",
+      "notConfirmed": "Not confirmed by the server: {{count}}.",
+      "conflicts": "Unresolved version conflicts: {{count}}.",
+      "rejected": "Answers not accepted by the server: {{count}}.",
+      "unsyncedText": "If you finish now, these answers will not be counted. You can go back to the exam, retry saving, or finish without them.",
+      "retrySave": "Retry saving",
+      "submitAnyway": "Finish without them",
+      "failed": "The exam could not be finished: {{message}}"
+    },
+    "result": {
+      "title": "Exam finished",
+      "thanks": "Thank you! Your work has been submitted and your answers are saved.",
+      "terminated": "The attempt was ended early. Answers saved up to that moment have been passed on for review. If you have questions, please contact your teacher.",
+      "scoreValue": "{{earned}} of {{possible}}",
+      "scorePreliminary": "{{earned}} of {{possible}} — preliminary: some answers are being reviewed by the teacher",
+      "pending": "The result will appear after review",
+      "hidden": "Results for this exam are not published"
+    },
+    "grading": {
+      "PENDING_MANUAL": "Awaiting grading by the teacher",
+      "GRADED": "Graded",
+      "unknown": "Grading status is being finalised"
+    }
+  },
+  "errors": {
+    "codes": {
+      "ANSWER_INVALID": "This answer does not fit the question.",
+      "QUESTION_NOT_IN_SESSION": "The question is not part of this attempt.",
+      "IDEMPOTENCY_KEY_REUSED": "The resent request does not match the original. Please save the answer again.",
+      "SESSION_NOT_WRITABLE": "The attempt does not accept changes.",
+      "SESSION_NOT_READY": "Please finish the exam preparation first.",
+      "SESSION_NOT_SUBMITTABLE": "This attempt cannot be submitted right now.",
+      "EXAM_NOT_STARTED": "The exam has not started yet.",
+      "EXAM_WINDOW_CLOSED": "The exam window is closed.",
+      "EXAM_UNAVAILABLE": "The exam is unavailable.",
+      "SESSION_ALREADY_OPEN": "You already have an unfinished attempt.",
+      "NO_ATTEMPTS_LEFT": "All attempts have been used.",
+      "ASSIGNMENT_NOT_FOUND": "The assignment was not found.",
+      "ATTEMPT_CONFLICT": "The attempt has already been created. Please refresh the list.",
+      "CONSENT_REQUIRED": "The current data processing policy must be accepted.",
+      "SYSTEM_CHECK_NOT_ALLOWED": "The system check is not available at this step.",
+      "ANSWER_FILE_TYPE_UNSUPPORTED": "Only PNG, JPEG, WebP or PDF files can be uploaded.",
+      "ANSWER_FILE_TOO_LARGE": "The file exceeds the size limit shown under the file field.",
+      "ANSWER_FILE_EMPTY": "The file is empty.",
+      "ANSWER_FILE_LENGTH_REQUIRED": "The file size could not be determined. Please upload it again.",
+      "ANSWER_FILE_INTEGRITY": "The file was damaged in transfer. Please upload it again.",
+      "ANSWER_FILE_SIGNATURE_MISMATCH": "The file content does not match its type.",
+      "ANSWER_FILE_LIMIT": "Too many files have been uploaded for this question.",
+      "SESSION_EXAM_MISSING": "The exam could not be loaded. Please try again later."
+    }
+  }
+}

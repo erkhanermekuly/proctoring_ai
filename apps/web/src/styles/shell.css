@@ -1,0 +1,163 @@
+/*
+ * Каркас приложения в раскладке Carbon UI Shell (тема Gray 100 для шапки и меню, контент — White):
+ *   шапка 48 px на всю ширину — переключатель меню, название продукта, путь раздела, язык;
+ *   боковое меню 256 px под ней (сворачивается до рейки 48 px) — пункты 32 px, выбранный пункт —
+ *   подложка layer-selected и полоса 3 px border-interactive слева; пользователь и выход внизу.
+ * Значения — токены Carbon v11 (design/carbon.css: --cds-*).
+ */
+.app-shell {
+  min-height: 100vh; display: grid; grid-template-columns: 256px minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1fr);
+  background: var(--cds-background);
+}
+.app-shell.sidebar-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
+.app-shell.immersive { display: block; }
+/* Появление каркаса после входа. fill-mode backwards: после анимации transform не остаётся —
+   иначе он ломает position: fixed внутри каркаса (окно камеры, меню «⋯»). */
+.app-shell.app-enter { animation: app-enter 240ms var(--cds-ease) backwards; }
+@keyframes app-enter { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .app-shell.app-enter { animation: none; } }
+
+/* ---------- Шапка (cds--header, g100) ---------- */
+.topbar {
+  grid-column: 1 / -1; grid-row: 1; position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: stretch; height: 48px; min-width: 0;
+  background: var(--cds-g100-background); border-bottom: 1px solid var(--cds-g100-border-subtle);
+  color: var(--cds-g100-text-secondary);
+}
+.sidebar-toggle {
+  flex: none; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--cds-g100-icon-primary);
+}
+.sidebar-toggle:hover { background: var(--cds-g100-background-hover); }
+.sidebar-toggle:focus-visible, .topbar-icon:focus-visible, .sidebar nav button:focus-visible, .sidebar-logout:focus-visible {
+  outline: 2px solid var(--cds-g100-focus); outline-offset: -2px;
+}
+.logo {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 32px 0 16px; min-width: 0;
+  color: var(--cds-g100-text-primary); border-right: 1px solid var(--cds-g100-border-subtle);
+}
+.logo .brand-logo { flex: none; color: var(--cds-g100-text-primary); }
+.logo .brand-name { color: inherit; }
+.brand-name { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
+.brand-name-title { font-size: 14px; font-weight: 600; letter-spacing: 0.1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; }
+.brand-name-accent { font-weight: 400; color: inherit; }
+.brand-name-caption { font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; color: var(--cds-text-secondary); }
+.topbar-heading { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 14px; line-height: 18px; letter-spacing: 0.16px; }
+.topbar-kicker { color: var(--cds-g100-text-secondary); white-space: nowrap; }
+.topbar-kicker::after { content: "/"; margin-left: 8px; color: var(--cds-g100-border-strong); }
+.topbar-title { margin: 0; color: var(--cds-g100-text-primary); font-size: 14px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-actions { flex: none; display: flex; align-items: stretch; margin-left: auto; }
+.topbar-menu { position: relative; display: flex; }
+.topbar-icon {
+  height: 48px; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px;
+  border: 0; border-radius: 0; background: transparent; color: var(--cds-g100-icon-primary); font-size: 12px; font-weight: 400; letter-spacing: 0.32px;
+}
+.topbar-icon:hover { background: var(--cds-g100-background-hover); }
+.topbar-icon[aria-expanded="true"] { background: var(--cds-g100-layer-01); border-bottom: 2px solid var(--cds-g100-border-interactive); }
+/* Панель шапки (cds--header-panel / switcher): тёмная, пункты 40 px */
+.topbar-popover {
+  position: absolute; top: 48px; right: 0; z-index: 40; min-width: 256px; display: flex; flex-direction: column; padding: 8px 0;
+  background: var(--cds-g100-layer-01); border: 1px solid var(--cds-g100-border-subtle); border-top: 0; box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+}
+.topbar-popover button {
+  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: 0; width: 100%;
+  background: transparent; color: var(--cds-g100-text-secondary); font-size: 14px; font-weight: 400; letter-spacing: 0.16px; text-align: left;
+}
+.topbar-popover button:hover:not(:disabled) { background: var(--cds-g100-layer-hover-01); color: var(--cds-g100-text-primary); }
+.topbar-popover button.active { background: var(--cds-g100-layer-selected-01); color: var(--cds-g100-text-primary); box-shadow: inset 3px 0 0 var(--cds-g100-border-interactive); font-weight: 600; }
+.topbar-popover button:focus-visible { outline: 2px solid var(--cds-g100-focus); outline-offset: -2px; }
+
+/* ---------- Боковое меню (cds--side-nav, g100) ---------- */
+.sidebar {
+  grid-column: 1; grid-row: 2; position: sticky; top: 48px; height: calc(100vh - 48px); min-width: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--cds-g100-background); color: var(--cds-g100-text-secondary); border-right: 1px solid var(--cds-g100-border-subtle);
+}
+.sidebar nav {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 16px 0;
+  scrollbar-width: thin; scrollbar-color: var(--cds-g100-border-strong) transparent;
+}
+.sidebar nav button {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 0 16px;
+  border: 0; border-radius: 0; background: transparent; color: var(--cds-g100-text-secondary); text-align: left;
+  font-size: 14px; line-height: 18px; font-weight: 600; letter-spacing: 0.16px;
+  transition: background-color 70ms cubic-bezier(0.2, 0, 0.38, 0.9), color 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+}
+.sidebar nav button .icon { flex: none; width: 16px; height: 16px; color: var(--cds-g100-icon-secondary); }
+.sidebar nav button:hover:not(:disabled) { background: var(--cds-g100-layer-hover-01); color: var(--cds-g100-text-primary); }
+.sidebar nav button:hover:not(:disabled) .icon { color: var(--cds-g100-icon-primary); }
+.sidebar nav button.active { background: var(--cds-g100-layer-selected-01); color: var(--cds-g100-text-primary); }
+.sidebar nav button.active::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cds-g100-border-interactive); }
+.sidebar nav button.active .icon { color: var(--cds-g100-icon-primary); }
+.sidebar nav button:disabled { opacity: 0.4; cursor: not-allowed; }
+.nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-badge {
+  margin-left: auto; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--cds-g100-support-error);
+  color: #fff; font-size: 12px; line-height: 16px; font-weight: 400; text-align: center;
+}
+/* Группа — подпись (не кнопка) и пункты с отступом, как cds--side-nav__menu */
+.nav-group { display: flex; flex-direction: column; margin-top: 16px; }
+.nav-group-title {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 0; padding: 0 16px;
+  font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; color: var(--cds-g100-text-helper);
+}
+.nav-group-title .icon { display: none; }
+.nav-group-items { display: flex; flex-direction: column; }
+.sidebar-lock {
+  margin: 0 16px 16px; padding: 12px 16px; background: var(--cds-g100-layer-01); color: var(--cds-g100-text-secondary);
+  border-left: 3px solid var(--cds-g100-support-info); font-size: 12px; line-height: 16px; letter-spacing: 0.32px;
+}
+.sidebar-foot { flex: none; border-top: 1px solid var(--cds-g100-border-subtle); display: flex; flex-direction: column; }
+.sidebar-user { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-width: 0; }
+.sidebar-user .avatar {
+  width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: var(--cds-g100-layer-selected-01); color: var(--cds-g100-text-primary); font-size: 12px; font-weight: 600; text-transform: uppercase;
+}
+.sidebar-user-text { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
+.sidebar-user-text b { font-size: 14px; font-weight: 600; color: var(--cds-g100-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-user-text span { font-size: 12px; line-height: 16px; letter-spacing: 0.32px; color: var(--cds-g100-text-helper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-logout {
+  display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 16px; border: 0; border-top: 1px solid var(--cds-g100-border-subtle);
+  border-radius: 0; background: transparent; color: var(--cds-g100-text-secondary); font-size: 14px; font-weight: 400; letter-spacing: 0.16px; text-align: left;
+}
+.sidebar-logout .icon { width: 16px; height: 16px; }
+.sidebar-logout:hover:not(:disabled) { background: var(--cds-g100-layer-hover-01); color: var(--cds-g100-text-primary); }
+.sidebar-logout:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ---------- Рабочая область ---------- */
+.workspace { grid-column: 2; grid-row: 2; min-width: 0; }
+.page { padding: 32px 32px 64px; max-width: 1584px; margin: 0 auto; }
+.immersive-page { min-height: 100vh; }
+
+/* ---------- Переключатель языка на входе (LanguageSwitcher) — cds--content-switcher ---------- */
+.language-switcher { display: inline-flex; gap: 0; }
+.language-switcher button {
+  min-width: 48px; height: 32px; padding: 0 12px; border: 1px solid var(--cds-border-inverse); border-radius: 0; margin-left: -1px;
+  background: transparent; color: var(--cds-text-secondary); font-size: 14px; font-weight: 400; letter-spacing: 0.16px;
+}
+.language-switcher button:first-child { margin-left: 0; }
+.language-switcher button:hover:not(.active) { background: var(--cds-layer-hover-01); color: var(--cds-text-primary); }
+.language-switcher button.active { background: var(--cds-layer-selected-inverse); color: var(--cds-text-inverse); }
+.language-switcher button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; position: relative; z-index: 1; }
+
+/* ---------- Свёрнутое меню и узкий экран: рейка 48 px, только иконки ---------- */
+.sidebar-collapsed .sidebar nav button,
+.sidebar-collapsed .sidebar-logout { justify-content: center; padding: 0; min-height: 40px; }
+.sidebar-collapsed :is(.nav-label, .nav-group-title, .sidebar-lock, .sidebar-user-text) { display: none; }
+.sidebar-collapsed .nav-group { margin-top: 8px; }
+.sidebar-collapsed .sidebar-user { justify-content: center; padding: 12px 0; }
+.sidebar-collapsed .nav-badge { position: absolute; top: 2px; right: 2px; }
+@media (max-width: 1100px) {
+  .app-shell, .app-shell.sidebar-collapsed { grid-template-columns: 48px minmax(0, 1fr); }
+  .sidebar-toggle { display: none; }
+  .sidebar nav button, .sidebar-logout { justify-content: center; padding: 0; min-height: 40px; }
+  .nav-label, .nav-group-title, .sidebar-lock, .sidebar-user-text { display: none; }
+  .nav-group { margin-top: 8px; }
+  .sidebar-user { justify-content: center; padding: 12px 0; }
+  .nav-badge { position: absolute; top: 2px; right: 2px; }
+}
+@media (max-width: 700px) {
+  .page { padding: 16px 16px 40px; }
+  .logo { padding-right: 16px; border-right: 0; }
+  .topbar-heading { display: none; }
+}

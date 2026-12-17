@@ -1,42 +1,67 @@
-# ADR-004: Backend inference WebGPU с fallback на WASM/CPU
+# ADR-004: ускоренный inference с переходом на WASM/CPU (WebGPU → WASM fallback)
 
-| Поле | Значение |
-|---|---|
-| Статус | Принято |
-| Дата | 2026-09-09 |
-| ТЗ | §6.1, §13, §25, §27, §29, §31, §36 (ADR-004) |
+- Статус: принято
+- Дата: 2026-09-29
+- Основание: разделы 6, 13, 29 (критерий приёмки 8 «WebGPU unavailable → WASM/CPU fallback»), 31 и 36 ТЗ
+  (ADR-004: «WebGPU→WASM fallback — совместимость устройств»)
 
 ## Контекст
 
-Клиентский AI (ADR-001) должен работать на парке устройств студентов: от ноутбуков с дискретной GPU до бюджетных машин без WebGPU (Firefox, старые драйверы, корпоративные политики). ТЗ: основной backend — WebGPU, fallback — WASM/CPU (§13); критерий приёмки «WebGPU unavailable → WASM/CPU fallback» (§29, §31).
+Клиентский AI работает на устройствах студентов (ADR-001): компьютерные классы без дискретного
+GPU, ноутбуки разных поколений, браузеры с разной поддержкой WebGPU, WebGL2 и WebAssembly SIMD,
+headless-среды тестирования. ТЗ требует основной backend WebGPU с переходом на WASM/CPU, адаптивную
+частоту 2–10 FPS и продолжение экзамена при деградации устройства. Одновременно действуют CSP
+(`script-src 'self' 'wasm-unsafe-eval'`, `worker-src 'self' blob:`) и требование on-premise: модели
+и рантайм нельзя загружать с внешних CDN.
 
 ## Решение
 
-1. Порядок выбора backend задаётся политикой: `inference.backend_preference = ["webgpu", "wasm", "cpu"]`. Выбор происходит на этапе System Check (§7) и фиксируется в `exam_sessions.client_info` и `system_check`.
-2. Каждая версия модели декларирует `ai_model_versions.supported_backends` (`webgpu|wasm|cpu`); модель без поддержки текущего backend не загружается, соответствующий детектор отключается с техническим событием, а не нарушением.
-3. Клиент отправляет в `sensor.status` поля `ai_backend` (`webgpu|wasm|cpu|off|unknown`), `ai_fps`, `ai_fallback`; сервер учитывает первый переход в fallback в `client_ai_fallback_total` и показывает `ai_fallback` проктору в карточке участника (`LiveParticipant.ai_fallback`).
-4. На WASM/CPU FPS адаптивно снижается до `inference.min_fps` (2 FPS), приоритет сохраняется за детекторами face presence / multiple faces / browser guard; сохранение ответов не зависит от AI (§13).
-5. Пороги temporal confirmation не зависят от FPS (заданы в секундах — `confirmation_seconds`), поэтому снижение частоты не порождает ложных событий.
-
-## Причина
-
-Совместимость устройств (§36) без отказа в допуске к экзамену; измеримость эффекта (§37: latency WebGPU vs WASM, FPS по классам устройств).
+1. **Движок — MediaPipe Tasks Vision 1.0.1 в module Web Worker** (`apps/web/src/proctoring/ai.worker.ts`).
+   WASM-рантайм копируется при сборке в `/mediapipe/wasm/` (`apps/web/vite.config.ts`), модели лежат
+   в `apps/web/public/models`; всё отдаётся с origin приложения.
+2. **Выбор ускорения** (`apps/web/src/proctoring/aiRuntime.ts`, `selectAiBackend()`): если
+   `navigator.gpu.requestAdapter()` возвращает адаптер — запрашивается `webgpu`, иначе `wasm`
+   (при наличии WebAssembly), иначе `cpu`. В воркере для любого backend, кроме `cpu`, сначала
+   создаётся детектор лиц с **GPU-делегатом MediaPipe** (он работает через WebGL2 в
+   `OffscreenCanvas`), при ошибке — с **CPU-делегатом** (WASM, XNNPACK). Детектор предметов всегда
+   использует CPU-делегат (редкий запуск, один WebGL-контекст на граф).
+3. **Цепочка отказа**: MediaPipe → браузерный `FaceDetector` (Shape Detection API; только лица,
+   без score, `model_version = shape-detection-face-v1`) → честный ответ `unavailable` с причиной.
+   Воркер никогда не подставляет выдуманные наблюдения.
+4. **Адаптивная нагрузка**: частота кадров 2–10 FPS (старт 5), подстраивается по задержке ответа
+   воркера; детектор предметов — не чаще раза в 700 мс; инициализация — не дольше 45 с.
+5. **Деградация не останавливает экзамен**: статус AI (`active`/`starting`/`unavailable`, а при
+   отключении политикой — `disabled`), движок и текущий FPS видны студенту (строка состояния
+   `ProctoringStatusBar`) и проктору (датчики `ai`, `ai_engine`, `fps` в heartbeat, событие
+   `sensor.status`). Сохранение ответов, события браузера и evidence работают независимо от AI.
 
 ## Последствия
 
-**Положительные:** экзамен доступен на любом актуальном Chrome/Edge (§28 Browser); телеметрия fallback в Grafana «AI quality» (§25).
+- Совместимость: движок поднимается и без WebGPU; проверено в headless Chromium 129 (SwiftShader,
+  без аппаратного GPU) скриптом `apps/web/scripts/ai-browser-check.mjs` — все проверки пройдены,
+  inference обеих моделей ≈ 140–200 мс на кадр в программном рендеринге
+  ([model-cards.md](../ai/model-cards.md), раздел 10); E2E-набор Playwright подтверждает переход на
+  WASM при недоступном WebGPU.
+- **WebGPU-inference в строгом смысле не используется.** Ускорение даёт GPU-делегат MediaPipe через
+  WebGL2; значение `backend` в ответе воркера — это запрошенный вариант (по наличию адаптера WebGPU),
+  а не фактический делегат. Для метрик ТЗ §37 («latency WebGPU vs WASM») нужно передавать и
+  измерять фактический делегат — пока не реализовано.
+- ONNX Runtime Web (ТЗ §6) не используется: модели MediaPipe (`.tflite`) исполняются рантаймом
+  MediaPipe. Переход на ONNX Runtime Web с WebGPU EP потребует конвертации моделей, новой строки
+  `model_version` и повторной оценки (ADR-007).
+- В `@mediapipe/tasks-vision` 1.0.1 нет ES-модульной сборки без SIMD
+  (`vision_wasm_module_nosimd_internal`): браузеры без WebAssembly SIMD переходят на Shape Detection
+  API или получают `unavailable`.
+- Матрица устройств/браузеров/GPU (ТЗ §29 «Browser») пока проверена только на headless Chromium и
+  E2E; проверка на реальных классах устройств (Chrome/Edge на Windows, ноутбуки без GPU, Firefox
+  после compatibility test) — задача приёмки.
 
-**Отрицательные / риски:** на CPU качество детекции ниже (пропуски коротких событий). Меры: `SCENE_QUALITY_LOW` и `ai_fallback` видны проктору; в отчёте сессии фиксируется backend; научная оценка отдельно по классам устройств (§37).
+## Альтернативы (почему не выбраны сейчас)
 
-## Ссылки на код
+- ONNX Runtime Web с WebGPU и WASM EP — прямое соответствие ТЗ §6, но требует собственных ONNX-моделей
+  и их оценки; MediaPipe даёт готовые проверенные модели и единый рантайм для WASM и GPU.
+- Inference на сервере — противоречит ADR-001 (передача видеопотока, нагрузка на сервер).
+- Отказ от AI при отсутствии WebGPU — противоречит ТЗ §13 и §29 (обязательный fallback).
 
-- `apps/api/app/bootstrap.py::_policy_config()["inference"]` — `backend_preference`, `min_fps`, `max_fps`.
-- `apps/api/app/models/admin.py::AIModelVersion.supported_backends`; `bootstrap.ensure_ai_models` — `["webgpu","wasm","cpu"]`.
-- `packages/contracts/src/index.ts::SensorStatus.ai_backend/ai_fps/ai_fallback`.
-- `apps/api/app/services/session_runtime.py::update_sensor_status` → `metrics.client_ai_fallback_total`.
-- `apps/api/app/core/metrics.py` — `client_ai_fallback_total`, `client_ai_fallback_rate`.
-- `apps/api/app/schemas/proctor.py::LiveParticipant.ai_fallback`.
-
-## Связанные ADR
-
-ADR-001, ADR-013.
+Связанные документы: [ADR-001](ADR-001-local-browser-ai.md), [ADR-007](ADR-007-versioned-model-policy.md),
+[../ai/model-cards.md](../ai/model-cards.md).

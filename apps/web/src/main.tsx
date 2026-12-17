@@ -1,13 +1,25 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import '@/shared/i18n';
-import '@proctoring/ui/tokens.css';
-import '@proctoring/ui/ornaments.css';
-import './styles.css';
-import App from './App';
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
+import { i18nReady } from "./i18n";
+import "./styles/base.css";
+import "./styles/login.css";
+import "./styles/shell.css";
+import "./styles/exam.css";
+import "./styles/monitoring.css";
+import "./styles/admin.css";
+import "./styles/appearance.css";
+import "./lib/appearance";
+import { App } from "./App";
+import { installPreloadReload } from "./lib/preloadReload";
+
+// Открытая до выката вкладка перезагружается сама, когда чанков прежней сборки уже нет.
+installPreloadReload();
+
+void i18nReady.then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

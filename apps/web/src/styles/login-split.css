@@ -1,0 +1,113 @@
+/*
+ * Вход в стиле IBM Carbon: слева панель Gray 100 с сеткой 2x (линии каждые 32 px) и описанием
+ * системы, справа белая колонка — полоса 48 px с переключателем языка и форма шириной 400 px.
+ * Поля и уведомления — design/carbon.css.
+ */
+.ds-auth {
+  min-height: 100vh; display: grid; grid-template-columns: minmax(400px, 40%) minmax(0, 1fr);
+  background: var(--cds-background); color: var(--cds-text-primary); text-align: left;
+}
+.ds-auth.leaving { animation: auth-leave 240ms var(--cds-ease) forwards; pointer-events: none; }
+@keyframes auth-leave { to { opacity: 0; } }
+
+/* ---------- Левая панель (g100) ---------- */
+.ds-auth__panel {
+  position: sticky; top: 0; height: 100vh; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 32px;
+  color: var(--cds-g100-text-primary);
+  background:
+    linear-gradient(var(--cds-g100-layer-01) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, var(--cds-g100-layer-01) 1px, transparent 1px) 0 0 / 32px 32px,
+    var(--cds-g100-background);
+}
+.ds-auth__brand { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--cds-g100-text-primary); }
+.ds-auth__brand .brand-logo { flex: none; width: 32px; height: 32px; }
+.ds-auth__bar-brand .brand-logo { flex: none; width: 24px; height: 24px; }
+.ds-auth__brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
+.ds-auth__brand-text b { font-size: 14px; font-weight: 600; color: var(--cds-g100-text-primary); }
+.ds-auth__brand-text span { font-size: 12px; line-height: 16px; letter-spacing: 0.32px; color: var(--cds-g100-text-secondary); }
+
+.ds-auth__intro { padding: 48px 0; }
+.ds-auth__kicker { margin: 0 0 16px; color: var(--cds-g100-text-secondary); font-size: 14px; line-height: 20px; letter-spacing: 0.16px; }
+.ds-auth__title { margin: 0; font-weight: 300; color: var(--cds-g100-text-primary); font-size: clamp(42px, 3.6vw, 54px); line-height: 1.17; letter-spacing: 0; }
+.ds-auth__lead { margin: 24px 0 0; max-width: 440px; font-size: 16px; line-height: 24px; color: var(--cds-g100-text-secondary); }
+
+.ds-auth__notes { margin: 0; padding: 24px 0 0; list-style: none; border-top: 1px solid var(--cds-g100-border-subtle); display: grid; gap: 24px; }
+.ds-auth__notes li { display: flex; gap: 16px; }
+.ds-auth__notes .icon, .ds-auth__notes svg { flex: none; margin-top: 2px; width: 20px; height: 20px; color: var(--cds-g100-link); }
+.ds-auth__notes span { min-width: 0; font-size: 14px; line-height: 20px; letter-spacing: 0.16px; color: var(--cds-g100-text-secondary); }
+.ds-auth__notes b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--cds-g100-text-primary); }
+
+/* ---------- Правая колонка (White) ---------- */
+.ds-auth__main { display: flex; flex-direction: column; min-height: 100vh; min-width: 0; }
+.ds-auth__bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  height: 48px; padding: 0 32px; border-bottom: 1px solid var(--cds-border-subtle-00);
+}
+/* Бренд в полосе — только когда панель скрыта (узкий экран) */
+.ds-auth__bar-brand { display: none; align-items: center; gap: 8px; min-width: 0; color: var(--cds-text-primary); }
+.ds-auth__bar-brand b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-auth__bar .language-switcher { margin-left: auto; }
+
+.ds-auth__form { flex: 1; width: 100%; max-width: 400px; margin: 0 auto; padding: 48px 0; display: flex; flex-direction: column; justify-content: center; }
+.ds-auth__heading { margin: 0; font-weight: 400; color: var(--cds-text-primary); font-size: 32px; line-height: 40px; letter-spacing: 0; }
+.ds-auth__muted { margin: 8px 0 0; font-size: 14px; line-height: 20px; letter-spacing: 0.16px; color: var(--cds-text-secondary); }
+.ds-auth__form > .alert { margin: 16px 0 0; }
+
+.ds-auth .auth-form { margin-top: 32px; display: grid; gap: 24px; }
+.ds-auth .auth-form .alert { margin: 0; }
+.ds-auth .auth-required { color: var(--cds-text-error); }
+.ds-auth .auth-org summary { cursor: pointer; padding: 0; color: var(--cds-link-primary); font-size: 14px; line-height: 18px; letter-spacing: 0.16px; }
+.ds-auth .auth-org summary:hover { color: var(--cds-link-primary-hover); text-decoration: underline; }
+.ds-auth .auth-org summary:focus-visible { outline: 1px solid var(--cds-focus); }
+.ds-auth .auth-org[open] summary { margin-bottom: 8px; }
+.ds-auth .input-affix input { padding-right: 48px; }
+.ds-auth .input-affix__btn { right: 0; width: 40px; height: 40px; border-radius: 0; color: var(--cds-icon-secondary); }
+.ds-auth .input-affix__btn:hover { background: transparent; color: var(--cds-icon-primary); }
+.ds-auth .input-affix__btn[aria-pressed="true"] { color: var(--cds-icon-primary); }
+.ds-auth .input-affix__btn:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+
+/* Кнопки — cds--btn: текст слева, иконка справа; основная — на всю ширину колонки */
+.ds-auth .auth-btn {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 48px; padding: 0 15px;
+  border: 1px solid transparent; border-radius: 0; background: var(--cds-button-secondary); color: var(--cds-text-on-color); box-shadow: none;
+  font-size: 14px; font-weight: 400; line-height: 18px; letter-spacing: 0.16px; text-transform: none; text-align: left;
+  transition: background-color var(--cds-duration-fast) var(--cds-ease);
+}
+.ds-auth .auth-btn:hover:not(:disabled) { background: var(--cds-button-secondary-hover); }
+.ds-auth .auth-btn:focus-visible { outline: 0; border-color: var(--cds-focus); box-shadow: inset 0 0 0 1px var(--cds-focus), inset 0 0 0 2px var(--cds-focus-inset); }
+.ds-auth .auth-btn:disabled { background: var(--cds-button-disabled); color: var(--cds-text-on-color); cursor: not-allowed; }
+.ds-auth .auth-btn--primary { width: 100%; margin: 0; background: var(--cds-button-primary); }
+.ds-auth .auth-btn--primary:hover:not(:disabled) { background: var(--cds-button-primary-hover); }
+.ds-auth .auth-btn--primary:active:not(:disabled) { background: var(--cds-button-primary-active); }
+
+/* Быстрый вход (демо-стенд) — плитка со списком ролей */
+.ds-auth .demo-login { margin: 32px 0 0; padding: 16px; display: grid; gap: 12px; border: 0; background: var(--cds-layer-01); }
+.ds-auth .demo-login h2 { margin: 0; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--cds-text-primary); letter-spacing: 0.16px; }
+.ds-auth .demo-login .ds-auth__muted { margin: 0; font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+.ds-auth .demo-login__buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; }
+.ds-auth .demo-login__buttons .auth-btn { min-height: 40px; justify-content: flex-start; background: var(--cds-layer-02); color: var(--cds-link-primary); }
+.ds-auth .demo-login__buttons .auth-btn:hover:not(:disabled) { background: var(--cds-layer-hover-02); color: var(--cds-link-primary-hover); }
+.ds-auth .demo-login__buttons .auth-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+.ds-auth__note {
+  display: flex; gap: 12px; margin: 32px 0 0; padding-top: 16px; border-top: 1px solid var(--cds-border-subtle-00);
+  font-size: 12px; line-height: 16px; letter-spacing: 0.32px; color: var(--cds-text-helper);
+}
+.ds-auth__note .icon, .ds-auth__note svg { flex: none; width: 16px; height: 16px; color: var(--cds-icon-secondary); }
+
+/* Шаги настройки учётной записи (AccountSetupFlow) внутри колонки */
+.ds-auth__form :is(h2, h3) { font-family: var(--font-sans); color: var(--cds-text-primary); font-weight: 400; }
+
+/* ---------- Узкий экран: панель скрыта, бренд — в верхней полосе ---------- */
+@media (max-width: 1023px) {
+  .ds-auth { grid-template-columns: 1fr; }
+  .ds-auth__panel { display: none; }
+  .ds-auth__bar { padding: 0 16px; }
+  .ds-auth__bar-brand { display: inline-flex; }
+  .ds-auth__form { justify-content: flex-start; padding: 40px 16px; max-width: 432px; }
+}
+@media (max-width: 560px) {
+  .ds-auth__heading { font-size: 28px; line-height: 36px; }
+  .ds-auth .demo-login__buttons { grid-template-columns: 1fr; }
+}

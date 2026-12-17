@@ -1,0 +1,22 @@
+/* Балл крупно на экране результата (components/exam/ResultView.tsx): процент и баллы сразу после
+   сдачи, когда сервер их отдаёт (results_visibility). */
+.result-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 16px;
+  padding: 18px 20px;
+  border-radius: var(--radius-sm);
+  background: var(--mint-50);
+  border: 1px solid var(--line-soft);
+}
+.result-score-percent {
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--mint-text);
+  font-variant-numeric: tabular-nums;
+}
+.result-score-points { font-size: 16px; color: var(--text-2); }
+.result-card.terminated .result-score { background: var(--indigo-50); }
+.result-card.terminated .result-score-percent { color: var(--indigo-600); }

@@ -1,0 +1,120 @@
+/*
+ * Оформление (lib/appearance.ts): фон рабочей области выбирается атрибутом <html data-bg>,
+ * непрозрачность панелей — переменной --glass-alpha (0.2–1; по умолчанию 1, панели плотные).
+ * Пресеты «Өрнек» (киіз — ромбическая фактура), «Классический», «Көк аспан», «Дала», «Алтын» —
+ * все светлые: заголовки страниц лежат прямо на фоне и должны оставаться читаемыми.
+ */
+:root {
+  --glass-alpha: 1;
+  --tint-alpha: 1;
+  --glass: rgb(255 255 255 / var(--glass-alpha));
+  /* Диалоги и выпадающие меню лежат над затемнением или над контентом — им нужно плотнее. */
+  --glass-strong: rgb(255 255 255 / calc(var(--glass-alpha) + 0.25));
+  --glass-border: var(--line);
+  --glass-blur: blur(8px) saturate(140%);
+  --bg-ornek: var(--bg);
+  --bg-classic: var(--bg);
+  --bg-kok: linear-gradient(180deg, #e6f2f5 0%, #f2f5f7 420px);
+  --bg-dala: linear-gradient(180deg, #edf3f5 0%, #f4f3ee 60%, #f3efe6 100%);
+  --bg-altyn: linear-gradient(165deg, #faf6ea 0%, #f4f1e8 100%);
+  /* Своё изображение — почти без вуали; читаемость текста прямо на фото даёт ореол (ниже). */
+  --bg-custom: linear-gradient(rgb(242 245 247 / 0.12), rgb(242 245 247 / 0.12)), var(--app-bg-image, none) center / cover no-repeat, var(--bg);
+  --app-bg: var(--bg-ornek);
+}
+:root[data-bg="ornek"] { --app-bg: var(--bg-ornek); }
+:root[data-bg="classic"] { --app-bg: var(--bg-classic); }
+:root[data-bg="kok"] { --app-bg: var(--bg-kok); }
+:root[data-bg="dala"] { --app-bg: var(--bg-dala); }
+:root[data-bg="altyn"] { --app-bg: var(--bg-altyn); }
+:root[data-bg="custom"] { --app-bg: var(--bg-custom); }
+
+/* Фон — отдельный фиксированный слой: не прокручивается и не перерисовывается при скролле. */
+body { background: transparent; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -2; background: var(--app-bg); pointer-events: none; }
+/* Фактура «киіз» поверх фона — только у пресета «Өрнек». */
+:root[data-bg="ornek"] body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-color: var(--ink-900);
+  -webkit-mask-image: var(--orn-felt); mask-image: var(--orn-felt); -webkit-mask-size: 48px 48px; mask-size: 48px 48px; opacity: 0.04;
+}
+.app-shell { background: transparent; }
+
+/* Крупные панели: при прозрачности < 100 % — полупрозрачный фон и размытие того, что под ними.
+   Во время экзамена (immersive) размытие выключено — оно нагружает GPU, а он нужен ИИ-прокторингу. */
+:root :is(.topbar, .content-card, .card, .metric, .kpi, .date-chip, .ap-card, .ap-int-card),
+:root .metric.accent {
+  background: var(--glass);
+  border-color: var(--glass-border);
+}
+/* Боковое меню — всегда тёмная сцена (styles/shell.css), стекло на него не действует. */
+:root .topbar { border-bottom-color: var(--glass-border); }
+:root[data-glass] .app-shell:not(.immersive) :is(.topbar, .content-card, .card, .metric, .kpi, .date-chip, .ap-card, .ap-int-card) {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+:is(.student-header, .student-stepper, .self-camera, .ap-save-bar, .ap-menu-panel) { background: var(--glass-strong); }
+:is(.dialog, .modal, .ap-menu-panel) { background: var(--glass-strong); }
+
+/* Текст, лежащий прямо на своём фото (заголовки страниц, подписи фильтров, заголовки групп).
+   Тон фото определяет lib/appearance.ts: на тёмном — белый текст с тенью, на светлом — тёмный
+   текст с лёгким светлым ореолом. На пресетах (все светлые) ничего не меняется. */
+:root[data-bg="custom"] {
+  --on-bg-text: var(--text);
+  --on-bg-muted: var(--muted);
+  --on-bg-accent: var(--accent-text);
+  --on-bg-shadow: 0 0 1px rgb(255 255 255 / 0.6), 0 0 6px rgb(255 255 255 / 0.5);
+}
+:root[data-bg="custom"][data-bg-tone="dark"] {
+  --on-bg-text: #ffffff;
+  --on-bg-muted: rgb(255 255 255 / 0.88);
+  --on-bg-accent: var(--kok-200);
+  --on-bg-shadow: 0 1px 2px rgb(5 20 26 / 0.7), 0 0 14px rgb(5 20 26 / 0.45);
+}
+:root[data-bg="custom"] :is(.page-title, .live-header .live-title, .live-subbar > p, .queue-refresh, .live-pick,
+  :is(.filters, .review-filters) .field > label, .breadcrumbs, .section-title, .live-group-name, .live-group-meta, .live-group-chevron, .review-title-row h1, .review-info) {
+  color: var(--on-bg-text);
+  text-shadow: var(--on-bg-shadow);
+}
+:root[data-bg="custom"] :is(.page-title p, .live-subtitle, .live-subbar > p, .queue-refresh, .live-pick p, .live-group-meta, .review-info) { color: var(--on-bg-muted); }
+/* Плашки, бейджи и кнопки внутри этих заголовков лежат на своей подложке — им тень не нужна. */
+:root[data-bg="custom"] :is(.page-title, .live-title, .live-group-heading) :is(.badge, .date-chip, button:not(.link)) { text-shadow: none; }
+:root[data-bg="custom"] :is(.live-pick-icon, .page-title .eyebrow, .live-subbar .link, .breadcrumbs :is(a, button)) { color: var(--on-bg-accent); }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass-alpha: 1 !important; }
+}
+/* Без backdrop-filter стекло не размывает фон — делаем панели плотнее ради читаемости. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass-alpha: 0.92 !important; }
+}
+
+/* Настройка оформления на странице «Учётная запись» (components/account/AppearanceCard.tsx). */
+.appearance-card { display: grid; gap: 18px; }
+.appearance-card h3 { margin-bottom: 0; }
+.appearance-legend { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.appearance-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.appearance-swatch { display: grid; gap: 6px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; }
+.appearance-swatch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.appearance-preview {
+  display: block; height: 64px; border-radius: var(--radius-sm); border: 2px solid var(--line-strong);
+  background-size: cover; background-position: center; position: relative; overflow: hidden;
+}
+.appearance-preview::after {
+  /* Мини-панель, чтобы прозрачность была видна прямо на образце. */
+  content: ""; position: absolute; inset: 14px 12px 14px 34%; border-radius: var(--radius-xs);
+  background: var(--glass); border: 1px solid var(--glass-border);
+}
+.appearance-swatch:hover .appearance-preview { border-color: var(--ink-300); }
+.appearance-swatch input:checked + .appearance-preview { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.appearance-swatch input:focus-visible + .appearance-preview { outline: 2px solid var(--focus); outline-offset: 2px; }
+.appearance-swatch input:disabled + .appearance-preview { opacity: 0.5; cursor: not-allowed; }
+.swatch-ornek { background: var(--bg); }
+.swatch-ornek::before { content: ""; position: absolute; inset: 0; background-color: var(--ink-900); -webkit-mask-image: var(--orn-felt); mask-image: var(--orn-felt); -webkit-mask-size: 22px 22px; mask-size: 22px 22px; opacity: 0.1; }
+.swatch-classic { background: var(--bg-classic); }
+.swatch-kok { background: linear-gradient(180deg, #e6f2f5 0%, #f2f5f7 100%); }
+.swatch-dala { background: var(--bg-dala); }
+.swatch-altyn { background: var(--bg-altyn); }
+.swatch-custom { background: repeating-linear-gradient(45deg, var(--ink-50) 0 8px, var(--ink-100) 8px 16px); }
+.appearance-range { display: grid; gap: 8px; }
+.appearance-range label { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.appearance-range input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
+.appearance-range small { color: var(--muted); }

@@ -1,0 +1,20 @@
+{
+  "directory": {
+    "title": "Students from the university AD",
+    "query": "Login, surname or name",
+    "search": "Search AD",
+    "hint": "Searches the students' university accounts. An added student appears in the group right away and signs in with their university login and password — no temporary password is needed.",
+    "nothing": "No students found in AD for this query.",
+    "truncated": "The first 20 matches are shown — refine the query.",
+    "inGroup": "already in group",
+    "notStudent": "not a student",
+    "addSelected": "Add selected ({{count}})",
+    "added": "Added to the group: {{added}}; new accounts: {{created}}."
+  },
+  "errors": {
+    "codes": {
+      "DIRECTORY_NOT_CONFIGURED": "Search in the university AD is not configured for your organization.",
+      "DIRECTORY_STUDENT_NOT_FOUND": "Some logins were not found among the university AD students. Search again."
+    }
+  }
+}
