@@ -1,0 +1,92 @@
+{
+  "live": {
+    "pageTitle": "Monitoring",
+    "pageIntro": "Students of the exam by study group, in real time.",
+    "window": "{{date}} · {{from}}–{{to}}",
+    "running": "{{elapsed}} in, {{left}} left",
+    "startsIn": "starts in {{span}}",
+    "windowClosed": "the exam window is closed",
+    "duration": {
+      "hm": "{{hours}} h {{minutes}} min",
+      "m": "{{minutes}} min"
+    },
+    "search": {
+      "label": "Find a student",
+      "placeholder": "Find a student"
+    },
+    "kpi": {
+      "online": "Online",
+      "of": "of {{total}}",
+      "ok": "Normal",
+      "share": "{{percent}}%",
+      "attention": "Needs attention",
+      "suspicion": "suspicion: {{count}}",
+      "violation": "Violations",
+      "definition": "Running attempts by trust index. “Violations” is the “Violation” band; “to review” counts the exam's open incidents."
+    },
+    "filter": {
+      "label": "Show students",
+      "all": "All · {{count}}",
+      "problem": "Flagged · {{count}}",
+      "ok": "Normal · {{count}}",
+      "away": "Not online · {{count}}"
+    },
+    "problemsFirst": "Flagged first",
+    "groups": {
+      "noGroup": "No group",
+      "students_one": "{{count}} student",
+      "students_other": "{{count}} students",
+      "problems": "flagged: {{count}}",
+      "toReview": "to review: {{count}}"
+    },
+    "pickTitle": "Select an exam",
+    "pickExam": "The exam list is at the top right. Once you pick one, the table of students by group appears here.",
+    "noSessions": "Nobody has started the exam yet.",
+    "noMatches": "Nobody matches “{{query}}”.",
+    "noneInFilter": "Nobody is in this filter right now.",
+    "autoRefresh": "Refreshed every {{seconds}} s",
+    "refresh": "Refresh",
+    "sensorNetwork": "Network",
+    "camera": {
+      "title": "Student camera",
+      "hint": "Video goes directly from the student's browser and is not recorded. The student sees that they are being watched.",
+      "start": "Watch",
+      "stop": "Stop",
+      "cameraOf": "Camera: {{name}}",
+      "screenOf": "Screen: {{name}}",
+      "state": {
+        "idle": "Press «Watch» to see the student's camera.",
+        "connecting": "Connecting to the student's browser…",
+        "live": "Live view in progress. Audio is not transmitted.",
+        "unavailable": "The student's camera is not available right now.",
+        "no_response": "The student's browser did not respond. The exam tab may be closed or in the background.",
+        "failed": "The connection could not be established. Outside the local network a TURN server is required (LIVE_ICE_SERVERS).",
+        "ended": "Live view ended: the student closed the exam or the connection.",
+        "unsupported": "This browser does not support live view (WebRTC)."
+      }
+    },
+    "wall": {
+      "label": "Student video wall",
+      "viewLabel": "Monitoring view",
+      "viewWall": "Video wall",
+      "viewList": "List",
+      "note": "Live camera and screen streams go directly from the students' browsers and are not recorded. Attempts in progress: {{count}}. Click a tile to watch it large.",
+      "expand": "Watch large: {{name}}",
+      "toReview": "Events to review — open the review",
+      "openReview": "Open the review",
+      "disabled": "Live view is disabled on the server (LIVE_VIEW_ENABLED). Only the list is available.",
+      "notActive": {
+        "waiting": "The student is passing the pre-exam checks — the stream starts after the exam starts",
+        "finished": "Attempt finished",
+        "offline": "No connection to the student's browser",
+        "online": "",
+        "recorded": "The exam is reviewed from recordings — live view is off"
+      }
+    },
+    "review": {
+      "modeLabel": "What to show",
+      "live": "Live",
+      "record": "Recording"
+    }
+  }
+}

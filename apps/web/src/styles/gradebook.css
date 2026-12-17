@@ -1,0 +1,60 @@
+/* Журнал преподавателя: таблица группа × экзамены с закреплёнными шапкой и первым столбцом. */
+.gradebook-page { display: grid; gap: 16px; }
+.gradebook-toolbar { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; }
+.gradebook-toolbar .field.inline { margin: 0; min-width: 240px; }
+.gradebook-toolbar .gradebook-search { flex: 1 1 260px; max-width: 420px; }
+.gradebook-scroll { overflow: auto; max-height: 70vh; }
+.gradebook-table { border-collapse: separate; border-spacing: 0; min-width: 100%; }
+.gradebook-table th,
+.gradebook-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+  vertical-align: top;
+  text-align: left;
+  white-space: nowrap;
+}
+.gradebook-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface, #fff); }
+.gradebook-table .gb-sticky {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 220px;
+  max-width: 320px;
+  white-space: normal;
+  background: var(--surface, #fff);
+  box-shadow: inset -1px 0 0 var(--border, rgba(0, 0, 0, 0.08));
+}
+.gradebook-table thead .gb-sticky,
+.gradebook-table tfoot .gb-sticky { z-index: 3; }
+.gradebook-table .gb-exam { min-width: 160px; max-width: 240px; white-space: normal; }
+.gb-exam-title { display: block; font-weight: 600; }
+.gradebook-table th small,
+.gradebook-table td small { display: block; font-weight: 400; font-size: 12px; color: var(--muted, #6b7280); }
+.gradebook-table tbody th b { display: block; font-weight: 600; }
+.gb-score { display: grid; gap: 2px; padding-left: 10px; border-left: 3px solid transparent; }
+.gb-score b,
+.gb-percent { font-variant-numeric: tabular-nums; }
+.gb-score--high { border-color: var(--risk-ok, #2e7d32); }
+.gb-score--good { border-color: var(--risk-att, #f9a825); }
+.gb-score--fair { border-color: var(--risk-sus, #ef6c00); }
+.gb-score--low { border-color: var(--risk-vio, #c62828); }
+.gb-percent--high { color: var(--risk-ok, #2e7d32); }
+.gb-percent--good { color: var(--risk-att, #b26a00); }
+.gb-percent--fair { color: var(--risk-sus, #ef6c00); }
+.gb-percent--low { color: var(--risk-vio, #c62828); }
+.gb-muted { color: var(--muted, #6b7280); }
+.gb-flag { color: var(--danger, #b91c1c); }
+.gradebook-table .gb-average { text-align: right; }
+.gradebook-table tfoot th,
+.gradebook-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface, #fff);
+  border-top: 2px solid var(--border, rgba(0, 0, 0, 0.12));
+  border-bottom: 0;
+  font-weight: 600;
+}
+@media print {
+  .gradebook-scroll { max-height: none; overflow: visible; }
+  .gradebook-toolbar, .page-actions { display: none; }
+}

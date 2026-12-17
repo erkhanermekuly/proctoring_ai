@@ -1,0 +1,573 @@
+/*
+ * Оформление в стиле IBM Carbon Design System v11 (https://carbondesignsystem.com, Apache-2.0).
+ * Последний слой design/index.css: задаёт токены Carbon (--cds-*), переназначает на них прежние
+ * имена дизайн-системы («Өрнек»: --ink-*, --kok-*, роли --text/--accent/…), поэтому стили страниц
+ * переходят на Carbon без правки каждого правила, и описывает компоненты по спецификациям Carbon.
+ *
+ *   Тема контента — White (фон #ffffff, плитки layer-01 #f4f4f4), шапка и меню — Gray 100.
+ *   Шрифт — IBM Plex Sans (design/fonts.css); шкала типографики — productive (body-01 14/20,
+ *   label-01 12/16, heading-01…07); сетка 2x — шаги 2/4/8/12/16/24/32/40/48 px.
+ *   Углы прямые (радиус 0), тени — только у всплывающих слоёв; круглые — только теги и аватары.
+ *   Фокус — 2 px focus (#0f62fe) внутрь элемента. Действие — interactive #0f62fe.
+ *
+ * Правила с префиксом `html` сильнее одноклассовых правил страниц, которые грузятся позже
+ * (lazy-чанки), — как и у прежнего слоя оформления.
+ */
+
+/* ======================================================================= Токены Carbon v11 */
+:root {
+  /* White */
+  --cds-background: #ffffff;
+  --cds-background-hover: rgb(141 141 141 / 0.12);
+  --cds-background-active: rgb(141 141 141 / 0.5);
+  --cds-background-inverse: #393939;
+  --cds-layer-01: #f4f4f4;
+  --cds-layer-02: #ffffff;
+  --cds-layer-hover-01: #e8e8e8;
+  --cds-layer-hover-02: #e8e8e8;
+  --cds-layer-active-01: #c6c6c6;
+  --cds-layer-selected-01: #e0e0e0;
+  --cds-layer-selected-hover-01: #d1d1d1;
+  --cds-layer-selected-inverse: #161616;
+  --cds-layer-accent-01: #e0e0e0;
+  --cds-field-01: #f4f4f4;
+  --cds-field-02: #ffffff;
+  --cds-field-hover-01: #e8e8e8;
+  --cds-border-subtle-00: #e0e0e0;
+  --cds-border-subtle-01: #c6c6c6;
+  --cds-border-strong-01: #8d8d8d;
+  --cds-border-inverse: #161616;
+  --cds-border-interactive: #0f62fe;
+  --cds-border-disabled: #c6c6c6;
+  --cds-text-primary: #161616;
+  --cds-text-secondary: #525252;
+  --cds-text-placeholder: #a8a8a8;
+  --cds-text-helper: #6f6f6f;
+  --cds-text-error: #da1e28;
+  --cds-text-inverse: #ffffff;
+  --cds-text-on-color: #ffffff;
+  --cds-text-disabled: rgb(22 22 22 / 0.25);
+  --cds-link-primary: #0f62fe;
+  --cds-link-primary-hover: #0043ce;
+  --cds-link-visited: #8a3ffc;
+  --cds-icon-primary: #161616;
+  --cds-icon-secondary: #525252;
+  --cds-icon-disabled: rgb(22 22 22 / 0.25);
+  --cds-interactive: #0f62fe;
+  --cds-focus: #0f62fe;
+  --cds-focus-inset: #ffffff;
+  --cds-highlight: #d0e2ff;
+  --cds-overlay: rgb(22 22 22 / 0.5);
+  --cds-skeleton-background: #e8e8e8;
+  --cds-skeleton-element: #c6c6c6;
+  --cds-button-primary: #0f62fe;
+  --cds-button-primary-hover: #0050e6;
+  --cds-button-primary-active: #002d9c;
+  --cds-button-secondary: #393939;
+  --cds-button-secondary-hover: #474747;
+  --cds-button-secondary-active: #6f6f6f;
+  --cds-button-tertiary: #0f62fe;
+  --cds-button-tertiary-hover: #0050e6;
+  --cds-button-danger: #da1e28;
+  --cds-button-danger-hover: #b81921;
+  --cds-button-danger-active: #750e13;
+  --cds-button-disabled: #c6c6c6;
+  --cds-support-error: #da1e28;
+  --cds-support-success: #24a148;
+  --cds-support-warning: #f1c21b;
+  --cds-support-info: #0043ce;
+  --cds-notification-error: #fff1f1;
+  --cds-notification-success: #defbe6;
+  --cds-notification-warning: #fcf4d6;
+  --cds-notification-info: #edf5ff;
+  --cds-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  /* Теги (cds--tag): фон / текст */
+  --cds-tag-gray-bg: #e0e0e0; --cds-tag-gray: #161616;
+  --cds-tag-blue-bg: #d0e2ff; --cds-tag-blue: #0043ce;
+  --cds-tag-green-bg: #a7f0ba; --cds-tag-green: #0e6027;
+  --cds-tag-red-bg: #ffd7d9; --cds-tag-red: #a2191f;
+  --cds-tag-magenta-bg: #ffd6e8; --cds-tag-magenta: #9f1853;
+  --cds-tag-purple-bg: #e8daff; --cds-tag-purple: #6929c4;
+  --cds-tag-yellow-bg: #fcf4d6; --cds-tag-yellow: #684e00;
+
+  /* Gray 100 — шапка, боковое меню, тёмные панели */
+  --cds-g100-background: #161616;
+  --cds-g100-background-hover: rgb(141 141 141 / 0.16);
+  --cds-g100-layer-01: #262626;
+  --cds-g100-layer-hover-01: #333333;
+  --cds-g100-layer-selected-01: #393939;
+  --cds-g100-border-subtle: #393939;
+  --cds-g100-border-strong: #6f6f6f;
+  --cds-g100-border-interactive: #4589ff;
+  --cds-g100-text-primary: #f4f4f4;
+  --cds-g100-text-secondary: #c6c6c6;
+  --cds-g100-text-helper: #a8a8a8;
+  --cds-g100-icon-primary: #f4f4f4;
+  --cds-g100-icon-secondary: #c6c6c6;
+  --cds-g100-focus: #ffffff;
+  --cds-g100-support-error: #fa4d56;
+  --cds-g100-support-info: #4589ff;
+  --cds-g100-link: #78a9ff;
+
+  /* Движение: productive standard */
+  --cds-ease: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --cds-duration-fast: 70ms;
+  --cds-duration-moderate: 150ms;
+
+  /* ---------------------------------------------- Прежние имена → Carbon */
+  --ink-900: #161616; --ink-800: #262626; --ink-700: #393939; --ink-600: #525252; --ink-500: #525252;
+  --ink-400: #6f6f6f; --ink-300: #8d8d8d; --ink-200: #c6c6c6; --ink-150: #d1d1d1; --ink-100: #e0e0e0;
+  --ink-50: #f4f4f4; --ink-25: #f4f4f4;
+  --kok-900: #001141; --kok-800: #001d6c; --kok-700: #0043ce; --kok-600: #0f62fe; --kok-500: #0f62fe;
+  --kok-400: #4589ff; --kok-300: #78a9ff; --kok-200: #a6c8ff; --kok-100: #d0e2ff; --kok-50: #edf5ff;
+  --altyn-700: #0043ce; --altyn-600: #0f62fe; --altyn-500: #0f62fe; --altyn-400: #4589ff; --altyn-300: #78a9ff;
+  --altyn-200: #d0e2ff; --altyn-100: #edf5ff;
+  --red-600: #da1e28; --red-50: #fff1f1;
+  --green-600: #198038; --green-50: #defbe6;
+  --amber-700: #8e6a00; --amber-50: #fcf4d6;
+
+  --text: var(--cds-text-primary);
+  --text-2: var(--cds-text-primary);
+  --muted: var(--cds-text-secondary);
+  --muted-2: var(--cds-text-secondary);
+  --placeholder: var(--cds-text-placeholder);
+  --bg: var(--cds-background);
+  --surface: var(--cds-layer-01);
+  --surface-2: var(--cds-layer-01);
+  --surface-3: var(--cds-layer-accent-01);
+  --line: var(--cds-border-subtle-00);
+  --line-soft: var(--cds-border-subtle-00);
+  --line-strong: var(--cds-border-subtle-01);
+  --accent: var(--cds-interactive);
+  --accent-strong: var(--cds-button-primary-hover);
+  --accent-soft: var(--cds-notification-info);
+  --accent-line: var(--cds-border-interactive);
+  --accent-text: var(--cds-link-primary);
+  --on-accent: var(--cds-text-on-color);
+  --ornament: var(--cds-interactive);
+  --ornament-strong: var(--cds-interactive);
+  --ornament-soft: var(--cds-notification-info);
+  --focus: var(--cds-focus);
+  --focus-ring: inset 0 0 0 2px var(--cds-focus);
+  --danger: var(--cds-support-error); --danger-bg: var(--cds-notification-error);
+  --success: #198038; --success-bg: var(--cds-notification-success);
+  --warning: #8e6a00; --warning-bg: var(--cds-notification-warning);
+  --info: var(--cds-support-info); --info-bg: var(--cds-notification-info);
+  --neutral-bg: var(--cds-layer-accent-01);
+  --neutral-frame: var(--cds-border-subtle-01);
+  --risk-ok: var(--cds-border-subtle-01); --risk-ok-bg: var(--cds-layer-accent-01); --risk-ok-text: var(--cds-text-primary);
+  --risk-att: var(--cds-border-subtle-01); --risk-att-bg: var(--cds-tag-yellow-bg); --risk-att-text: var(--cds-tag-yellow);
+  --risk-sus: var(--cds-border-subtle-01); --risk-sus-bg: var(--cds-tag-magenta-bg); --risk-sus-text: var(--cds-tag-magenta);
+  --risk-vio: var(--cds-support-error); --risk-vio-bg: var(--cds-tag-red-bg); --risk-vio-text: var(--cds-tag-red);
+
+  --radius-xs: 0; --radius-sm: 0; --radius-md: 0; --radius-lg: 0; --radius: 0; --radius-card: 0; --radius-pill: 24px;
+  --shadow-sm: none; --shadow: none; --shadow-raised: var(--cds-shadow); --shadow-pop: var(--cds-shadow); --shadow-accent: none;
+
+  --font-sans: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+  --mono: var(--font-mono);
+  --text-xs: 12px; --text-sm: 12px; --text-base: 14px; --text-md: 14px; --text-lg: 16px; --text-xl: 20px;
+  --text-2xl: 28px; --text-3xl: 32px; --text-4xl: 42px;
+  --leading: 1.43;
+  --tracking-tight: 0; --tracking-caps: 0.32px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-12: 48px;
+  --ease: var(--cds-ease);
+  --duration: var(--cds-duration-fast);
+
+  --indigo-700: #0043ce; --indigo-600: #0f62fe; --indigo-500: #0f62fe; --indigo-200: #a6c8ff; --indigo-50: #edf5ff;
+  --violet: #8a3ffc; --violet-text: #6929c4;
+  --ai-gradient: #161616; --action-gradient: #0f62fe; --ai-soft: var(--cds-tag-purple-bg);
+  --mint: var(--cds-border-subtle-01); --mint-text: var(--cds-text-primary); --mint-50: var(--cds-layer-01);
+  --blue: #0f62fe; --blue-dark: #0043ce; --blue-soft: #edf5ff; --navy: #161616; --bs-primary: #0f62fe;
+
+  /* Имена прежнего слоя оформления (стили страниц используют их напрямую) */
+  --ds-ink: var(--cds-text-primary); --ds-text: var(--cds-text-primary); --ds-muted: var(--cds-text-secondary);
+  --ds-accent: var(--cds-interactive); --ds-accent-bright: var(--cds-g100-link); --ds-mint: var(--cds-g100-link);
+  --ds-line: var(--cds-border-subtle-00); --ds-line-strong: var(--cds-border-subtle-01); --ds-wash: var(--cds-layer-01);
+  --ds-deep: var(--cds-g100-background); --ds-serif: var(--font-sans);
+
+  /* Личное оформление (lib/appearance.ts) не меняет вид: фон белый, панели непрозрачные */
+  --app-bg: var(--cds-background); --glass: var(--cds-layer-01); --glass-strong: var(--cds-layer-01);
+  --glass-border: var(--cds-border-subtle-00); --glass-blur: none;
+  --on-bg-text: var(--cds-text-primary); --on-bg-muted: var(--cds-text-secondary); --on-bg-accent: var(--cds-link-primary); --on-bg-shadow: none;
+}
+html:root[data-bg], html:root[data-bg][data-bg-tone] {
+  --app-bg: var(--cds-background); --glass: var(--cds-layer-01); --glass-strong: var(--cds-layer-01);
+  --glass-border: var(--cds-border-subtle-00); --glass-blur: none;
+  --on-bg-text: var(--cds-text-primary); --on-bg-muted: var(--cds-text-secondary); --on-bg-accent: var(--cds-link-primary); --on-bg-shadow: none;
+}
+html:root[data-bg] body::after { content: none; }
+/* Шапка UI Shell — всегда Gray 100: стекло из styles/appearance.css на неё не действует */
+html:root .app-shell .topbar { background: var(--cds-g100-background); border-bottom-color: var(--cds-g100-border-subtle); }
+html:root[data-bg="custom"] :is(.page-title, .live-header .live-title, .live-subbar > p, .queue-refresh, .live-pick, .live-group-heading) { text-shadow: none; }
+
+/* ======================================================================= Основа и типографика */
+html body {
+  background: var(--cds-background); color: var(--cds-text-primary);
+  font-family: var(--font-sans); font-size: 14px; line-height: 20px; letter-spacing: 0.16px;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+html :is(h1, h2, h3, h4) { font-family: var(--font-sans); color: var(--cds-text-primary); letter-spacing: 0; }
+html h1 { font-size: 32px; line-height: 40px; font-weight: 400; }          /* heading-05 */
+html h2 { font-size: 28px; line-height: 36px; font-weight: 400; }          /* heading-04 */
+html h3 { font-size: 20px; line-height: 28px; font-weight: 400; }          /* heading-03 */
+html h4 { font-size: 16px; line-height: 24px; font-weight: 600; }          /* heading-02 */
+html :is(small, .small-text) { font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+html :is(strong, b) { font-weight: 600; }
+html code { padding: 0 4px; border-radius: 0; background: var(--cds-layer-accent-01); color: var(--cds-text-primary); font-family: var(--font-mono); font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+html a { color: var(--cds-link-primary); text-decoration: none; }
+html a:hover { color: var(--cds-link-primary-hover); text-decoration: underline; }
+html a:focus-visible { outline: 1px solid var(--cds-focus); outline-offset: 0; }
+html :is(.muted, .help) { color: var(--cds-text-secondary); }
+html hr { border: 0; border-top: 1px solid var(--cds-border-subtle-00); }
+html ::selection { background: var(--cds-highlight); color: var(--cds-text-primary); }
+
+/* Надзаголовок — label-01, без черт и капители */
+html .eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; color: var(--cds-text-secondary);
+  font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; text-transform: none;
+}
+html .eyebrow::before { content: none; }
+
+/* Шапка страницы (PageHeader) — как cds--page-header: заголовок heading-05, пояснение body-01 */
+html :is(.page-title, .ap-page-head, .analytics-header) {
+  align-items: flex-end; gap: 24px; padding: 0 0 24px; margin: 0 0 32px; border-bottom: 1px solid var(--cds-border-subtle-00);
+}
+html .page-title > div, html .ap-head-text { gap: 0; }
+/* Кнопки шапки — в ряд (общее правило `.page-title > div` ставит их столбиком) */
+html .page-title > .page-actions { flex-direction: row; align-items: center; gap: 16px; }
+html .page-title .eyebrow { margin-bottom: 8px; }
+html :is(.page-title h1, .page-title h2, .ap-head-text h1, .analytics-header h1, .live-title h1, .workspace-title h1, .review-title-row h1) {
+  margin: 0; font-family: var(--font-sans); color: var(--cds-text-primary);
+  font-size: 32px; line-height: 40px; font-weight: 400; letter-spacing: 0;
+}
+html :is(.page-title p, .ap-head-text > p, .analytics-header h1 + p) {
+  margin: 8px 0 0; max-width: 640px; color: var(--cds-text-secondary); font-size: 14px; line-height: 20px; letter-spacing: 0.16px;
+}
+html .live-header { padding-bottom: 24px; margin-bottom: 24px; border-bottom: 1px solid var(--cds-border-subtle-00); }
+html .live-subtitle { color: var(--cds-text-secondary); font-size: 14px; }
+html .section-title { font-size: 16px; line-height: 24px; font-weight: 600; color: var(--cds-text-primary); }
+
+/* ======================================================================= Кнопки (cds--btn) */
+/* Текст слева, иконка справа; высота 48 px (lg), малые — 32 px (sm). Варианты:
+   .btn-primary/.success-button — primary; .secondary — secondary; .tonal/.btn-outline-primary/.btn —
+   tertiary; .text-button/.link — ghost; button.danger — danger tertiary, .danger.solid — danger. */
+html .btn, html .secondary, html .tonal, html .success-button, html button.danger, html a.danger {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 48px; padding: 0 63px 0 15px; border: 1px solid transparent; border-radius: 0; box-shadow: none;
+  font-family: var(--font-sans); font-size: 14px; font-weight: 400; line-height: 18px; letter-spacing: 0.16px; text-transform: none; text-align: left;
+  transition: background-color var(--cds-duration-fast) var(--cds-ease), color var(--cds-duration-fast) var(--cds-ease),
+    border-color var(--cds-duration-fast) var(--cds-ease), box-shadow var(--cds-duration-fast) var(--cds-ease);
+}
+html :is(.btn, .secondary, .tonal, .success-button, button.danger, a.danger):has(> .icon) { padding-right: 15px; gap: 32px; }
+html :is(.btn, .secondary, .tonal, .success-button, button.danger, a.danger) > .icon { order: 1; flex: none; width: 16px; height: 16px; }
+html :is(.btn, .secondary, .tonal, .success-button, button.danger, a.danger):focus-visible {
+  outline: 0; border-color: var(--cds-focus); box-shadow: inset 0 0 0 1px var(--cds-focus), inset 0 0 0 2px var(--cds-focus-inset);
+}
+/* Tertiary (по умолчанию для .btn) */
+html .btn { background: transparent; border-color: var(--cds-button-tertiary); color: var(--cds-button-tertiary); }
+html .btn:hover:not(:disabled) { background: var(--cds-button-tertiary-hover); border-color: var(--cds-button-tertiary-hover); color: var(--cds-text-on-color); }
+html .btn:active:not(:disabled) { background: var(--cds-button-primary-active); border-color: var(--cds-button-primary-active); color: var(--cds-text-on-color); }
+html .btn:focus-visible { background: var(--cds-button-tertiary); color: var(--cds-text-on-color); }
+/* Primary */
+html .btn-primary, html .success-button { background: var(--cds-button-primary); border-color: transparent; color: var(--cds-text-on-color); }
+html .btn-primary:hover:not(:disabled), html .success-button:hover:not(:disabled) { background: var(--cds-button-primary-hover); border-color: transparent; color: var(--cds-text-on-color); }
+html .btn-primary:active:not(:disabled), html .success-button:active:not(:disabled) { background: var(--cds-button-primary-active); }
+html .btn-outline-primary { background: transparent; border-color: var(--cds-button-tertiary); color: var(--cds-button-tertiary); }
+html .btn-outline-primary:hover:not(:disabled), html .btn-outline-primary.active { background: var(--cds-button-tertiary-hover); border-color: var(--cds-button-tertiary-hover); color: var(--cds-text-on-color); }
+/* Secondary */
+html .secondary { background: var(--cds-button-secondary); border-color: transparent; color: var(--cds-text-on-color); }
+html .secondary:hover:not(:disabled) { background: var(--cds-button-secondary-hover); border-color: transparent; color: var(--cds-text-on-color); }
+html .secondary:active:not(:disabled) { background: var(--cds-button-secondary-active); }
+/* Tertiary */
+html .tonal { background: transparent; border-color: var(--cds-button-tertiary); color: var(--cds-button-tertiary); }
+html .tonal:hover:not(:disabled) { background: var(--cds-button-tertiary-hover); border-color: var(--cds-button-tertiary-hover); color: var(--cds-text-on-color); }
+/* Danger */
+html button.danger, html a.danger { background: transparent; border-color: var(--cds-button-danger); color: var(--cds-button-danger); }
+html button.danger:hover:not(:disabled), html a.danger:hover:not(:disabled) { background: var(--cds-button-danger-hover); border-color: var(--cds-button-danger-hover); color: var(--cds-text-on-color); text-decoration: none; }
+html button.danger.solid, html a.danger.solid { background: var(--cds-button-danger); border-color: transparent; color: var(--cds-text-on-color); }
+html button.danger.solid:hover:not(:disabled) { background: var(--cds-button-danger-hover); }
+html button.danger:active:not(:disabled) { background: var(--cds-button-danger-active); color: var(--cds-text-on-color); }
+/* Disabled */
+html :is(.btn, .secondary, .tonal, .success-button, button.danger, .btn-primary):disabled {
+  opacity: 1; background: var(--cds-button-disabled); border-color: transparent; color: var(--cds-text-on-color); cursor: not-allowed; box-shadow: none;
+}
+html :is(.btn, .tonal, .btn-outline-primary, button.danger:not(.solid)):disabled { background: transparent; border-color: var(--cds-border-disabled); color: var(--cds-text-disabled); }
+/* Размеры */
+html :is(.btn, .secondary, .tonal, .text-button, .success-button).small, html :is(.btn, .secondary, .tonal).btn-sm, html button.danger.small {
+  min-height: 32px; padding: 0 60px 0 12px;
+}
+html :is(.btn, .secondary, .tonal, .success-button, button.danger):is(.small, .btn-sm):has(> .icon) { padding-right: 12px; }
+html :is(.btn, .secondary, .tonal, .success-button).large, html .btn.btn-lg { min-height: 64px; padding-top: 0; padding-bottom: 0; }
+html .full { width: 100%; max-width: none; }
+/* Ghost */
+html .text-button {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 0; background: transparent;
+  color: var(--cds-link-primary); font-size: 14px; font-weight: 400; letter-spacing: 0.16px; text-transform: none;
+}
+html .text-button:hover:not(:disabled) { background: var(--cds-layer-hover-01); color: var(--cds-link-primary-hover); }
+html .text-button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+html .text-button:disabled { background: transparent; color: var(--cds-text-disabled); }
+html .link { color: var(--cds-link-primary); font-weight: 400; text-decoration: none; }
+html .link:hover { color: var(--cds-link-primary-hover); text-decoration: underline; }
+/* Кнопка-иконка (ghost icon-only, 40 px) */
+html .icon-button {
+  width: 40px; height: 40px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--cds-icon-primary); box-shadow: none;
+}
+html .icon-button .icon { width: 16px; height: 16px; }
+html .icon-button:hover:not(:disabled) { background: var(--cds-layer-hover-01); color: var(--cds-icon-primary); }
+html .icon-button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+html .icon-button.warn { color: #8e6a00; }
+html .icon-button.stop { color: var(--cds-support-error); }
+html .icon-button:disabled { color: var(--cds-icon-disabled); background: transparent; }
+html .button-row { gap: 1px; }
+
+/* Переключатель вариантов (cds--content-switcher), 40 px */
+html .segmented { display: inline-flex; padding: 0; gap: 0; background: transparent; border: 0; border-radius: 0; }
+html .segmented button {
+  min-height: 40px; padding: 0 16px; margin-left: -1px; border: 1px solid var(--cds-border-inverse); border-radius: 0; background: transparent;
+  color: var(--cds-text-secondary); font-size: 14px; font-weight: 400; letter-spacing: 0.16px; box-shadow: none;
+}
+html .segmented button:first-child { margin-left: 0; }
+html .segmented button:hover:not([aria-pressed="true"]):not([aria-selected="true"]) { background: var(--cds-layer-hover-01); color: var(--cds-text-primary); }
+html .segmented button[aria-pressed="true"], html .segmented button[aria-selected="true"],
+html .segmented.tinted button[aria-pressed="true"], html .segmented.tinted button[aria-selected="true"] {
+  background: var(--cds-layer-selected-inverse); border-color: var(--cds-border-inverse); color: var(--cds-text-inverse); box-shadow: none;
+}
+html .segmented button:focus-visible { position: relative; z-index: 1; outline: 0; box-shadow: inset 0 0 0 2px var(--cds-focus), inset 0 0 0 3px var(--cds-focus-inset); }
+
+/* ======================================================================= Поля (cds--text-input) */
+html .field { gap: 8px; }
+html :is(.field > label, .field > legend, fieldset.field > legend, .field label, .field legend, .analytics-filters label) {
+  color: var(--cds-text-secondary); font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; text-transform: none;
+}
+html .field small { color: var(--cds-text-helper); font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+html input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), html select, html textarea {
+  min-height: 40px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--cds-border-strong-01); border-radius: 0; box-shadow: none;
+  background-color: var(--cds-field-01); color: var(--cds-text-primary);
+  font-family: var(--font-sans); font-size: 14px; line-height: 18px; letter-spacing: 0.16px;
+  transition: background-color var(--cds-duration-fast) var(--cds-ease), outline var(--cds-duration-fast) var(--cds-ease);
+}
+html textarea { padding: 11px 16px; min-height: 88px; line-height: 20px; resize: vertical; }
+html input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):hover, html select:hover, html textarea:hover { background-color: var(--cds-field-hover-01); border-color: var(--cds-border-strong-01); }
+html input:not([type="checkbox"]):not([type="radio"]):focus-visible, html select:focus-visible, html textarea:focus-visible,
+html input:not([type="checkbox"]):not([type="radio"]):focus, html select:focus, html textarea:focus {
+  outline: 2px solid var(--cds-focus); outline-offset: -2px; box-shadow: none; border-color: var(--cds-border-strong-01);
+}
+html :is(input, select, textarea)[aria-invalid="true"] { outline: 2px solid var(--cds-support-error); outline-offset: -2px; }
+html :is(input, textarea)::placeholder { color: var(--cds-text-placeholder); opacity: 1; }
+/* Поля на плитке (layer-01) — field-02, как требует слоение Carbon */
+html :is(.content-card, .card, .ap-card, .panel, .student-card, .dialog, dialog, .demo-login) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea) {
+  background-color: var(--cds-field-02);
+}
+html :is(.content-card, .card, .ap-card, .panel, .student-card, .dialog, dialog, .demo-login) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select, textarea):hover {
+  background-color: var(--cds-layer-hover-02);
+}
+html select {
+  padding-right: 48px; appearance: none; background-repeat: no-repeat; background-size: 16px; background-position: right 16px center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath fill='%23161616' d='M8 11 3 6l.7-.7L8 9.6l4.3-4.3.7.7z'/%3E%3C/svg%3E");
+}
+html select[multiple] { background-image: none; padding: 8px 16px; }
+html :is(input, select, textarea):disabled { background-color: var(--cds-field-01); color: var(--cds-text-disabled); border-bottom-color: transparent; cursor: not-allowed; }
+html input[type="checkbox"], html input[type="radio"] { width: 16px; height: 16px; accent-color: var(--cds-icon-primary); }
+html input[type="range"] { accent-color: var(--cds-interactive); }
+html fieldset { border: 0; padding: 0; }
+html .form-error { color: var(--cds-text-error); font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+/* Выбираемая плитка (cds--tile--selectable) */
+html .choice { border: 1px solid transparent; border-radius: 0; background: var(--cds-layer-01); }
+html .choice:hover { background: var(--cds-layer-hover-01); }
+html .choice:has(input:checked) { border-color: var(--cds-layer-selected-inverse); background: var(--cds-layer-01); box-shadow: none; }
+/* Переключатель (cds--toggle): 48 × 24, включён — support-success */
+html .switch { border-radius: 12px; background: var(--cds-border-strong-01); }
+html .switch[aria-checked="true"] { background: var(--cds-support-success); }
+html .switch:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--cds-focus-inset), 0 0 0 3px var(--cds-focus); }
+
+/* ======================================================================= Уведомления (cds--inline-notification, low contrast) */
+html .alert {
+  border-radius: 0; border: 1px solid; border-left-width: 3px; color: var(--cds-text-primary);
+  font-size: 14px; line-height: 20px; letter-spacing: 0.16px; padding: 15px 16px; box-shadow: none;
+}
+html .alert, html .alert.info { background: var(--cds-notification-info); border-color: rgb(0 67 206 / 0.4); border-left-color: var(--cds-support-info); }
+html .alert.success { background: var(--cds-notification-success); border-color: rgb(36 161 72 / 0.4); border-left-color: var(--cds-support-success); }
+html .alert.warning { background: var(--cds-notification-warning); border-color: rgb(241 194 27 / 0.6); border-left-color: var(--cds-support-warning); }
+html .alert.error { background: var(--cds-notification-error); border-color: rgb(218 30 40 / 0.4); border-left-color: var(--cds-support-error); }
+html .alert.info .alert-icon { color: var(--cds-support-info); }
+html .alert.success .alert-icon { color: var(--cds-support-success); }
+html .alert.warning .alert-icon { color: #8e6a00; }
+html .alert.error .alert-icon { color: var(--cds-support-error); }
+html .alert b, html .alert strong { font-weight: 600; }
+html .principle-inline {
+  border-radius: 0; border-left: 3px solid var(--cds-support-info); background: var(--cds-notification-info); color: var(--cds-text-primary);
+}
+
+/* ======================================================================= Теги (cds--tag) */
+html .badge {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px; border: 0; border-radius: 24px;
+  background: var(--cds-tag-gray-bg); color: var(--cds-tag-gray);
+  font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; text-transform: none; white-space: nowrap;
+}
+html .badge :is(.icon, svg) { width: 16px; height: 16px; }
+html :is(.badge.neutral, .badge.muted) { background: var(--cds-tag-gray-bg); color: var(--cds-tag-gray); }
+html .badge.info { background: var(--cds-tag-blue-bg); color: var(--cds-tag-blue); }
+html .badge.ai { background: var(--cds-tag-purple-bg); color: var(--cds-tag-purple); }
+html .badge.success { background: var(--cds-tag-green-bg); color: var(--cds-tag-green); }
+html .badge.warning { background: var(--cds-tag-yellow-bg); color: var(--cds-tag-yellow); }
+html .badge.suspicion { background: var(--cds-tag-magenta-bg); color: var(--cds-tag-magenta); }
+html .badge.danger { background: var(--cds-tag-red-bg); color: var(--cds-tag-red); }
+html .badge.outline { background: transparent; box-shadow: inset 0 0 0 1px var(--cds-border-inverse); color: var(--cds-text-primary); }
+html :is(.ap-chip, .ap-status) { border-radius: 24px; }
+
+/* ======================================================================= Плитки (cds--tile) */
+html :is(.content-card, .card, .kpi, .metric, .student-card, .ap-card, .ap-int-card, .panel) {
+  border: 0; border-radius: 0; box-shadow: none; background: var(--cds-layer-01);
+}
+html :is(.card-heading, .ap-card-head) { border-bottom: 1px solid var(--cds-border-subtle-01); }
+html :is(.card-title, .card-heading h2, .ap-card-title, .ap-card h2, .ap-card h3, .ap-int-card h2, .ap-int-card h3) {
+  font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 20px; line-height: 28px; font-weight: 400; letter-spacing: 0;
+}
+html .card-heading h3 { font-size: 16px; line-height: 24px; font-weight: 600; }
+html :is(.card-heading p, .content-card > p.muted) { color: var(--cds-text-secondary); }
+html :is(.kpi-icon, .metric-icon) { border-radius: 0; border: 0; background: transparent; color: var(--cds-icon-secondary); }
+html :is(.kpi-label, .metric small) { color: var(--cds-text-secondary); font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; text-transform: none; }
+html :is(.kpi-value strong, .metric strong) { color: var(--cds-text-primary); font-family: var(--font-sans); font-weight: 300; letter-spacing: 0; }
+/* Показатели — сетка condensed: плитки через 1 px */
+html .metric-grid { gap: 1px; margin-bottom: 32px; border: 0; background: transparent; }
+html .metric-grid .metric { border: 0; border-radius: 0; padding: 16px; background: var(--cds-layer-01); gap: 0; min-height: 144px; }
+html .metric-grid .metric-icon { display: none; }
+html .metric strong { margin: 8px 0 4px; font-size: 32px; line-height: 40px; }
+html .metric p { color: var(--cds-text-secondary); font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+/* Первая «акцентная» плитка — инверсная (Gray 100) */
+html .metric-grid .metric.accent:first-child { background: var(--cds-g100-background); }
+html .metric-grid .metric.accent:first-child small { color: var(--cds-g100-text-secondary); }
+html .metric-grid .metric.accent:first-child strong { color: var(--cds-g100-text-primary); font-size: 42px; line-height: 50px; }
+html .metric-grid .metric.accent:first-child p { color: var(--cds-g100-link); }
+html .date-chip {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 16px; border: 0; border-radius: 0; background: var(--cds-layer-01);
+  color: var(--cds-text-secondary); font-size: 14px; font-weight: 400; letter-spacing: 0.16px; text-transform: none; box-shadow: none;
+}
+html .activity-grid > div { border-left: 3px solid var(--cds-interactive); }
+html .activity-grid b { color: var(--cds-text-primary); font-size: 32px; line-height: 40px; font-weight: 300; }
+html .activity-grid span { color: var(--cds-text-secondary); font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; text-transform: none; }
+html .summary-list dt { color: var(--cds-text-secondary); font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; text-transform: none; }
+html .summary-list dd { color: var(--cds-text-primary); font-weight: 400; }
+html .empty-state { align-items: flex-start; text-align: left; }
+html .empty-state h3 { font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 20px; line-height: 28px; font-weight: 400; }
+html .empty-state p { color: var(--cds-text-secondary); }
+html .empty-state-art { color: var(--cds-icon-secondary); }
+html .empty { color: var(--cds-text-secondary); }
+
+/* ======================================================================= Таблицы (cds--data-table) */
+html th {
+  height: 48px; padding: 0 16px; background: var(--cds-layer-accent-01); color: var(--cds-text-primary);
+  font-size: 14px; line-height: 18px; font-weight: 600; letter-spacing: 0.16px; text-transform: none; text-align: left; border-bottom: 0;
+}
+html td {
+  padding: 15px 16px; background: var(--cds-layer-01); color: var(--cds-text-secondary);
+  border-bottom: 1px solid var(--cds-border-subtle-00); border-top: 1px solid var(--cds-layer-01);
+  font-size: 14px; line-height: 18px; letter-spacing: 0.16px;
+}
+html tbody tr:hover td { background: var(--cds-layer-hover-01); color: var(--cds-text-primary); border-top-color: var(--cds-layer-hover-01); }
+html tr.selected td { background: var(--cds-layer-selected-01); color: var(--cds-text-primary); }
+html :is(.content-card, .card, .ap-card, .panel) td { background: var(--cds-layer-02); border-top-color: var(--cds-layer-02); }
+html :is(.content-card, .card, .ap-card, .panel) th { background: var(--cds-layer-accent-01); }
+
+/* ======================================================================= Вкладки (cds--tabs, line) */
+html :is(.ap-tabs, .tabs) { gap: 0; border-bottom: 0; box-shadow: inset 0 -2px 0 var(--cds-border-subtle-00); }
+html :is(.ap-tabs, .tabs) button {
+  min-height: 40px; padding: 0 16px; border: 0; border-radius: 0; border-bottom: 2px solid var(--cds-border-subtle-00); background: transparent;
+  color: var(--cds-text-secondary); font-size: 14px; line-height: 18px; font-weight: 400; letter-spacing: 0.16px;
+}
+html :is(.ap-tabs, .tabs) button:hover:not([aria-selected="true"]) { background: transparent; color: var(--cds-text-primary); border-bottom-color: var(--cds-border-strong-01); }
+html :is(.ap-tabs, .tabs) button[aria-selected="true"] { color: var(--cds-text-primary); font-weight: 600; border-bottom-color: var(--cds-border-interactive); }
+html :is(.ap-tabs, .tabs) button:focus-visible { outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+
+/* ======================================================================= Индикаторы */
+html .progress { height: 8px; border-radius: 0; background: var(--cds-layer-accent-01); }
+html .progress > span { border-radius: 0; background: var(--cds-interactive); }
+html .skeleton { border-radius: 0; background: linear-gradient(90deg, var(--cds-skeleton-background) 25%, var(--cds-skeleton-element) 50%, var(--cds-skeleton-background) 75%); background-size: 200% 100%; }
+html .spinner { border-color: transparent; border-top-color: var(--cds-interactive); border-right-color: var(--cds-interactive); }
+/* Индикатор загрузки приложения (cds--loading, 88 px) */
+.cds-loading {
+  display: block; width: 88px; height: 88px; border-radius: 50%;
+  border: 10px solid transparent; border-top-color: var(--cds-interactive); border-right-color: var(--cds-interactive);
+  animation: cds-rotate 690ms linear infinite;
+}
+@keyframes cds-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cds-loading { animation-duration: 2.4s; } }
+html .boot { background: var(--cds-background); color: var(--cds-text-secondary); gap: 16px; }
+html .boot h1 { font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 28px; line-height: 36px; font-weight: 400; }
+html .boot-icon { color: var(--cds-icon-secondary); }
+html .boot-icon.danger { color: var(--cds-support-error); }
+
+/* ======================================================================= Модальные окна (cds--modal) */
+html :is(dialog.dialog, .dialog) { border: 0; border-radius: 0; background: var(--cds-layer-01); box-shadow: var(--cds-shadow); }
+html :is(.dialog h3, .dialog h2) { font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 20px; line-height: 28px; font-weight: 400; }
+html dialog::backdrop { background: var(--cds-overlay); }
+
+/* Ссылка «к содержимому» */
+html .skip-link { top: -80px; border-radius: 0; box-shadow: none; border: 0; background: var(--cds-interactive); color: var(--cds-text-on-color); padding: 12px 16px; }
+html .skip-link:focus { top: 8px; outline: 2px solid var(--cds-focus-inset); outline-offset: -4px; }
+
+/* ======================================================================= Страницы администрирования */
+html .ap-int-logo { border-radius: 0; background: var(--cds-g100-background); color: var(--cds-g100-text-primary); }
+html .review-avatar { border-radius: 50%; background: var(--cds-layer-accent-01); color: var(--cds-text-primary); }
+
+/* ======================================================================= Экран экзамена студента */
+html .student-header { min-height: 48px; padding: 0 16px; background: var(--cds-g100-background); border-bottom: 1px solid var(--cds-g100-border-subtle); color: var(--cds-g100-text-secondary); }
+html .student-header :is(.brand-logo, .student-header-text h3) { color: var(--cds-g100-text-primary); }
+html .student-header-text h3 { font-family: var(--font-sans); font-size: 14px; line-height: 18px; font-weight: 600; }
+html .student-header-text p { color: var(--cds-g100-text-secondary); font-size: 12px; line-height: 16px; letter-spacing: 0.32px; }
+html .student-avatar { border-radius: 50%; background: var(--cds-g100-layer-selected-01); color: var(--cds-g100-text-primary); }
+html :is(.student-card, .student-stepper, .question-nav, .runner-main) { border: 0; border-radius: 0; box-shadow: none; background: var(--cds-layer-01); }
+html .student-card-head h2 { font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 28px; line-height: 36px; font-weight: 400; }
+/* Шаги (cds--progress-indicator) */
+html .steps.student-steps li { border-radius: 0; }
+html .steps.student-steps li.current { background: transparent; border-color: transparent; box-shadow: inset 0 2px 0 var(--cds-interactive); }
+html .student-step-icon { border-radius: 50%; }
+html .student-step.current .student-step-icon { background: var(--cds-interactive); color: var(--cds-text-on-color); }
+html .student-step.done .student-step-icon { background: transparent; color: var(--cds-interactive); box-shadow: inset 0 0 0 1px var(--cds-interactive); }
+html .student-step.current .student-step-text small { color: var(--cds-text-secondary); }
+html :is(.student-stepper-note, .autosave-note, .question-nav-done) {
+  border-radius: 0; background: var(--cds-notification-info); border: 0; border-left: 3px solid var(--cds-support-info); color: var(--cds-text-primary);
+}
+html .step-index { border-radius: 50%; background: var(--cds-interactive); color: var(--cds-text-on-color); }
+html .exam-timer { min-height: 40px; border-radius: 0; border: 0; background: var(--cds-g100-layer-01); color: var(--cds-g100-text-primary); }
+html .exam-timer > svg { color: var(--cds-g100-link); }
+html .ai-pill { min-height: 32px; border-radius: 24px; background: var(--cds-tag-purple-bg); color: var(--cds-tag-purple); }
+html .question-nav-head h2 { font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 16px; line-height: 24px; font-weight: 600; }
+html .nav-question { border: 1px solid var(--cds-border-subtle-01); border-radius: 0; background: var(--cds-layer-02); color: var(--cds-text-secondary); }
+html .nav-question:hover { background: var(--cds-layer-hover-01); border-color: var(--cds-border-strong-01); }
+html .nav-question.answered { border-color: transparent; background: var(--cds-highlight); color: var(--cds-text-primary); }
+html .nav-question[aria-current="step"] { border-color: var(--cds-layer-selected-inverse); background: var(--cds-layer-selected-inverse); color: var(--cds-text-inverse); box-shadow: none; }
+html :is(.legend-swatch, .nav-flag, .legend-flag) { border-radius: 0; }
+html .legend-swatch.answered { background: var(--cds-highlight); }
+html .question-meta .eyebrow {
+  padding: 0 8px; min-height: 24px; border-radius: 24px; background: var(--cds-tag-blue-bg); color: var(--cds-tag-blue);
+  font-size: 12px; font-weight: 400; letter-spacing: 0.32px; text-transform: none;
+}
+html .question-points { border-radius: 24px; background: var(--cds-tag-gray-bg); color: var(--cds-tag-gray); font-size: 12px; font-weight: 400; letter-spacing: 0.32px; text-transform: none; }
+html .question-prompt { font-family: var(--font-sans); color: var(--cds-text-primary); font-size: 20px; line-height: 28px; font-weight: 400; }
+/* Варианты ответа — выбираемые плитки */
+html .option-card { border: 1px solid transparent; border-radius: 0; background: var(--cds-layer-02); }
+html .option-card:hover { background: var(--cds-layer-hover-02); }
+html .option-card.selected, html .option-card:has(.option-input:checked) {
+  border-color: var(--cds-border-interactive); background: var(--cds-layer-02); box-shadow: inset 0 0 0 1px var(--cds-border-interactive);
+}
+html .option-key { border-radius: 0; background: var(--cds-layer-accent-01); color: var(--cds-text-primary); }
+html .option-card.selected .option-key, html .option-card:has(.option-input:checked) .option-key { background: var(--cds-interactive); color: var(--cds-text-on-color); }
+html .answer-error { border-radius: 0; }
+
+/* ======================================================================= Мониторинг и аналитика */
+/* Подсказка «выберите экзамен» — рамка фокуса Carbon вместо свечения */
+html .live-page:has(.live-pick) .exam-picker select { box-shadow: none; outline: 2px solid var(--cds-focus); outline-offset: -2px; }
+html .analytics-filters .segmented { min-height: 40px; }
+html .analytics-field label { color: var(--cds-text-secondary); font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; }
+html .analytics-field :is(select, input) { min-height: 40px; color: var(--cds-text-primary); font-weight: 400; }
+html .analytics-actions button { min-height: 48px; }
+html .analytics-kpis { gap: 1px; }
+html .analytics-kpi { border: 0; border-radius: 0; box-shadow: none; background: var(--cds-layer-01); padding: 16px; }
+html .analytics-kpi-value { font-size: 32px; line-height: 40px; font-weight: 300; letter-spacing: 0; }
+html .analytics-kpi-note { font-size: 12px; line-height: 16px; font-weight: 400; letter-spacing: 0.32px; }
+html :is(.exam-stats-grid dd, .analytics-donut-center b) { font-weight: 300; letter-spacing: 0; }

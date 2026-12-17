@@ -1,0 +1,38 @@
+{
+  "lms": {
+    "launchInvalid": "The exam link is invalid or has expired. Go back to the MOOC course and open the test again.",
+    "backToCourse": "Back to the MOOC course",
+    "fromCourse": "You came from a MOOC course. The result of the attempt will appear in the course automatically.",
+    "clients": {
+      "title": "MOOC / LMS — API keys",
+      "intro": "A key lets an LMS (e.g. a MOOC) send tests, give students exam links and receive results. A deactivated key closes access at once — the LMS shows an error on its side.",
+      "none": "No keys yet.",
+      "active": "Active",
+      "disabled": "Deactivated",
+      "disabledNote": "The key is deactivated: the LMS gets a “key deactivated” error and exam links stop working. Attempt results wait until it is enabled.",
+      "callback": "Results callback address",
+      "callbackHint": "Where to send attempt results, e.g. https://lms.example.edu/api/integrations/proctoring/events. Empty — the LMS fetches them itself.",
+      "pullOnly": "not set (the LMS fetches results itself)",
+      "origins": "Student return",
+      "origin": "LMS site address (student return)",
+      "lastUsed": "Last request",
+      "never": "none yet",
+      "deactivate": "Deactivate key",
+      "activate": "Activate key",
+      "rotate": "Rotate secret",
+      "rotateConfirm": "The previous secret stops working immediately.",
+      "rotateYes": "Rotate",
+      "cancel": "Cancel",
+      "issue": "Issue a key",
+      "issueButton": "Issue key",
+      "name": "LMS name",
+      "secretTitle": "Key for “{{name}}”",
+      "key": "Client key",
+      "secret": "Secret",
+      "secretOnce": "The secret is shown only now — enter it in the LMS proctoring settings (MOOC console → Proctoring). Lost it — rotate the secret.",
+      "secretDone": "Done",
+      "copy": "Copy",
+      "copied": "Copied"
+    }
+  }
+}

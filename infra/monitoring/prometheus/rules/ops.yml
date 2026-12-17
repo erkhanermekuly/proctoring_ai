@@ -1,0 +1,33 @@
+groups:
+  - name: operational-completion
+    rules:
+      - alert: ProctoringOffsiteBackupStale
+        expr: proctoring_offsite_backup_configured == 0 or time() - proctoring_offsite_backup_last_success_timestamp_seconds > 1800
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: External backup is not configured or has not completed recently
+      - alert: ProctoringTLSExpirySoon
+        expr: proctoring_tls_not_after_timestamp_seconds - time() < 2592000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The public TLS certificate expires in less than 30 days
+      - alert: ProctoringAlertDeliveryBacklog
+        expr: proctoring_alert_delivery_pending > 0 and time() - proctoring_alert_delivery_last_success_timestamp_seconds > 300
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Notification delivery is delayed; inspect the local queue
+      - alert: ProctoringAlertRelayDown
+        expr: up{job="ops-alert-relay"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: Notification relay is unavailable; inspect locally
+      - alert: ProctoringOpsMetricsStale
+        expr: absent(proctoring_ops_metrics_timestamp_seconds) or time() - proctoring_ops_metrics_timestamp_seconds > 900
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: The operational metrics cron job is not running

@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+
+import { awaitingRecordedReview, distinctModes, sessionMode } from "./proctoringMode";
+
+describe("proctoring mode of a monitored session", () => {
+  it("defaults to HYBRID when the server sends no mode", () => {
+    expect(sessionMode({})).toBe("HYBRID");
+    expect(sessionMode({ proctoring_mode: null })).toBe("HYBRID");
+    expect(sessionMode({ proctoring_mode: "RECORDED_REVIEW" })).toBe("RECORDED_REVIEW");
+  });
+
+  it("locks live actions only while a recorded-review attempt is unfinished", () => {
+    for (const status of ["CREATED", "READY", "IN_PROGRESS", "TEMP_OFFLINE", "SUBMITTING"]) {
+      expect(awaitingRecordedReview({ proctoring_mode: "RECORDED_REVIEW", status })).toBe(true);
+    }
+    expect(awaitingRecordedReview({ proctoring_mode: "RECORDED_REVIEW", status: "COMPLETED" })).toBe(false);
+    expect(awaitingRecordedReview({ proctoring_mode: "RECORDED_REVIEW", status: "TERMINATED" })).toBe(false);
+    for (const mode of ["HYBRID", "MANUAL", "FULL_AI", undefined]) {
+      expect(awaitingRecordedReview({ proctoring_mode: mode, status: "IN_PROGRESS" })).toBe(false);
+    }
+  });
+
+  it("lists distinct modes in order of appearance", () => {
+    expect(distinctModes([])).toEqual([]);
+    expect(distinctModes([{ proctoring_mode: "HYBRID" }, {}, { proctoring_mode: "RECORDED_REVIEW" }, { proctoring_mode: "HYBRID" }])).toEqual([
+      "HYBRID",
+      "RECORDED_REVIEW",
+    ]);
+  });
+});

@@ -1,0 +1,40 @@
+{
+  "results": {
+    "eyebrow": "Student area",
+    "title": "My results",
+    "intro": "All your attempts and results, following the rules chosen by your teacher.",
+    "attempt": "Attempt {{number}}",
+    "submittedAt": "Submitted",
+    "score": "Result",
+    "scoreValue": "{{earned}} of {{possible}}",
+    "grading": "Answer review",
+    "state": {
+      "NOT_FINISHED": "The attempt is not finished yet.",
+      "HIDDEN": "Your teacher does not publish scores for this exam.",
+      "AWAITING_GRADING": "The result will appear after your teacher has reviewed the answers.",
+      "PRELIMINARY": "Preliminary result: some answers are still being reviewed.",
+      "FINAL": "Final result."
+    },
+    "none": "Your attempts will appear here once an exam starts.",
+    "noneTitle": "No attempts yet",
+    "privacy": "Automatic proctoring signals do not affect your score: a person reviews any disputed episode, and confirmed incidents can be appealed.",
+    "review": {
+      "open": "Review answers",
+      "close": "Hide review",
+      "title": "Answer review",
+      "summary": "Correct: {{correct}} · Incorrect: {{incorrect}} · Partial: {{partial}} · Awaiting grading: {{pending}} · No answer: {{empty}}",
+      "question": "Question {{number}}",
+      "yourAnswer": "Your answer",
+      "correctAnswer": "Correct answer",
+      "points": "{{earned}} of {{max}} pts",
+      "outcome": {
+        "correct": "Correct",
+        "incorrect": "Incorrect",
+        "partial": "Partial",
+        "pending": "Awaiting grading",
+        "empty": "No answer"
+      },
+      "hint": "Correct answers are shown according to the result visibility set by the teacher. Manually graded answers get their points after grading."
+    }
+  }
+}

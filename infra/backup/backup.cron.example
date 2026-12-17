@@ -1,0 +1,34 @@
+# /etc/cron.d/proctoring-backup
+#
+# Backups every 15 minutes (ТЗ: RPO <= 15 min), retention over the whole backup root, a daily
+# off-host copy and a weekly restore-drill reminder (docs/operations/backup-restore.md).
+# Install: copy to /etc/cron.d/proctoring-backup (owner root, mode 0644), adjust paths, the
+# operating user and the age recipient, then `systemctl reload cron`.
+#
+# Requirements on the host:
+#   - the operating user (here: proctoring) is in the `docker` group and can read the stack's .env
+#     (mode 0600) - it contains COMPOSE_PROJECT_NAME, which selects the stack;
+#   - the backup-tools image exists (built on first use: docker compose ... --profile tools build backup-tools);
+#   - only the age PUBLIC key is on this host; the identity (private key) is in the secrets vault;
+#   - /srv/proctoring-backups is on a dedicated volume, mode 0700, owned by the operating user;
+#   - /var/lib/proctoring/backup-metrics exists (owned by the operating user, mode 0755) when the
+#     monitoring profile runs (node-exporter reads the textfile metric from there).
+#
+# Notes: `%` must be escaped as `\%` in crontab lines; backup.sh takes a per-root flock itself.
+
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+MAILTO=ops@example.edu
+COMPOSE_ENV_FILE=/opt/proctoring/.env
+BACKUP_AGE_RECIPIENT=age1examplepublickeyreplaceme0000000000000000000000000000000000
+BACKUP_RETENTION_DAYS=14
+BACKUP_METRICS_DIR=/var/lib/proctoring/backup-metrics
+
+# Every 15 minutes: dump + closed binlogs + evidence snapshot + manifest + retention + metric.
+*/15 * * * * proctoring cd /opt/proctoring && infra/backup/backup.sh /srv/proctoring-backups/proctoring >> /var/log/proctoring/backup.log 2>&1
+
+# Daily 02:30 UTC: off-host copy of the (already encrypted) backup root, e.g. rclone to another site.
+30 2 * * * proctoring rclone sync --checksum /srv/proctoring-backups offsite:proctoring-backups >> /var/log/proctoring/backup-offsite.log 2>&1
+
+# Weekly reminder (Sunday 06:00 UTC): restore drill on an isolated stack, recorded in the drill log.
+0 6 * * 0 proctoring echo "Run the restore drill: docs/operations/backup-restore.md#restore-drill-record" | mail -s "Proctoring restore drill due" ops@example.edu
