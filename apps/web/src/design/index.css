@@ -1,0 +1,10 @@
+/*
+ * Дизайн-система платформы — единая точка подключения (styles/base.css импортирует её).
+ * Порядок слоёв: шрифт IBM Plex Sans → базовые токены → основа → компоненты → оформление
+ * IBM Carbon Design System (carbon.css: токены Carbon и компоненты по его спецификациям).
+ */
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./components.css";
+@import "./carbon.css";

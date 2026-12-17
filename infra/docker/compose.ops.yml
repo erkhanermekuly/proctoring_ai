@@ -1,0 +1,40 @@
+{
+  "services": {
+    "alert-relay": {
+      "image": "${ALERT_RELAY_IMAGE:-proctoring-alert-relay:20261106}",
+      "user": "1000:1000",
+      "restart": "unless-stopped",
+      "read_only": true,
+      "tmpfs": [
+        "/tmp:size=16m"
+      ],
+      "cap_drop": [
+        "ALL"
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "../../.ops/alerts:/data",
+        "../../.ops/secrets/relay-token:/run/secrets/relay-token:ro",
+        "../../.ops/secrets/ntfy-topic:/run/secrets/ntfy-topic:ro"
+      ],
+      "ports": [
+        "127.0.0.1:19095:8085"
+      ],
+      "networks": [
+        "monitoring"
+      ],
+      "mem_limit": "96m",
+      "cpus": 0.5,
+      "profiles": [
+        "monitoring"
+      ]
+    },
+    "alertmanager": {
+      "volumes": [
+        "../../.ops/secrets/relay-token:/run/secrets/relay-token:ro"
+      ]
+    }
+  }
+}

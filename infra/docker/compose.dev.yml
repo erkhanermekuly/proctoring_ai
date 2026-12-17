@@ -1,0 +1,68 @@
+# Use infra/scripts/dev.sh. Access via localhost or an SSH tunnel.
+services:
+  # Keep DEV running across daemon restarts. One-shot jobs retain restart: "no".
+  mysql:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 768M
+  redis:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 160M
+  minio:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 512M
+  web:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 128M
+    networks:
+      ingress: {}
+    ports: !override
+      - "127.0.0.1:18090:8080"
+    volumes: !reset []
+    environment:
+      WEB_TLS: "off"
+  api:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.90"
+          memory: 768M
+    volumes: !reset []
+    environment:
+      AD_HOST: ""
+      INTEGRATION_ALLOW_PRIVATE_NETWORKS: "false"
+  worker:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 384M
+    environment:
+      AD_HOST: ""
+      INTEGRATION_ALLOW_PRIVATE_NETWORKS: "false"
+
+# Only the gateway has a route outside the two isolated application networks.
+networks:
+  ingress:
+    ipam:
+      config:
+        - subnet: 172.30.3.0/24
+  edge:
+    internal: true

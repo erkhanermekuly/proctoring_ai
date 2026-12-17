@@ -1,0 +1,20 @@
+# Gitleaks configuration used by .github/workflows/ci.yml (GITLEAKS_CONFIG).
+# Extends the default rule set; only documented placeholders are allow-listed.
+title = "proctoring"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Throw-away CI values and documented placeholders"
+regexTarget = "match"
+regexes = [
+  '''ci-dummy-[A-Za-z0-9=-]+''',
+  '''age1examplepublickeyreplaceme[0-9]+''',
+]
+
+[[allowlists]]
+description = "Lock files and generated assets"
+paths = [
+  '''(^|/)package-lock\.json$''',
+]

@@ -1,43 +1,79 @@
-# ADR-007: Версионирование AI-моделей, профилей риска и политик
+# ADR-007: версии AI-моделей, правил риска и политики фиксируются на старте сессии
 
-| Поле | Значение |
-|---|---|
-| Статус | Принято |
-| Дата | 2026-09-09 |
-| ТЗ | §10, §12, §13, §15, §22, §31, §32, §36 (ADR-007), §37 |
+- Статус: принято
+- Дата: 2026-09-29
+- Основание: разделы 10, 13, 15, 22, 31, 36 и 37 ТЗ (ADR-007: «Versioned model/policy —
+  воспроизводимость и научная оценка»; «AI-модель и policy version фиксируются на момент старта
+  экзаменационной сессии»)
 
 ## Контекст
 
-ТЗ требует: каждая версия правил и весов Risk Engine имеет version id, дату, автора (§15); результат идентификации и AI-событие содержат `model_version` (§12, §13); AI-модель и policy version фиксируются на момент старта сессии (§22); production-готовность включает «AI model versions и policy versions зафиксированы» (§31); научная оценка (§37) требует воспроизводимости.
+Результат наблюдения за экзаменом должен быть объясним и воспроизводим спустя месяцы: при
+апелляции, аудите и научной оценке (ТЗ §37) нужно знать, какими правилами и моделями получен
+каждый сигнал и какой политике подчинялась попытка. Политику организации администратор может
+менять во время экзаменационной сессии, модели и правила обновляются с релизами, а сравнение
+версий моделей требует разметки каждого события версией.
 
 ## Решение
 
-1. **Модели:** реестр `ai_models` (code, task, runtime, limitations — model card §32) и `ai_model_versions` (version, artifact_url, sha256, metrics Precision/Recall/F1/FPR/FNR, thresholds, supported_backends, is_active, released_at). Клиент указывает `model_version` в каждом событии.
-2. **Профили риска:** канонический файл `packages/risk-engine/profiles.json` с `rule_version` («rules-1.0.0») и профилями `low/balanced/strict`, каждый — `id, version, name, created_at, author`. При bootstrap профили копируются в `ai_profiles` (глобальные шаблоны, `organization_id = NULL`); Custom-профиль организации — новая строка с новой `version`, `created_by`, `change_note`. Профили неизменяемы: правка = новая версия.
-3. **Политики прокторинга:** `proctoring_policies.version` («policy-1.0.0»), шаблоны по режимам §5.
-4. **Фиксация в сессии** (ADR-014): `exam_sessions.policy_version`, `ai_profile_version`, `model_versions`, `policy_snapshot`, `ai_profile_snapshot`, `consent_version`. Все результаты риска несут `profile_version` и `rule_version` (`risk_snapshots`, `session_risk`, `risk.updated`).
-5. **Воспроизводимость алгоритма:** Python-реализация и TypeScript-порт Risk Engine проверяются одним набором golden-векторов `packages/risk-engine/vectors.json` (`version`, `rule_version`); рандомизация экзамена детерминирована по `session.id` (`services/randomization.py`).
-6. Версии контрактов: `events.json.version`, `states.json.version` (semver).
-
-## Причина
-
-Воспроизводимость и научная оценка (§36, §37): при апелляции можно повторить расчёт риска с теми же весами и версиями моделей; A/B-сравнение версий детекторов по одинаковым сессиям.
+1. **Политика прокторинга версионируется** (`proctoring_policies`, `apps/api/app/policies_api.py`):
+   каждое изменение — новая строка `(organization_id, name, version)`, существующие версии не
+   изменяются; настройки проверяются схемой `PolicySettings` (`apps/api/app/session_rules.py`,
+   лишние поля запрещены, 422 `POLICY_SETTINGS_INVALID`) и сохраняются нормализованными — со всеми
+   значениями по умолчанию; активация (`POST /policies/{id}/activate`) переключает `is_active`.
+   Экзамен может ссылаться на конкретную версию (`exams.policy_id`), иначе берётся активная версия
+   организации. Создание и активация версий аудируются.
+2. **Снимок политики при создании сессии** (`build_policy_snapshot()`,
+   `exam_sessions.policy_snapshot`): `policy_id`, `policy_name`, `policy_version`, `mode`,
+   `risk_profile`, `risk_rule_version`, итоговые `detectors` (с учётом режима `MANUAL` и
+   приспособлений студента), `require_fullscreen`, `allow_copy_paste`, `offline_action`,
+   `offline_terminate_minutes`, `retention_days`, `extra_time_minutes`, `results_visibility`,
+   `consent_version`, требования к устройствам, полный набор `settings`. Во время попытки сервер
+   читает **снимок**, а не текущую политику: профиль риска, разрешение буфера обмена, offline-политику
+   worker'а, срок хранения evidence, дополнительное время, видимость баллов, блок `proctoring` для
+   клиента. Снимок фиксируется при `POST /sessions` (создание попытки) — до согласия и старта, так
+   что студент соглашается с той политикой, по которой пройдёт экзамен.
+3. **Версия правил Risk Engine**: `RULE_VERSION` и `RULE_METADATA` (идентификатор, дата, автор,
+   изменения) в `apps/api/app/risk_engine.py` (сейчас `risk-rules-v2`, 2026-09-29,
+   `proctoring-platform`). Версия записывается в каждую строку `session_risk` и `risk_snapshots` и в
+   снимок политики сессии (`risk_rule_version`).
+4. **Версия модели в каждом событии**: клиент подписывает события `client_ai` строкой
+   `model_version` вида `<модель>@<первые 8 символов SHA-256 файла>`
+   (`mediapipe-blazeface-short-range-f16@b4578f35`, `mediapipe-efficientdet-lite0-f16@4b591000`) или
+   версией алгоритма (`shape-detection-face-v1`, `vad-rms-v1`); сервер сохраняет её в
+   `proctoring_events.model_version`. Реестр моделей — `apps/web/src/proctoring/aiModels.ts` и
+   `apps/web/public/models/MODELS.md`; тест `aiModels.test.ts` сверяет SHA-256 файлов с реестром.
+5. **Версия согласия**: `exams.consent_version` → снимок → `session_consents.policy_version`
+   (согласие принимается только для текущей версии).
+6. **Серверный каталог событий** (`apps/api/app/event_catalog.py`) определяет `severity` по
+   `event_type`; клиентские значения игнорируются, поэтому толкование событий не зависит от версии
+   клиента.
 
 ## Последствия
 
-**Положительные:** объяснимость и защищаемость решений; безопасное обновление моделей (новая версия не меняет уже идущие сессии).
+- Для любой попытки можно восстановить: политику (id, версия, настройки), профиль и версию правил
+  риска, версию каждой модели для каждого события, версию согласия. Метрики ТЗ §37 считаются в
+  разрезе `model_version` и `rule_version` ([../ai/model-cards.md](../ai/model-cards.md), раздел 9).
+- Изменение политики не влияет на уже созданные попытки; новая версия действует для попыток,
+  созданных после активации.
+- Изменение моделей или правил требует новой строки версии, обновления реестра, model card и
+  тестов; запись без новой версии нарушает это решение.
 
-**Отрицательные / риски:** рост числа версий → `is_active` только у одной версии модели; изменение `rule_version` (формулы) требует новой major-версии профилей и обновления `vectors.json`.
+## Ограничения
 
-## Ссылки на код
+- **Правила риска в коде — одна версия.** `risk_rule_version` в снимке фиксирует версию на момент
+  создания попытки, но пересчёт идёт правилами текущего релиза; если релиз с новыми правилами
+  выкатывается во время попытки, фактически применённая версия видна в `session_risk.rule_version`
+  и `risk_snapshots.rule_version`, а не определяется снимком. Хранения нескольких версий правил и
+  выбора по снимку нет.
+- **Версия модели определяется загруженным клиентом.** Модели отдаёт образ `web`; попытка, начатая
+  до обновления фронтенда, после перезагрузки страницы продолжится с новой моделью. Версия в
+  событиях при этом остаётся верной, но в снимок сессии версии моделей не записываются.
+- Таблиц `ai_models`, `ai_model_versions`, `ai_profiles` (ТЗ §20) нет: реестр моделей — в коде,
+  профили риска — в `risk_engine.PROFILES` и `proctoring_policies.risk_profile`; профиль `CUSTOM`
+  берёт множитель и сглаживание `BALANCED`, а веса сигналов — из `settings.risk_weights` версии
+  политики (фиксируются в снимке сессии).
+- SHA-256 моделей не проверяется браузером при загрузке (только тестом при сборке).
 
-- `packages/risk-engine/profiles.json`, `packages/risk-engine/python/risk_engine/profiles.py::RiskProfile`, `RULE_VERSION`, `load_profile`, `profile_from_dict`.
-- `packages/risk-engine/vectors.json`, `packages/risk-engine/python/tests/test_engine.py`.
-- `apps/api/app/models/admin.py::AIModel`, `AIModelVersion`, `AIProfile`, `ProctoringPolicy`.
-- `apps/api/app/bootstrap.py::ensure_ai_models`, `ensure_ai_profiles`, `ensure_policies`.
-- `apps/api/app/models/exam.py::ExamSession` — `policy_snapshot`, `ai_profile_snapshot`, `model_versions`, `*_version`.
-- `apps/api/app/services/randomization.py::seed_for`.
-
-## Связанные ADR
-
-ADR-001, ADR-013, ADR-014.
+Связанные документы: [ADR-001](ADR-001-local-browser-ai.md), [ADR-003](ADR-003-human-in-the-loop.md),
+[ADR-004](ADR-004-webgpu-wasm-fallback.md), [../architecture/state-machines.md](../architecture/state-machines.md).

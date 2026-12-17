@@ -1,0 +1,13 @@
+{
+  "brand": {
+    "caption": "Proctoring system",
+    "loginKicker": "Sign in to proctoring",
+    "loginTitle": "Fair exams online.",
+    "loginLead": "Supervised remote exams: camera, identity check and a human review of violations.",
+    "noteAiTitle": "Explainable AI",
+    "noteRiskTitle": "A person decides",
+    "welcome": "Welcome",
+    "welcomeIntro": "Enter your university login and password — the same as on university computers. Students coming from an LMS sign in through the link in their course.",
+    "access": "Students, teachers and proctors of the organization can sign in."
+  }
+}
