@@ -1,7 +1,0 @@
-environment    = "staging"
-profile        = "pilot"
-domain         = "exam-staging.example.edu"
-image_registry = "ghcr.io/example/proctoring"
-image_tag      = "0.1.0"
-image_digests  = { api = "sha256:...", worker = "sha256:...", web = "sha256:..." }
-storage_class  = "fast-ssd"

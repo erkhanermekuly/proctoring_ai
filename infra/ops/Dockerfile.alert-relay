@@ -1,0 +1,6 @@
+ARG API_BASE_IMAGE=proctoring-api:0.1.8
+FROM ${API_BASE_IMAGE}
+COPY alert_relay.py /opt/ops/alert_relay.py
+WORKDIR /opt/ops
+USER app
+CMD ["python", "/opt/ops/alert_relay.py"]
