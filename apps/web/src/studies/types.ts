@@ -19,6 +19,8 @@ export type Bank = {
 export type Ref = { id: string; version: number; state: string };
 type Issue = { agent: string; code: string; item: string; fragment: string };
 export type Protocol = Ref & {
+  voice_trial?: boolean;
+  session_required?: boolean;
   agent_issues?: Issue[];
   dictionary_version?: string;
   check?: { unconfirmed?: number; status: string; failure?: string; model?: string; issues: Issue[] };
@@ -35,7 +37,11 @@ export type Protocol = Ref & {
   threshold: number;
   minutes: number;
 };
+export type BranchLabel = "FULL" | "PARTIAL" | "MULTIPLICITY_ERROR" | "MATCHES_ONLY" | "UNCERTAIN";
 export type Task = Ref & {
+  graph_version?: string;
+  routes?: Record<BranchLabel, string | null>;
+  voice_trial?: boolean;
   turn_id?: string;
   prompt?: string;
   language?: "ru" | "kk";

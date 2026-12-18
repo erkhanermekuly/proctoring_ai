@@ -148,7 +148,7 @@ type Props = {
     speed: number;
     handsFree: boolean;
   };
-  path: string;
+  path?: string;
   number: number;
   auto: boolean;
   setAuto: (v: boolean) => void;
@@ -272,7 +272,7 @@ export function OralAnswer({
   }
   return (
     <>
-      {phase === "idle" && (
+      {path && phase === "idle" && (
         <div className="post-test-head">
           <QuestionAudio
             path={path + "/speech/" + number}

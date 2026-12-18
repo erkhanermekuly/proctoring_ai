@@ -63,6 +63,12 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+class BranchProposal(Strict):
+    version: Literal["local-dialogue-1"]
+    label: Literal["PARTIAL", "FULL", "MULTIPLICITY_ERROR", "MATCHES_ONLY", "UNCERTAIN"]
+    next_item: Literal["E01-C", "A01", "A02", "A01-C", "T01", "T02", "T01-C"] | None
+
+
 class Command(Strict):
     idempotency_key: str = Field(pattern=r"^[a-zA-Z0-9_-]{8,64}$")
     expected_version: int = Field(ge=0)
@@ -101,6 +107,9 @@ class Command(Strict):
     scores: list[Annotated[int, Field(ge=0, le=2)] | None] | None = Field(
         default=None, min_length=3, max_length=3
     )
+    branch: BranchProposal | None = None
+    answer_method: Literal["TEXT", "VOICE_CONFIRMED"] = "TEXT"
+    voice_trial: bool = False
     fragments: list[str] | None = Field(default=None, min_length=3, max_length=3)
 
 
@@ -149,6 +158,25 @@ def assigned(a, uid):
     )
 
 
+def local_signal(label, text):
+    gap = label if label in {"MULTIPLICITY_ERROR", "MATCHES_ONLY"} else None
+    return dict(
+        label="MISCONCEPTION" if gap else label,
+        gap=gap,
+        start=0,
+        end=len(text) if label != "UNCERTAIN" else 0,
+    )
+
+
+def allowed_routes(d, bank):
+    return {
+        label: ai.transition(d["arm"], d["item"], local_signal(label, ""), bank, d["language"])[
+            "next_item_id"
+        ]
+        for label in ("FULL", "PARTIAL", "MULTIPLICITY_ERROR", "MATCHES_ONLY", "UNCERTAIN")
+    }
+
+
 def student_view(a, p):
     d = a.data
     state = a.state
@@ -159,6 +187,12 @@ def student_view(a, p):
         language=d["language"],
         receipts=[t["receipt"] for t in d["answers"]] + [w["receipt"] for w in d["works"]],
     )
+    if state == "DIALOGUE" and d.get("local_dialogue"):
+        view.update(
+            graph_version="local-dialogue-1",
+            routes=allowed_routes(d, p.manifest["bank"]),
+            voice_trial=d.get("voice_trial", False),
+        )
     if state == "PREDICTED":
         view["practice_until"] = practice_until(d).isoformat()
     if state in ("TEST", "DIALOGUE", "PRACTICE", "REPEAT"):
@@ -333,6 +367,8 @@ async def home(db: DB, p: Auth, response: Response):
                         revision=pr.revision,
                         minutes=pr.manifest["minutes"],
                         mode=pr.manifest["mode"],
+                        voice_trial=pr.manifest.get("voice_trial", False),
+                        session_required=get_settings().processing_profile == "LOCAL_ONLY",
                     )
                 )
             continue
@@ -422,6 +458,7 @@ async def edit(db, pr, c, p, who, uid):
     if c.action == "save":
         ensure(pr.owner == uid and who == AUTHOR and pr.state == "DRAFT")
         ensure(c.bank is not None, "BANK_REQUIRED", 422)
+        ensure(not c.voice_trial or c.mode == "PILOT", "VOICE_TRIAL_ONLY", 409)
         issues = coverage(c.bank)
         ensure(not issues["missing_slots"] and not issues["duplicate_items"], "BANK_INVALID", 422)
         pr.manifest = dict(
@@ -431,6 +468,7 @@ async def edit(db, pr, c, p, who, uid):
             minutes=c.minutes,
             practice_cutoff=5,
             mode=c.mode,
+            voice_trial=c.voice_trial,
             practice_window_days=c.practice_window_days,
             algorithm="sql-v2",
             agents=ai.VERSION,
@@ -526,8 +564,11 @@ async def enroll(db, pr, c, p):
     ensure(await eligible(db, pr, p.user.id), "PILOT_PARTICIPANT")
     version(c, pr.version)
     ensure(c.consent, "CONSENT_REQUIRED", 422)
+    local = get_settings().processing_profile == "LOCAL_ONLY"
+    ensure(not local or c.session_id, "EXAM_SESSION_REQUIRED", 422)
     if c.session_id:
         session = await owned_session(db, c.session_id, p)
+        ensure(not local or session.processing_profile == "LOCAL_ONLY", "POLICY_CONFLICT", 409)
         ensure(session.status == "COMPLETED", "SESSION_PENDING", 409)
     rows = await people(db, pr)
     for a in rows:
@@ -543,6 +584,8 @@ async def enroll(db, pr, c, p):
         arm=block([x["arm"] for x in prior], "ABC"),
         position=len(prior) + 1,
         consent_at=utc_now().isoformat(),
+        local_dialogue=local or pr.manifest.get("voice_trial", False),
+        voice_trial=pr.manifest.get("voice_trial", False),
         practice_window_days=pr.manifest.get("practice_window_days", 7),
         answers=[],
         works=[],
@@ -568,7 +611,15 @@ def answer(a, d, c, pr, rid):
     ensure(text, "EMPTY", 422)
     item = d["item"]
     testing = a.state == "TEST"
-    signal = None if testing else ai.classify(text, item)
+    if not testing and d.get("local_dialogue"):
+        proposal = c.branch
+        ensure(proposal is not None, "LOCAL_BRANCH_REQUIRED", 422)
+        routes = allowed_routes(d, pr.manifest["bank"])
+        ensure(proposal.next_item == routes[proposal.label], "INVALID_TRANSITION", 409)
+        ensure(c.answer_method == "TEXT" or d.get("voice_trial"), "VOICE_TRIAL_ONLY", 409)
+        signal = local_signal(proposal.label, text)
+    else:
+        signal = None if testing else ai.classify(text, item)
     result = signal["label"] if signal else None
     d["answers"].append(
         dict(
@@ -578,7 +629,8 @@ def answer(a, d, c, pr, rid):
             turn_id=d["turn"],
             label=result,
             at=utc_now().isoformat(),
-            classifier=ai.VERSION,
+            classifier="local-dialogue-1" if d.get("local_dialogue") else ai.VERSION,
+            method=getattr(c, "answer_method", "TEXT"),
             fallback=result == "UNCERTAIN",
         )
     )
@@ -918,7 +970,7 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
     if c.action != "save":
         ensure(
             not c.model_fields_set.intersection(
-                {"threshold", "minutes", "bank", "mode", "practice_window_days"}
+                {"threshold", "minutes", "bank", "mode", "practice_window_days", "voice_trial"}
             ),
             "DRAFT_ONLY",
             422,
@@ -927,7 +979,10 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
     await db.scalar(select(Organization.id).where(Organization.id == org).with_for_update())
     # Preserve keys of previously queued v1 commands that omit draft settings.
     fingerprint = digest(
-        c.model_dump(exclude={"mode", "practice_window_days"} - c.model_fields_set)
+        c.model_dump(
+            exclude={"mode", "practice_window_days", "voice_trial", "branch", "answer_method"}
+            - c.model_fields_set
+        )
     )
     prior = await db.scalar(
         select(CommandRecord).where(
