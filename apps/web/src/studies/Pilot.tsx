@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { OralAnswer } from "../components/results/OralAnswer";
+import { classifyAnswer } from "./classifyAnswer";
 import { api, ApiError } from "../api";
 import { uuid } from "../lib/uuid";
 import { Findings, Comparison, Monitoring, Interpretation } from "./Assistants";
@@ -32,6 +34,10 @@ function Enrollment({ r, send }: { r: Protocol; send: Send }) {
           : t("Пилот", "Пилот", "Pilot")}{" "}
         · {r.minutes} {t("мин на этап", "минут / кезең", "min per stage")}
       </h3>
+      {r.session_required && <label>{t("Идентификатор завершённой попытки", "Аяқталған әрекет идентификаторы", "Completed exam session ID")}
+        <input name="session_id" required maxLength={36} />
+      </label>}
+      {r.voice_trial && <p>{t("В этом пилоте можно подтвердить устный ответ или ввести текст.", "Бұл пилотта ауызша жауапты растауға немесе мәтін енгізуге болады.", "In this trial, confirm a spoken answer or type it.")}</p>}
       <div className="pilot-grid">
         <label>
           {t("Язык", "Тіл", "Language")}
@@ -95,10 +101,15 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
   }, [key]);
   const remaining = Math.max(0, Math.ceil((Date.parse(task.deadline_at!) - now - clock) / 1000));
   const local = t("Сохранено на устройстве", "Құрылғыда сақталды", "Saved locally");
-  const respond = async () => {
+  const respond = async (confirmed = text, method: "TEXT" | "VOICE_CONFIRMED" = "TEXT") => {
+    if (!ready || !remaining || !confirmed.trim()) return;
+    const text = confirmed;
+    const label = classifyAnswer(text);
     const action = ["PRACTICE", "REPEAT"].includes(task.state) ? "submit" : "answer";
     const token = inFlight || uuid(),
-      fields = { text, turn_id: task.turn_id };
+      fields = { text, turn_id: task.turn_id, ...(task.routes && {
+        answer_method: method, branch: { version: task.graph_version, label, next_item: task.routes[label] },
+      }) };
     const body = JSON.stringify({
       action,
       target: task.id,
@@ -139,6 +150,13 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
         </strong>
       </div>
       <CameraCheck task={task} />
+      {task.voice_trial && task.state === "DIALOGUE" && <OralAnswer key={task.turn_id}
+        language={task.language ?? "ru"} number={1}
+        options={{seconds: 30, total: 1, speed: 100, handsFree: false}}
+        auto={false} handsFree={false} setAuto={() => undefined} setHandsFree={() => undefined}
+        busy={!ready || !remaining || Boolean(inFlight)}
+        send={value => { set(value); void respond(value, "VOICE_CONFIRMED"); }} />}
+
       <label>
         {task.prompt}
         <textarea

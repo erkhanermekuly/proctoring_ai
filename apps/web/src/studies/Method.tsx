@@ -25,6 +25,7 @@ export function Method({
   const [threshold, k] = useState(source?.threshold ?? 70);
   const [minutes, time] = useState(source?.minutes ?? 15);
   const [mode, setMode] = useState(source?.mode ?? "PILOT");
+  const [voice, setVoice] = useState(source?.voice_trial ?? false);
   const [days, setDays] = useState(source?.practice_window_days ?? 7);
   const item = bank.items[slot];
   const update = (fn: (next: Bank) => void) => {
@@ -67,19 +68,23 @@ export function Method({
     (record &&
       (threshold !== record.threshold ||
         minutes !== record.minutes ||
-        days !== record.practice_window_days ||
+        days !== record.practice_window_days || voice !== Boolean(record.voice_trial) ||
         mode !== record.mode));
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void send("save", record, { bank, minutes, threshold, mode, practice_window_days: days });
+        void send("save", record, { bank, minutes, threshold, mode, voice_trial: mode === "PILOT" && voice, practice_window_days: days });
       }}
     >
       <fieldset disabled={!editable}>
         <h3>
           {t("Методика", "Әдістеме", "Methodology")} · {bank.code}
         </h3>
+        {mode === "PILOT" && <label><input type="checkbox" checked={voice}
+          onChange={e => setVoice(e.target.checked)} />
+          {t("Голосовой пилот с добровольцами", "Еріктілермен дауыстық пилот", "Volunteer voice trial")}
+        </label>}
         <div className="pilot-grid">
           <label>
             {t("Этап исследования", "Зерттеу кезеңі", "Study phase")}

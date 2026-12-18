@@ -57,3 +57,32 @@ def test_followup_effect_uses_assignment_and_reports_missing():
     assert result["by_assignment"]["TARGET"]["missing"] == 1
     assert result["effect_points"] == pytest.approx(1)
     assert result["ci95"] == pytest.approx([1, 1])
+
+
+def test_client_proposal_must_match_next_permitted_item():
+    from fastapi import HTTPException
+
+    from app.studies.api import BranchProposal
+
+    data = dict(arm="C", item="E01", turn="turn-1", language="ru", answers=[], local_dialogue=True)
+    participant = SimpleNamespace(state="DIALOGUE")
+    protocol = SimpleNamespace(manifest={"bank": template()})
+    command = SimpleNamespace(
+        text="synthetic",
+        turn_id="turn-1",
+        answer_method="TEXT",
+        branch=BranchProposal(
+            version="local-dialogue-1", label="MULTIPLICITY_ERROR", next_item="T02"
+        ),
+    )
+    with pytest.raises(HTTPException) as rejected:
+        answer(participant, data, command, protocol, "receipt")
+    assert rejected.value.status_code == 409 and not data["answers"]
+    from datetime import timedelta
+
+    from app.timeutils import utc_now
+
+    data["deadline"] = (utc_now() + timedelta(minutes=2)).isoformat()
+    command.branch.next_item = "A02"
+    answer(participant, data, command, protocol, "receipt")
+    assert data["item"] == "A02"
