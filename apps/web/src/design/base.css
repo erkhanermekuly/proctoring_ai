@@ -55,7 +55,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 0; 
 .icon { flex: none; }
 .preserve-lines { white-space: pre-wrap; }
 
-/* Логотип (components/BrandLogo.tsx): знак ботагөз и название «Proctoring AI». */
+/* Логотип (components/BrandLogo.tsx): знак платформы и название «Proctoring AI». */
 .brand-logo { display: block; flex: none; }
 .brand-name { color: var(--text); font-weight: 600; letter-spacing: -0.01em; }
 .brand-name-accent { color: var(--accent); }
