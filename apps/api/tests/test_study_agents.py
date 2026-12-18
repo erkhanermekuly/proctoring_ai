@@ -411,3 +411,31 @@ async def test_agent_dashboard(
     assert res.json()["model"] == "disabled"
     monkeypatch.setattr(get_settings(), "app_env", "production")
     assert studies.get(path, headers=bearer(admin_tokens)).status_code == 404
+
+
+async def test_diagnostics_are_separate(studies, admin_tokens, monkeypatch):
+    import json
+
+    from app.config import get_settings
+    from app.studies import diagnostics, monitor
+    from tests.conftest import bearer
+
+    class Checks:
+        async def hgetall(self, key):
+            assert key == diagnostics.key("org-a")
+            value = dict(at="2026-01-01T10:00:00Z", duration_ms=12, failure=None, raw="private")
+            return {b"A08": json.dumps(value).encode(), b"A08:count": b"1", b"A10": b"invalid"}
+
+    async def dependencies():
+        return "recent", "ready"
+
+    monkeypatch.setattr(get_settings(), "study_model_enabled", True)
+    monkeypatch.setattr(monitor, "get_redis", Checks)
+    monkeypatch.setattr(monitor, "dependencies", dependencies)
+    result = studies.get("/studies/agents/monitor", headers=bearer(admin_tokens))
+    assert result.status_code == 200 and "private" not in result.text
+    row = result.json()["items"][7]
+    assert row["counts"] == {} and not row["recent"]
+    assert row["check"]["count"] == 1 and row["check"]["duration_ms"] == 12
+    for agent in ("A01", "A04", "A08", "A10", "A12"):
+        assert await diagnostics.check(agent, None, None) is None

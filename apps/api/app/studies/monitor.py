@@ -1,12 +1,14 @@
 """DEV operations view. Never select actor, scope or result payloads."""
 
+import json
+
 import httpx
 from redis.exceptions import RedisError
 from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.redis_client import get_redis
-from app.studies import agents, runtime
+from app.studies import agents, diagnostics, runtime
 from app.studies.models import AgentRun
 from app.timeutils import utc_now
 
@@ -32,6 +34,24 @@ async def snapshot(db, org):
     worker, model = await dependencies()
     now = utc_now()
     items = {f"A{i:02}": dict(id=f"A{i:02}", counts={}, recent=[]) for i in range(1, 13)}
+    if get_settings().study_model_enabled:
+        try:
+            checks = await get_redis().hgetall(diagnostics.key(org))
+        except (RedisError, TimeoutError):
+            checks = {}
+        for agent, item in items.items():
+            raw = checks.get(agent.encode())
+            if raw:
+                try:
+                    check = json.loads(raw)
+                    item["check"] = dict(
+                        count=int(checks[(agent + ":count").encode()]),
+                        at=check["at"],
+                        duration_ms=check["duration_ms"],
+                        failure=check["failure"],
+                    )
+                except (ValueError, TypeError, KeyError):
+                    continue
     runs = AgentRun
     totals = await db.execute(
         select(runs.agent_id, runs.status, func.count(), func.min(runs.lease))
