@@ -1,0 +1,19 @@
+{
+  "individual": {
+    "account": "Administrator email",
+    "change": "Change email",
+    "new": "New email address",
+    "password": "Current password",
+    "instructions": "Confirm the new address with the code sent by email. You will need to sign in again on all devices.",
+    "sent": "The code was sent to the new address and is valid for 5 minutes.",
+    "demo": "Quick login uses a fixed test address. Sign in with your personal administrator account to change your email.",
+    "mail": "Outgoing email is unavailable. Configure SMTP on the server to send codes.",
+    "events": "Proctoring events",
+    "help": "Select events to log for new attempts. Detectors disabled by policy stay off. Manual proctor notes are separate.",
+    "warning": "Camera warnings are separate from the event log. Identity warnings require active identity monitoring. Zero delay shows a warning immediately after detection.",
+    "delay": "Show delay, ms",
+    "clear": "Hide delay, ms",
+    "confidence": "Object detection confidence, %",
+    "dark": "Dark frame quality threshold, %"
+  }
+}

@@ -1,3 +1,5 @@
+import { AdminEmail } from "../components/admin/AdminEmail";
+import type { ProctoringSettings } from "../lib/types";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../api";
@@ -8,6 +10,7 @@ import type { ExamDefaults } from "../components/authoring/exam/ExamWorkspace";
 import "../styles/controls.css";
 
 type Values = {
+  monitoring: NonNullable<ProctoringSettings["monitoring"]>;
   exam: ExamDefaults;
   generation: boolean;
   limit: number;
@@ -92,6 +95,9 @@ export default function OrganizationSettings({
       />
     </label>
   );
+  const rules = v.monitoring;
+  const monitor = (patch: Partial<Values["monitoring"]>) =>
+    change({ monitoring: { ...rules, ...patch } });
   const conflict = error instanceof ApiError && error.status === 409;
   return (
     <div className="org-controls">
@@ -99,6 +105,7 @@ export default function OrganizationSettings({
         <h1>{t("controls.title")}</h1>
         <p>{t("controls.intro")}</p>
       </header>
+      <AdminEmail dirty={!!draft} />
       <form
         onSubmit={async (e) => {
           e.preventDefault();
@@ -209,6 +216,49 @@ export default function OrganizationSettings({
           >
             {t("controls.policies")} →
           </button>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>{t("individual.events")}</legend>
+          <p>{t("individual.help")}</p>
+          <div className="org-grid">
+            {Object.entries(rules.events).map(([key, on]) => (
+              <div key={key}>
+                {check("proctoring.eventType." + key, on, (b) =>
+                  monitor({ events: { ...rules.events, [key]: b } }),
+                )}
+              </div>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>{t("student.selfCam.alerts.label")}</legend>
+          <p>{t("individual.warning")}</p>
+          {Object.entries(rules.alerts).map(([key, on]) => (
+            <div className="org-grid org-signal" key={key}>
+              {check("student.selfCam.alerts." + key, on, (b) =>
+                monitor({ alerts: { ...rules.alerts, [key]: b } }),
+              )}
+              {key in rules.delay &&
+                number("individual.delay", rules.delay[key], 0, 10000, (n) =>
+                  monitor({ delay: { ...rules.delay, [key]: n } }),
+                )}
+            </div>
+          ))}
+          <div className="org-grid">
+            {number("individual.clear", rules.clearMs, 100, 10000, (n) =>
+              monitor({ clearMs: n }),
+            )}
+            {number(
+              "individual.confidence",
+              rules.objectConfidence,
+              10,
+              100,
+              (n) => monitor({ objectConfidence: n }),
+            )}
+            {number("individual.dark", rules.minQuality, 1, 90, (n) =>
+              monitor({ minQuality: n }),
+            )}
+          </div>
         </fieldset>
         <fieldset disabled={busy}>
           <legend>{t("controls.ai")}</legend>

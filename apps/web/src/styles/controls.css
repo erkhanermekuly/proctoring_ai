@@ -70,3 +70,18 @@
   font-size: 0.93rem;
   line-height: 1.5;
 }
+.org-controls .org-signal {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.org-controls summary {
+  color: var(--accent-text);
+  cursor: pointer;
+}
+.org-controls
+  input:is([type="email"], [type="password"], [inputmode="numeric"]) {
+  display: block;
+  width: 100%;
+  margin-top: 7px;
+  box-sizing: border-box;
+}
