@@ -281,3 +281,47 @@ def test_math_pronunciation():
     assert pronounce("x² + 5 = 9") == "икс в квадрате плюс пять равно девять"
     assert pronounce("уравнения 2x - 10 = 0?") == "уравнения: два икс минус десять равно нулю?"
     assert pronounce("кое-что 3,14") == "кое-что 3,14"
+
+
+async def test_mic_preview(post_api, client, teacher_tokens, student_tokens, monkeypatch):
+    exam = create_published_exam(client, teacher_tokens, with_essay=False)
+    sid = start_session(
+        client, student_tokens, assign(client, teacher_tokens, exam["exam_id"], "student-a")
+    )["session_id"]
+    path = f"/sessions/{sid}/post-test"
+    auth = bearer(student_tokens)
+    assert client.post(f"/api/v1/sessions/{sid}/submit", headers=auth).status_code == 200
+    first = post_api.post(path + "/start", headers=auth).json()
+    url = path + "/" + first["id"]
+
+    def preview(pcm, number=1, headers=auth):
+        return post_api.post(
+            url + f"/transcribe/{number}",
+            headers={**headers, "Content-Type": "application/octet-stream"},
+            content=pcm,
+        )
+
+    async def mock(pcm, lang):
+        return "пример" if any(pcm) else ""
+
+    monkeypatch.setattr(module, "recognize", mock)
+    sample = b"aa" * 16000
+    assert preview(sample, 2).status_code == 409
+    assert preview(sample, headers=bearer(teacher_tokens)).status_code in (403, 404)
+    assert (
+        preview(sample, headers=bearer(login(client, "student-a2@example.edu"))).status_code == 404
+    )
+    assert preview(b"").status_code == 422
+    assert preview(bytes(32000)).status_code == 422
+    assert preview(bytes(960002)).status_code == 413
+    result = preview(sample)
+    assert result.json() == {"text": "пример"}
+    assert "no-store" in result.headers["cache-control"]
+    assert post_api.get(path, headers=auth).json() == first
+    assert (
+        post_api.post(url + "/answers", headers=auth, json={"number": 1, "text": "пример"}).json()[
+            "number"
+        ]
+        == 2
+    )
+    assert preview(sample).status_code == 409

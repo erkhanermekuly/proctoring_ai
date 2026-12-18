@@ -12,7 +12,7 @@ from html import unescape
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +24,7 @@ from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.grading import selected_ids
 from app.models import ExamQuestion, ExamSession, PostTestRound, Question, SessionStatus
+from app.rate_limit import RateLimiter, get_rate_limiter, rate_limited_error
 from app.redis_client import get_redis
 from app.timeutils import utc_now
 
@@ -589,3 +590,64 @@ async def speech(session_id: str, round_id: str, number: int, db: DB, p: Student
     except (OSError, TimeoutError):
         raise api_error(503, "SPEECH_UNAVAILABLE", "Speech unavailable") from None
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "private, no-store"})
+
+
+async def recognize(pcm: bytes, lang: str) -> str:
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "app.transcribe",
+        lang,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        data, _ = await asyncio.wait_for(proc.communicate(pcm), timeout=40)
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+            await proc.wait()
+    if proc.returncode:
+        raise OSError
+    return data.decode().strip()
+
+
+@router.post("/{round_id}/transcribe/{number}")
+async def transcribe(
+    session_id: str,
+    round_id: str,
+    number: int,
+    request: Request,
+    response: Response,
+    db: DB,
+    p: Student,
+    limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+):
+    """Preview only. Persist the student's confirmed text through the existing answers route."""
+    response.headers["Cache-Control"] = "private, no-store"
+    batch = await current(db, p, session_id, round_id)
+    if batch.state != "READY" or number != len(batch.answers) + 1 or not 1 <= number <= 3:
+        raise api_error(409, "ROUND_CHANGED", "Refresh post-test")
+    lang = batch.language
+    decision = await limiter.consume(f"oral-preview:{p.user.id}", 12, 60)
+    if decision.limited:
+        raise rate_limited_error(decision.retry_after)
+    await db.commit()
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise api_error(415, "PCM_REQUIRED", "Expected signed 16-bit little endian PCM")
+    pcm = bytearray()
+    async for chunk in request.stream():
+        if len(pcm) + len(chunk) > 960000:
+            raise api_error(413, "AUDIO_LIMIT", "Maximum duration is 30 seconds")
+        pcm.extend(chunk)
+    if len(pcm) < 16000 or len(pcm) % 2:
+        raise api_error(422, "NO_SPEECH", "Invalid or short recording")
+    try:
+        async with asyncio.timeout(48), _voice_slot:
+            text = await recognize(bytes(pcm), lang)
+    except (TimeoutError, OSError):
+        raise api_error(503, "TRANSCRIPTION_UNAVAILABLE", "Retry recognition") from None
+    if not text or len(text) > 2500 or not any(ch.isalnum() for ch in text):
+        raise api_error(422, "NO_SPEECH", "Please record your answer again")
+    return {"text": text}
