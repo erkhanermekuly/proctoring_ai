@@ -34,7 +34,13 @@ from app.models import (
 from app.proctor_control_api import router as control_router
 from app.recording_api import router as recording_router
 from app.risk_engine import calculate_risk
-from app.schemas import EventBatchRequest, EventBatchResponse, SessionRiskResponse
+from app.schemas import (
+    EventBatchRequest,
+    EventBatchResponse,
+    LocalEventInput,
+    ProctoringEventInput,
+    SessionRiskResponse,
+)
 from app.session_rules import (
     disabled_ai_event_types,
     disabled_monitoring_events,
@@ -181,23 +187,46 @@ def _risk_payload(risk: SessionRisk) -> dict:
 @router.post("/sessions/{session_id}/events", response_model=EventBatchResponse)
 async def ingest_events(
     session_id: str,
-    payload: EventBatchRequest,
+    payload: LocalEventInput | EventBatchRequest,
     principal: Principal = Depends(require_permission("sessions.self")),
     db: AsyncSession = Depends(get_db),
 ) -> EventBatchResponse:
     settings = get_settings()
     organization_id = principal.organization_id
     session = await owned_session(db, session_id, principal, lock=True)
+    local_event = payload if isinstance(payload, LocalEventInput) else None
+    if session.processing_profile == "LOCAL_ONLY":
+        if not local_event or local_event.policy_version != session.policy_version:
+            raise api_error(422, "LOCAL_EVENT_REQUIRED", "Use the frozen local event schema")
+        if session.started_at is None:
+            raise api_error(409, "SESSION_NOT_STARTED", "Attempt has not started")
+        started = as_utc(session.started_at) + timedelta(milliseconds=local_event.offset_ms)
+        payload = EventBatchRequest(
+            events=[
+                ProctoringEventInput(
+                    sequence_number=local_event.seq,
+                    event_type=local_event.event_type,
+                    source="browser",
+                    started_at=started,
+                    ended_at=started + timedelta(milliseconds=local_event.duration_ms),
+                    model_version=local_event.model_version,
+                    payload=local_event.model_dump(),
+                )
+            ]
+        )
+    elif local_event or settings.processing_profile == "LOCAL_ONLY":
+        raise api_error(409, "POLICY_CONFLICT", "Event profile differs from the attempt profile")
     now = utc_now()
     existing = {
-        sequence: (event_id, event_type, started_at)
-        for sequence, event_id, event_type, started_at in (
+        sequence: (event_id, event_type, started_at, details)
+        for sequence, event_id, event_type, started_at, details in (
             await db.execute(
                 select(
                     ProctoringEvent.sequence_number,
                     ProctoringEvent.id,
                     ProctoringEvent.event_type,
                     ProctoringEvent.started_at,
+                    ProctoringEvent.payload_json,
                 ).where(
                     ProctoringEvent.session_id == session_id,
                     ProctoringEvent.sequence_number.in_(
@@ -210,7 +239,9 @@ async def ingest_events(
     for item in payload.events:
         stored = existing.get(item.sequence_number)
         if stored is not None and (
-            stored[1] != item.event_type or as_utc(stored[2]) != as_utc(item.started_at)
+            stored[1] != item.event_type
+            or as_utc(stored[2]) != as_utc(item.started_at)
+            or (local_event is not None and stored[3] != item.payload)
         ):
             # Клиент начал нумерацию заново (другой браузер, очищенное хранилище):
             # молчаливый пропуск потерял бы события, поэтому сообщаем последний номер.
