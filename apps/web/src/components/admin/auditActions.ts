@@ -17,9 +17,15 @@ export interface AuditFamily {
 
 export const AUDIT_FAMILIES: readonly AuditFamily[] = [
   {
+    key: "organization",
+    prefix: "organization.",
+    actions: ["organization.settings.updated"],
+  },
+  {
     key: "auth",
     prefix: "auth.",
     actions: [
+      "auth.email_code_sent",
       "auth.login_succeeded",
       "auth.login_failed",
       "auth.mfa_challenge_issued",
@@ -34,6 +40,7 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
     key: "account",
     prefix: "account.",
     actions: [
+      "account.email_changed",
       "account.password_changed",
       "account.mfa_setup_started",
       "account.mfa_enabled",

@@ -1340,6 +1340,7 @@ async def observations_report(
     await db.commit()
     return result
 
+
 @router.get("/agents/monitor")
 async def agent_monitor(db: DB, p: Auth, response: Response):
     ensure(role(p) == ADMIN)

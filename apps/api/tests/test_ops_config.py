@@ -34,7 +34,22 @@ def test_compose_passes_every_runtime_setting_to_the_api() -> None:
     api_env = set(_compose()["services"]["api"]["environment"])
     # API_PREFIX is fixed by the gateway; the migration URL is given to `migrate` only and the
     # language model key to `question-ai` only.
+    dev_only = {
+        "DEV_ADMIN_USER_ID",
+        "DEV_EMAIL_MAILBOX",
+        "ADMIN_SMTP_HOST",
+        "ADMIN_SMTP_PORT",
+        "ADMIN_SMTP_FROM",
+        "ADMIN_SMTP_USER",
+        "ADMIN_SMTP_PASSWORD",
+    }
+    # Ignore Compose list merge tags when reading the independent API environment mapping.
+    source = COMPOSE.with_name("compose.dev.yml").read_text(encoding="utf-8")
+    overlay = yaml.safe_load(re.sub(r"(?<=: )!(?:reset|override)\b", "", source))
+    assert dev_only <= set(overlay["services"]["api"]["environment"])
+    assert not dev_only.intersection(api_env)
     expected = {name.upper() for name in Settings.model_fields} - {
+        *dev_only,
         "API_PREFIX",
         "MIGRATION_DATABASE_URL",
         "AI_QUESTIONS_API_KEY",
@@ -110,7 +125,8 @@ def test_minio_server_side_encryption_is_configured() -> None:
 
 def test_web_build_never_forwards_demo_credentials() -> None:
     args = _compose()["services"]["web"]["build"]["args"]
-    assert set(args) == {"VITE_ORGANIZATION"}
+    assert set(args) == {"VITE_ORGANIZATION", "VITE_POST_TEST"}
+    assert args["VITE_POST_TEST"] == "${POST_TEST_ENABLED:-false}"
     web = ROOT / "apps" / "web"
     assert "VITE_DEMO_" not in (web / "Dockerfile").read_text()
     assert {".env", ".env.*"} <= set((web / ".dockerignore").read_text().splitlines())
