@@ -37,6 +37,7 @@ from app.risk_engine import calculate_risk
 from app.schemas import EventBatchRequest, EventBatchResponse, SessionRiskResponse
 from app.session_rules import (
     disabled_ai_event_types,
+    disabled_monitoring_events,
     ensure_session_accepts_writes,
     resume_after_offline,
     snapshot_risk_profile,
@@ -234,7 +235,7 @@ async def ingest_events(
         minutes=settings.event_past_tolerance_minutes
     )
     _validate_batch(payload, earliest, now + timedelta(seconds=settings.event_clock_skew_seconds))
-    forbidden = disabled_ai_event_types(session)
+    forbidden = disabled_ai_event_types(session) | disabled_monitoring_events(session)
     rejected = [
         item.sequence_number
         for item in payload.events

@@ -76,7 +76,12 @@ from app.schemas import (
 )
 from app.schemas_proctoring import IdentityStatusResponse
 from app.session_lifecycle_api import publish_status
-from app.session_rules import disabled_ai_event_types, ensure_session_accepts_writes, lifecycle
+from app.session_rules import (
+    disabled_ai_event_types,
+    disabled_monitoring_events,
+    ensure_session_accepts_writes,
+    lifecycle,
+)
 from app.timeutils import utc_now
 
 router = APIRouter(tags=["identity"])
@@ -227,7 +232,9 @@ async def identity_probe(
         raise api_error(
             409, "IDENTITY_PROBE_NOT_EXPECTED", "Session is not in progress", status=session.status
         )
-    if "IDENTITY_MISMATCH" in disabled_ai_event_types(session):
+    if "IDENTITY_MISMATCH" in (
+        disabled_ai_event_types(session) | disabled_monitoring_events(session)
+    ):
         raise api_error(
             409, "IDENTITY_PROBE_DISABLED", "Face analysis is disabled for this attempt"
         )

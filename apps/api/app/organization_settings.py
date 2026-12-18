@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import add_audit_log
@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.event_catalog import CLIENT_EVENT_TYPES
 from app.models import Organization
 
 router = APIRouter(tags=["organization-settings"])
@@ -43,7 +44,44 @@ class Oral(Strict):
     handsFree: bool = True
 
 
+class CameraFeedback(Strict):
+    identity_mismatch: bool = True
+    multiple_faces: bool = True
+    phone: bool = True
+    book: bool = True
+    no_face: bool = True
+    dark: bool = True
+    look_away: bool = True
+
+
+class AlertDelay(Strict):
+    multiple_faces: int = Field(0, ge=0, le=10000)
+    phone: int = Field(0, ge=0, le=10000)
+    book: int = Field(0, ge=0, le=10000)
+    no_face: int = Field(1000, ge=0, le=10000)
+    dark: int = Field(1500, ge=0, le=10000)
+
+
+class Monitoring(Strict):
+    events: dict[str, bool] = Field(
+        default_factory=lambda: dict.fromkeys(sorted(CLIENT_EVENT_TYPES), True)
+    )
+    alerts: CameraFeedback = Field(default_factory=CameraFeedback)
+    delay: AlertDelay = Field(default_factory=AlertDelay)
+    clearMs: int = Field(1500, ge=100, le=10000)
+    objectConfidence: int = Field(60, ge=10, le=100)
+    minQuality: int = Field(15, ge=1, le=90)
+
+    @field_validator("events")
+    @classmethod
+    def validate_events(cls, values):
+        if not values.keys() <= CLIENT_EVENT_TYPES:
+            raise ValueError("Unknown monitoring event")
+        return {**dict.fromkeys(sorted(CLIENT_EVENT_TYPES), True), **values}
+
+
 class Controls(Strict):
+    monitoring: Monitoring = Field(default_factory=Monitoring)
     exam: ExamDefaults = Field(default_factory=ExamDefaults)
     oral: Oral = Field(default_factory=Oral)
     followUp: bool = True

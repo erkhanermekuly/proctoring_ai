@@ -373,6 +373,11 @@ def build_policy_snapshot(
     }
 
 
+def disabled_monitoring_events(session: ExamSession) -> frozenset[str]:
+    controls = (session.policy_snapshot or {}).get("monitoring") or {}
+    return frozenset(key for key, on in controls.get("events", {}).items() if on is False)
+
+
 def disabled_ai_event_types(session: ExamSession) -> frozenset[str]:
     """AI signals forbidden by the frozen policy, including legacy MANUAL snapshots."""
     snapshot = session.policy_snapshot or {}
@@ -474,6 +479,7 @@ def proctoring_block(session: ExamSession) -> dict[str, Any]:
     if isinstance(raw, dict):
         detectors.update({key: bool(raw[key]) for key in detectors if key in raw})
     return {
+        "monitoring": snapshot.get("monitoring"),
         "mode": snapshot.get("mode", "HYBRID"),
         "detectors": detectors,
         "require_fullscreen": bool(snapshot.get("require_fullscreen", True)),

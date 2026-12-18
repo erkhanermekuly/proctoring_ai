@@ -11,6 +11,7 @@ from sqlalchemy.orm import raiseload, selectinload
 
 from app.audit import add_audit_log
 from app.authz import owned_session
+from app.config import get_settings
 from app.db import get_db
 from app.delivery_view import (
     delivery_exam,
@@ -37,6 +38,7 @@ from app.models import (
     StudentAnswer,
     uuid_str,
 )
+from app.organization_settings import read_controls
 from app.schemas import (
     ActiveSessionSummary,
     AnswerResponse,
@@ -198,6 +200,9 @@ async def create_session(
         # явно перечисляются только активные.
         selected = exam_question_ids
     snapshot = build_policy_snapshot(exam, policy, assignment)
+    if get_settings().is_development:
+        controls = await read_controls(db, principal.organization_id)
+        snapshot["monitoring"] = controls.monitoring.model_dump()
     session = ExamSession(
         id=session_id,
         organization_id=principal.organization_id,
