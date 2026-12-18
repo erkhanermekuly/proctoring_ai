@@ -1,22 +1,15 @@
 import { useTranslation } from "react-i18next";
 
-/**
- * Знак платформы — «ботагөз»: ромб с четырьмя рогами и зрачком. По правилам Carbon знак плоский и
- * одноцветный (`currentColor`): белый в тёмной шапке, тёмный на светлом фоне. Декоративный
- * (aria-hidden): название продукта всегда рядом текстом. Та же форма — public/favicon.svg.
- */
 export function BrandMark({ size = 32, className = "" }: { size?: number; className?: string }) {
-  const horn = "M50 50V33c0-7-6-10-9-6-2.5 3.5 1 7 4 5";
   return (
-    <svg className={`brand-logo ${className}`.trim()} width={size} height={size} viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-      <path d="M50 5 95 50 50 95 5 50z" fill="none" stroke="currentColor" strokeWidth="9" strokeLinejoin="miter" />
-      <g fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="square" strokeLinejoin="miter">
-        {[0, 90, 180, 270].map((deg) => (
-          <path key={deg} d={horn} transform={`rotate(${deg} 50 50)`} />
-        ))}
-      </g>
-      <rect x="42" y="42" width="16" height="16" fill="currentColor" transform="rotate(45 50 50)" />
-    </svg>
+    <img
+      src="/proctoring-ai.png"
+      className={`brand-logo ${className}`.trim()}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+    />
   );
 }
 

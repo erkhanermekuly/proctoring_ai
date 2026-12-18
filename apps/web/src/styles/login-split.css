@@ -21,8 +21,8 @@
     var(--cds-g100-background);
 }
 .ds-auth__brand { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--cds-g100-text-primary); }
-.ds-auth__brand .brand-logo { flex: none; width: 32px; height: 32px; }
-.ds-auth__bar-brand .brand-logo { flex: none; width: 24px; height: 24px; }
+.ds-auth__brand .brand-logo { flex: none; width: 52px; height: 52px; }
+.ds-auth__bar-brand .brand-logo { flex: none; width: 36px; height: 36px; }
 .ds-auth__brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
 .ds-auth__brand-text b { font-size: 14px; font-weight: 600; color: var(--cds-g100-text-primary); }
 .ds-auth__brand-text span { font-size: 12px; line-height: 16px; letter-spacing: 0.32px; color: var(--cds-g100-text-secondary); }
