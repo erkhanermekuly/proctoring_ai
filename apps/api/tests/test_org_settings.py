@@ -37,3 +37,33 @@ async def test_admin_controls(
                 Organization.id != log.organization_id, Organization.controls_revision != 0
             )
         )
+
+
+def test_monitoring_snapshot(client, admin_tokens, student_tokens, teacher_tokens):
+    from tests.helpers import assign, create_published_exam, start_session
+
+    admin = bearer(admin_tokens)
+    values = client.get(URL, headers=admin).json()["values"]
+    controls = values["monitoring"]
+    controls["events"]["PROCTOR_MANUAL"] = False
+
+    def save(revision):
+        return client.put(URL, headers=admin, json={"revision": revision, "values": values})
+
+    assert save(0).status_code == 422
+    del controls["events"]["PROCTOR_MANUAL"]
+    controls["events"]["IDENTITY_MISMATCH"] = False
+    controls["alerts"]["phone"] = False
+    controls["delay"]["dark"] = 500
+    assert save(0).status_code == 200
+    exam = create_published_exam(client, teacher_tokens)
+    assignment = assign(client, teacher_tokens, exam["exam_id"], "student-a")
+    sid = start_session(client, student_tokens, assignment)["session_id"]
+    controls["alerts"]["phone"] = True
+    assert save(1).status_code == 200
+    snapshot = client.get("/api/v1/sessions/" + sid, headers=bearer(student_tokens)).json()[
+        "proctoring"
+    ]["monitoring"]
+    assert snapshot["alerts"]["phone"] is False
+    assert snapshot["delay"]["dark"] == 500
+    assert not snapshot["events"]["IDENTITY_MISMATCH"]

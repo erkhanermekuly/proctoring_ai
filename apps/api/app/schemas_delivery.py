@@ -24,6 +24,7 @@ class ProctoringBlockResponse(BaseModel):
     """Итоговые настройки клиентского прокторинга попытки (из снимка политики)."""
 
     mode: str
+    monitoring: dict | None = None
     detectors: DetectorFlagsResponse
     require_fullscreen: bool
     allow_copy_paste: bool
