@@ -31,7 +31,7 @@ export function AccountPage() {
             <section className="content-card">
               <h3>{t("account.password.title")}</h3>
               <p className="muted">{t("account.password.intro")}</p>
-              <PasswordChangeForm onChanged={me.reload} />
+              <PasswordChangeForm relaxed={me.data.relaxed_dev_password} onChanged={me.reload} />
             </section>
           </div>
           <div>

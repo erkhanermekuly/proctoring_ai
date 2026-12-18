@@ -137,6 +137,7 @@ class UserResponse(BaseModel):
     must_change_password: bool = False
     # Срок временного пароля; вместе с must_change_password — администраторам и владельцу группы.
     temporary_password_expires_at: datetime | None = None
+    relaxed_dev_password: bool = False
     mfa_enabled: bool = False
     mfa_required: bool = False
     # Эталон лица: сохранён ли и обязателен ли он для ролей пользователя.

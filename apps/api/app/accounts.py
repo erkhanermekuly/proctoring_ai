@@ -177,6 +177,16 @@ async def groups_by_user(
     return result
 
 
+def relaxed_dev_password(user: User) -> bool:
+    cfg = get_settings()
+    return (
+        cfg.is_development
+        and bool(cfg.dev_admin_user_id)
+        and user.id == cfg.dev_admin_user_id
+        and {role.code for role in user.roles} == {ADMINISTRATOR_ROLE}
+    )
+
+
 def user_response(
     user: User,
     *,

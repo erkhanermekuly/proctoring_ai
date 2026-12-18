@@ -70,7 +70,7 @@ export function AccountSetupFlow({ user, onComplete, onSignOut }: AccountSetupFl
         <>
           <h2>{t("auth.setup.passwordTitle")}</h2>
           <p className="muted">{t("auth.setup.passwordIntro")}</p>
-          <PasswordChangeForm forced onChanged={() => void proceed()} />
+          <PasswordChangeForm forced relaxed={user.relaxed_dev_password} onChanged={() => void proceed()} />
         </>
       ) : step === "FACE_ENROLLMENT_REQUIRED" ? (
         <>

@@ -23,6 +23,7 @@ from app.accounts import (
     clear_session_cookies,
     groups_by_user,
     persist_pair,
+    relaxed_dev_password,
     roles_for_codes,
     set_session_cookies,
     start_session,
@@ -802,6 +803,8 @@ async def me(
     principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)
 ) -> UserResponse:
     groups = await groups_by_user(db, [principal.user.id])
-    return user_response(
+    profile = user_response(
         principal.user, groups=groups[principal.user.id], permissions=principal.permissions
     )
+    profile.relaxed_dev_password = relaxed_dev_password(principal.user)
+    return profile
