@@ -12,6 +12,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 ARG VITE_DEV_INSTANCE=false
+ARG VITE_ADMIN_CONTROLS=false
+ARG VITE_STUDY_RELEASE=false
 ARG VITE_POST_TEST=false
 ENV VITE_POST_TEST=${VITE_POST_TEST}
 RUN VITE_DEV_INSTANCE="$VITE_DEV_INSTANCE" npm run build

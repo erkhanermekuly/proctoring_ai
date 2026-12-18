@@ -59,7 +59,7 @@ export type ExamDefaults = Pick<ExamFormState, "requiresCamera" | "requiresMicro
 export function ExamWorkspace({ examId, onBack, onChanged, onCreated }: ExamWorkspaceProps) {
   const { t } = useTranslation();
   const exam = useAsyncData((signal) => request<StaffExam>(`/exams/${examId ?? ""}`, { signal }), [examId], examId !== null);
-  const useDefaults = examId === null && import.meta.env.VITE_DEV_INSTANCE === "true";
+  const useDefaults = examId === null && (import.meta.env.VITE_DEV_INSTANCE === "true" || import.meta.env.VITE_ADMIN_CONTROLS === "true");
   const defaults = useAsyncData((signal) => request<ExamDefaults>("/exam-defaults", { signal }), [], useDefaults);
   if (useDefaults && defaults.error) return <Alert tone="error">{describeError(defaults.error, t)} <button onClick={defaults.reload}>{t("common.retry")}</button></Alert>;
   if (useDefaults && !defaults.data) return <p role="status">{t("common.loading")}</p>;

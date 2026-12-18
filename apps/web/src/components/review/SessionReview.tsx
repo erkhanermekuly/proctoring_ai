@@ -195,7 +195,7 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
       {exportError !== null && <Alert tone="error">{describeError(exportError, t)}</Alert>}
       {data.error !== null && <Alert tone="error">{describeError(data.error, t)}</Alert>}
 
-      {import.meta.env.VITE_DEV_INSTANCE === "true" && <ProctorAssist key={sessionId} sessionId={sessionId} />}
+      {(import.meta.env.VITE_DEV_INSTANCE === "true" || import.meta.env.VITE_STUDY_RELEASE === "true") && <ProctorAssist key={sessionId} sessionId={sessionId} />}
       <div className="review-layout">
         <section className="review-main" aria-label={t("review.player.title")}>
           <div className="review-card player-card">
