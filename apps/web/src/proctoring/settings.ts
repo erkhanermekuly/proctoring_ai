@@ -26,6 +26,7 @@ export function normalizeSettings(raw: Partial<ProctoringSettings> | null | unde
   const detectors = { ...DEFAULT_DETECTORS, ...(raw?.detectors ?? {}) };
   const manual = raw?.mode === "MANUAL";
   return {
+    monitoring: raw?.monitoring,
     mode: raw?.mode ?? DEFAULT_PROCTORING_SETTINGS.mode,
     // MANUAL: AI-детекторы выключены, события браузера остаются.
     detectors: manual ? { ...detectors, face: false, objects: false, audio: false, head_pose: false } : detectors,

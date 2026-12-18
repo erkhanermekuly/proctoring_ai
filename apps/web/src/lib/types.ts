@@ -132,6 +132,14 @@ export interface ExamProctoringRules {
 
 /** Блок `proctoring` в GET /sessions/{id}: итоговые настройки клиента для этой попытки. */
 export interface ProctoringSettings {
+  monitoring?: {
+    events: Record<string, boolean>;
+    alerts: Record<string, boolean>;
+    delay: Record<string, number>;
+    clearMs: number;
+    objectConfidence: number;
+    minQuality: number;
+  };
   mode: ProctoringMode | string;
   detectors: DetectorFlags;
   require_fullscreen: boolean;

@@ -83,7 +83,7 @@ export class ProctoringController {
   private identity: IdentityMonitor | null = null;
   private frameGrabber: ReturnType<typeof createFrameGrabber> | null = null;
   private audio: AudioMonitorHandle | null = null;
-  private readonly alerts = new CameraAlertTracker();
+  private alerts = new CameraAlertTracker();
   private readonly evidence: EvidenceSession;
   private readonly reported = new Set<string>();
   private timers: Array<ReturnType<typeof setInterval>> = [];
@@ -134,6 +134,11 @@ export class ProctoringController {
       if (this.stopped) return;
       this.update({ settings: this.settings });
     }
+    const feedback = this.settings.monitoring;
+    if (feedback) this.alerts = new CameraAlertTracker({
+      showMs: feedback.delay, clearMs: feedback.clearMs,
+      objectMinConfidence: feedback.objectConfidence / 100, minQuality: feedback.minQuality / 100,
+    });
     this.cleanups.push(
       monitorBrowserEvents(this.emit, {
         allowCopyPaste: this.settings.allow_copy_paste,
@@ -330,6 +335,7 @@ export class ProctoringController {
 
   /** Фиксируется ли событие этого типа по настройкам попытки (детектор «Браузер и экран»). */
   private records(eventType: ClientEvent["event_type"]): boolean {
+    if (this.settings.monitoring?.events[eventType] === false) return false;
     return this.settings.detectors.browser || !BROWSER_DETECTOR_EVENTS.has(eventType);
   }
 
@@ -441,14 +447,14 @@ export class ProctoringController {
 
   private startAi(stream: MediaStream): void {
     const { face, objects, head_pose: headPose } = this.settings.detectors;
-    this.startIdentityMonitor(stream, face);
+    this.startIdentityMonitor(stream, face && this.records("IDENTITY_MISMATCH"));
     this.ai = startAiPipeline({
       stream,
       detectors: { face, objects, headPose },
       onEvent: this.emit,
       // Нарушение продолжается: клип evidence покрывает весь эпизод, а не только его начало.
       onEpisode: (type, at) => {
-        if (this.armed && EVIDENCE_TRIGGERS.has(type)) this.evidence.extend(type, at);
+        if (this.armed && this.records(type) && EVIDENCE_TRIGGERS.has(type)) this.evidence.extend(type, at);
       },
       onStatus: (ai, reason) => {
         if (ai !== "active") this.clearAlerts();
@@ -468,6 +474,7 @@ export class ProctoringController {
         const next = this.alerts
           .observe(observation)
           .filter((alert) => {
+            if (this.settings.monitoring?.alerts[alert] === false) return false;
             if (alert === "look_away") return this.armed && headPose;
             return alert === "phone" || alert === "book" ? objects : alert === "dark" || face;
           });
@@ -488,6 +495,7 @@ export class ProctoringController {
       },
       onMismatchChange: (active) => {
         if (!this.armed || this.identity !== monitor) return;
+        if (this.settings.monitoring?.alerts.identity_mismatch === false) return;
         this.alerts.setMismatch(active);
         const others = this.state.cameraAlerts.filter((alert) => alert !== "identity_mismatch");
         this.update({ cameraAlerts: active ? ["identity_mismatch", ...others] : others });
