@@ -1,0 +1,16 @@
+# Optional DEV-only overlay. Bind only the private interface and require TLS.
+services:
+  web:
+    ports: !override
+      - "192.0.2.26:18090:8443"
+    volumes: !override
+      - ../../.ops/lan/certs/tls.crt:/etc/nginx/tls/tls.crt:ro
+      - ../../.ops/lan/certs/tls.key:/etc/nginx/tls/tls.key:ro
+      - ../../.ops/lan/access.conf:/etc/nginx/conf.d/10-dev-access.conf:ro
+    environment:
+      WEB_TLS: "on"
+      WEB_PUBLIC_HTTPS_PORT: "18090"
+  api:
+    environment:
+      DEV_LAN_ORIGIN: "https://192.0.2.26:18090"
+      COOKIE_SECURE: "true"

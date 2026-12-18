@@ -65,7 +65,7 @@ function storedLanguage(): Language {
 function applyDocumentLanguage(language: string): void {
   if (typeof document === "undefined") return;
   document.documentElement.lang = language;
-  document.title = i18n.t("app.title");
+  document.title = (import.meta.env.VITE_DEV_INSTANCE === "true" ? "[DEV] " : "") + i18n.t("app.title");
   const description = document.querySelector('meta[name="description"]');
   if (description) description.setAttribute("content", i18n.t("app.description"));
 }

@@ -10,6 +10,8 @@ import { Icon } from "../Icon";
 import { AccommodationsFields } from "../authoring/exam/AccommodationsFields";
 import { GroupPicker } from "../authoring/exam/GroupPicker";
 import { useMounted } from "../authoring/useMounted";
+import { ExamDirectory } from "./ExamDirectory";
+import type { DirectoryStudent } from "../../lib/types/directory";
 import { UserPicker } from "./UserPicker";
 
 interface AssignStudentsFormProps {
@@ -21,6 +23,7 @@ interface AssignStudentsFormProps {
 export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps) {
   const { t } = useTranslation();
   const mounted = useMounted();
+  const [directory, setDirectory] = useState<DirectoryStudent[]>([]);
   const [students, setStudents] = useState<Set<string>>(new Set());
   const [groups, setGroups] = useState<Set<string>>(new Set());
   const [accommodations, setAccommodations] = useState(emptyAccommodations);
@@ -40,6 +43,7 @@ export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
+          ...(directory.length ? { directory: { logins: directory.map(row => row.login) } } : {}),
           student_ids: [...students],
           group_ids: [...groups],
           extra_time_minutes: minutes,
@@ -51,6 +55,7 @@ export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps
       if (!mounted.current) return;
       setMessage(t("authoring.assign.result", { created: created.length, skipped: Number.isFinite(skipped) ? skipped : 0 }));
       setStudents(new Set());
+      setDirectory([]);
       setGroups(new Set());
       setAccommodations(emptyAccommodations());
       onAssigned?.();
@@ -61,7 +66,8 @@ export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps
     }
   };
 
-  const count = students.size + groups.size;
+  const selectedCount = students.size + directory.filter(s => !s.user_id || !students.has(s.user_id)).length;
+  const count = selectedCount + groups.size;
   return (
     <section className="ap-card ap-assign">
       <div className="ap-card-head">
@@ -83,6 +89,7 @@ export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps
           <UserPicker role="STUDENT" selected={students} onChange={setStudents} />
         </div>
       </div>
+      {<ExamDirectory key={exam.id} selected={directory} change={setDirectory} disabled={busy || archived} />}
       <details className="ap-details">
         <summary>{t("adminUi.participants.accommodations")}</summary>
         <AccommodationsFields value={accommodations} onChange={setAccommodations} disabled={archived} />
@@ -92,7 +99,7 @@ export function AssignStudentsForm({ exam, onAssigned }: AssignStudentsFormProps
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
       <div className="button-row">
         <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={busy || archived || count === 0 || minutes === null}>
-          {busy ? t("common.loading") : t("authoring.assign.submit", { students: students.size, groups: groups.size })}
+          {busy ? t("common.loading") : t("authoring.assign.submit", { students: selectedCount, groups: groups.size })}
         </button>
       </div>
     </section>

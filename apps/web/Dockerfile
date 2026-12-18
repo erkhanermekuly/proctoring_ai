@@ -11,7 +11,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+ARG VITE_DEV_INSTANCE=false
+ARG VITE_POST_TEST=false
+ENV VITE_POST_TEST=${VITE_POST_TEST}
+RUN VITE_DEV_INSTANCE="$VITE_DEV_INSTANCE" npm run build
 
 # Непривилегированный nginx: процесс от пользователя nginx (uid 101), порты 8080 и 8443.
 # Конфигурация: http-контекст (nginx.conf), общие location (nginx/app.conf), server-блоки TLS

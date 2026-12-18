@@ -60,7 +60,7 @@ worker.addEventListener("message", (event) => {
 });
 window.__init = (backend) => new Promise((resolve) => {
   const check = () => (window.__ready ? resolve(window.__ready) : setTimeout(check, 50));
-  worker.postMessage({ type: "init", backend, objects: true });
+  worker.postMessage({ type: "init", backend, objects: true, headPose: true });
   check();
 });
 window.__frame = async (url, timestampMs, mirror = false) => {
@@ -159,6 +159,7 @@ try {
   check(face.type === "observation" && face.faceCount === 1, "portrait → exactly one face", JSON.stringify({ ...face, face: undefined }));
   check(face.confidence >= 0.5, "face confidence ≥ 0.5", String(face.confidence));
   check(face.quality > 0.3, "portrait quality is usable", String(face.quality));
+  check(Number.isFinite(face.screenPose?.pitch) && Number.isFinite(face.screenPose?.yaw), "head pose and eye signal", JSON.stringify(face.screenPose));
   const geometry = face.face;
   check(Boolean(geometry) && geometry.keypoints.length === 6, "largest face has 6 keypoints", JSON.stringify(geometry?.keypoints?.length));
   check(Boolean(geometry) && geometry.box.width > 0.05 && geometry.box.width <= 1, "face box is normalised", JSON.stringify(geometry?.box));

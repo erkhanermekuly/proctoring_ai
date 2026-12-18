@@ -134,6 +134,9 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
     void signIn(organization, String(data.get("email") ?? ""), String(data.get("password") ?? ""));
   };
 
+  const devRoles = import.meta.env.VITE_DEV_INSTANCE === "true"
+    ? ["STUDENT", "TEACHER", "PROCTOR", "ADMINISTRATOR"]
+    : [];
   const quickSignIn = (account: DemoAccount) => {
     setOrganization(DEMO_ORGANIZATION);
     void signIn(DEMO_ORGANIZATION, account.email, account.password);
@@ -227,6 +230,7 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
               </h1>
               <p className="ds-auth__muted">{t("brand.welcomeIntro")}</p>
               {notice && <Alert tone="info">{notice}</Alert>}
+              {devRoles.length > 0 && <p className="ds-auth__muted">{t("directory.labLogin")}</p>}
               <form className="auth-form" onSubmit={submitCredentials}>
                 {!FIXED_ORGANIZATION && (
                   <details className="auth-org" open={organizationOpen} onToggle={(event) => setOrganizationOpen(event.currentTarget.open)}>
@@ -292,12 +296,18 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
                   <Icon name="arrowRight" size={16} />
                 </button>
               </form>
-              {DEMO_ACCOUNTS.length > 0 && (
+              {(devRoles.length > 0 || DEMO_ACCOUNTS.length > 0) && (
                 <section className="demo-login" aria-labelledby={ids.quick} aria-busy={busy}>
-                  <h2 id={ids.quick}>{t("auth.quickLogin")}</h2>
+                  <h2 id={ids.quick}>{t("auth.quickLogin")}{devRoles.length > 0 && " · DEV"}</h2>
                   <p className="ds-auth__muted">{t("auth.quickLoginHint")}</p>
                   <div className="demo-login__buttons">
-                    {DEMO_ACCOUNTS.map((account) => (
+                    {devRoles.map((role) => (
+                      <button key={role} type="button" className="auth-btn" disabled={busy}
+                        onClick={() => void run(async () => handleResult(await auth.devLogin(role)))}>
+                        {t(`roles.${role}`, { defaultValue: role })}
+                      </button>
+                    ))}
+                    {devRoles.length === 0 && DEMO_ACCOUNTS.map((account) => (
                       <button key={`${account.role}-${account.email}`} type="button" className="auth-btn" disabled={busy} onClick={() => quickSignIn(account)}>
                         {t(`roles.${account.role}`, { defaultValue: account.role })}
                       </button>

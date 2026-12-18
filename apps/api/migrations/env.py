@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from app import lms_models  # noqa: F401 - register every table before comparing metadata
 from app.config import get_settings
 from app.models import Base
+from app.studies import models as study_models  # noqa: F401
 
 config = context.config
 config.set_main_option(

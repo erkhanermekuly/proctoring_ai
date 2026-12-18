@@ -400,6 +400,18 @@ async function flushPendingLogout(): Promise<"done" | "offline"> {
   return "done";
 }
 
+async function handleLoginResponse(response: Response): Promise<LoginResult> {
+  const body = (await response.json()) as TokenResponse | MfaChallengeBody;
+  if ("mfa_required" in body && body.mfa_required) {
+    return {
+      status: "mfa_required",
+      mfaToken: body.mfa_token,
+      expiresInMs: (body.expires_in ?? 300) * 1000,
+    };
+  }
+  return acceptTokens(body as TokenResponse, response);
+}
+
 export const auth = {
   /** Step 1: password. With MFA enabled the server asks for a code (no tokens yet). */
   async login(organizationSlug: string, email: string, password: string): Promise<LoginResult> {
@@ -408,15 +420,12 @@ export const auth = {
       email: email.trim(),
       password,
     });
-    const body = (await response.json()) as TokenResponse | MfaChallengeBody;
-    if ("mfa_required" in body && body.mfa_required) {
-      return {
-        status: "mfa_required",
-        mfaToken: body.mfa_token,
-        expiresInMs: (body.expires_in ?? 300) * 1000,
-      };
-    }
-    return acceptTokens(body as TokenResponse, response);
+    return handleLoginResponse(response);
+  },
+
+  async devLogin(role: string): Promise<LoginResult> {
+    if (import.meta.env.VITE_DEV_INSTANCE !== "true") throw new Error("DEV only");
+    return handleLoginResponse(await postAuth("/auth/dev-login", { role }));
   },
 
   /**

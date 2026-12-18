@@ -31,7 +31,7 @@
     "brandShort": "Прокторинг",
     "brandSub": "Вход",
     "quickLogin": "Быстрый вход",
-    "quickLoginHint": "Временный вход в демо-аккаунты демонстрационного стенда.",
+    "quickLoginHint": "Выберите роль для входа в тестовую учётную запись.",
     "organizationSummary": "Организация: {{name}}",
     "showPassword": "Показать пароль",
     "hidePassword": "Скрыть пароль",

@@ -1,3 +1,4 @@
+import { CameraHelp } from "../../studies/ProctorAssist";
 import { useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -171,6 +172,9 @@ export function SystemCheckStep({ sessionId, exam, onDone, onResult }: SystemChe
           );
         })}
       </ul>
+      {import.meta.env.VITE_DEV_INSTANCE === "true" && result && !result.camera && exam.requires_camera && !checking && (
+        <CameraHelp key={sessionId} sessionId={sessionId} dark={typeof result.details.camera_brightness === "number"} />
+      )}
       {result && !passed && (
         <Alert tone="warning">
           {t("exam.systemCheck.failedHint")}

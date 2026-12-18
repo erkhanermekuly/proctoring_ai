@@ -23,6 +23,9 @@ services:
           cpus: "0.35"
           memory: 512M
   web:
+    build:
+      args:
+        VITE_DEV_INSTANCE: "true"
     restart: always
     deploy:
       resources:
@@ -36,16 +39,59 @@ services:
     volumes: !reset []
     environment:
       WEB_TLS: "off"
+  llm:
+    # DEV only. One CPU inference slot, no gateway or network route outside DEV.
+    profiles: !reset []
+    restart: always
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:23fd59bc5e5b06ca68003a5772d441f0411fb723eeaff850b9111bcd2ac4fd33
+    command: !override ["-m", "/models/qwen2.5-3b-instruct-q4_k_m.gguf", "--host", "0.0.0.0", "--port", "8080", "-c", "4096", "-t", "2", "--parallel", "1", "--alias", "qwen2.5:3b", "--no-ui"]
+    volumes: !override
+      - ../../models/llm:/models:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "1.60"
+          memory: 2800M
+  question-ai:
+    profiles: !reset []
+    restart: always
+    networks: !override [backend]
+    environment:
+      AI_QUESTIONS_BASE_URL: &dev-questions-url "http://llm:8080/v1"
+      AI_QUESTIONS_MODEL: "qwen2.5:3b"
+      AI_QUESTIONS_API_KEY: ""
+      AI_QUESTIONS_EXTRA_BODY: ""
+      AI_QUESTIONS_BATCH_SIZE: "5"
+      AD_HOST: ""
   api:
+    build:
+      target: dev-voice
     restart: always
     deploy:
       resources:
         limits:
           cpus: "0.90"
           memory: 768M
-    volumes: !reset []
+    volumes: !override
+      - ./dev_login.py:/app/dev_login.py:ro
+    command: !override
+      - uvicorn
+      - dev_login:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips=${WEB_IPV4_ADDRESS}
+      - --no-access-log
+      - --no-server-header
     environment:
+      AI_QUESTIONS_BASE_URL: *dev-questions-url
+      DEV_QUICK_LOGIN_KEY: ${DEV_QUICK_LOGIN_KEY:?Generate a separate DEV key}
       AD_HOST: ""
+      STUDIES_ENABLED: "true"
+      STUDY_MODEL_ENABLED: "true"
+      POST_TEST_ENABLED: "true"
       INTEGRATION_ALLOW_PRIVATE_NETWORKS: "false"
   worker:
     restart: always
@@ -56,6 +102,9 @@ services:
           memory: 384M
     environment:
       AD_HOST: ""
+      STUDIES_ENABLED: "true"
+      STUDY_MODEL_ENABLED: "true"
+      POST_TEST_ENABLED: "true"
       INTEGRATION_ALLOW_PRIVATE_NETWORKS: "false"
 
 # Only the gateway has a route outside the two isolated application networks.

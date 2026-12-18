@@ -6,6 +6,7 @@ import type { CameraAlert } from "../../proctoring/cameraAlerts";
 import { Icon, type IconName } from "../Icon";
 
 const ALERT_ICONS: Record<CameraAlert, IconName> = {
+  look_away: "face",
   identity_mismatch: "face",
   multiple_faces: "users",
   phone: "phone",

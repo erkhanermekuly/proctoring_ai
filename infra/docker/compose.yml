@@ -48,6 +48,9 @@ x-app-hardening: &app-hardening
 x-api-environment: &api-environment
   TZ: UTC
   APP_ENV: ${APP_ENV:-production}
+  STUDIES_ENABLED: ${STUDIES_ENABLED:-false}
+  STUDY_MODEL_ENABLED: ${STUDY_MODEL_ENABLED:-false}
+  POST_TEST_ENABLED: ${POST_TEST_ENABLED:-false}
   APP_VERSION: ${APP_VERSION:-0.1.0}
   APP_NAME: ${APP_NAME:-Proctoring API}
   DATABASE_URL: ${DATABASE_URL:-mysql+asyncmy://${MYSQL_USER:-proctoring}:${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}@mysql:3306/${MYSQL_DATABASE:-proctoring}}
@@ -321,7 +324,9 @@ services:
           memory: 512M
 
   api:
-    build: ../../apps/api
+    build:
+      context: ../../apps/api
+      target: ${API_BUILD_TARGET:-final}
     image: *api-image
     <<: *app-hardening
     restart: unless-stopped
@@ -451,7 +456,7 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    command: ["-m", "/models/${LLM_MODEL_FILE:-qwen2.5-3b-instruct-q4_k_m.gguf}", "--host", "0.0.0.0", "--port", "8080", "-c", "${LLM_CONTEXT:-4096}", "-t", "${LLM_THREADS:-3}", "--alias", "${AI_QUESTIONS_MODEL:-qwen2.5:3b}"]
+    command: ["-m", "/models/${LLM_MODEL_FILE:-qwen2.5-3b-instruct-q4_k_m.gguf}", "--host", "0.0.0.0", "--port", "8080", "-c", "${LLM_CONTEXT:-4096}", "-t", "${LLM_THREADS:-3}", "--alias", "${LOCAL_LLM_ALIAS:-${AI_QUESTIONS_MODEL:-qwen2.5:3b}}"]
     volumes:
       - ${LLM_MODEL_DIR:-../../models/llm}:/models:ro
     networks:
@@ -557,6 +562,7 @@ services:
       args:
         # Организация страницы входа (по умолчанию — организация первого администратора). Без «:» —
         # пустое VITE_ORGANIZATION= в .env возвращает поле выбора организации на входе.
+        VITE_POST_TEST: "${POST_TEST_ENABLED:-false}"
         VITE_ORGANIZATION: ${VITE_ORGANIZATION-${BOOTSTRAP_ORGANIZATION_SLUG:-university}}
     image: "${WEB_IMAGE:-proctoring-web}:${APP_VERSION:-0.1.0}"
     restart: unless-stopped

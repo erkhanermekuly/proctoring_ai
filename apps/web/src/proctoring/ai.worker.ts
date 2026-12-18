@@ -14,9 +14,10 @@
  *   2. Браузерный `FaceDetector` (Shape Detection API) — только лица, без score.
  *   3. `unavailable` — воркер никогда не выдумывает наблюдения.
  */
-import { FaceDetector, FilesetResolver, ObjectDetector } from "@mediapipe/tasks-vision";
+import { FaceDetector, FaceLandmarker, FilesetResolver, ObjectDetector } from "@mediapipe/tasks-vision";
 
-import { FACE_MODEL, OBJECT_MODEL, SHAPE_DETECTION_VERSION, WASM_BASE_PATH } from "./aiModels";
+import { screenPose, type ScreenPose } from "./screenAttention";
+import { LANDMARK_MODEL, FACE_MODEL, OBJECT_MODEL, SHAPE_DETECTION_VERSION, WASM_BASE_PATH } from "./aiModels";
 import {
   largestFace,
   meanLuminance,
@@ -68,6 +69,7 @@ interface Engine {
     faceCount: number;
     confidence: number;
     face: FaceGeometry | null;
+    screenPose?: ScreenPose;
     objects: DetectedObject[];
     objectsChecked: boolean;
   }>;
@@ -112,7 +114,7 @@ function gpuAvailable(): boolean {
   }
 }
 
-async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean): Promise<Engine> {
+async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean, headPose: boolean): Promise<Engine> {
   // useModule=true: в module worker нет importScripts, поэтому загружается ES-вариант
   // рантайма (vision_wasm_module_internal.js), иначе — "ModuleFactory not set".
   const fileset = await FilesetResolver.forVisionTasks(WASM_BASE_PATH, true);
@@ -159,6 +161,24 @@ async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean)
       objectDetectorError = describe(error);
     }
   }
+  let landmarks: FaceLandmarker | null = null;
+  if (headPose) {
+    try {
+      landmarks = await FaceLandmarker.createFromOptions(
+        { ...fileset, wasmLoaderPath: `${fileset.wasmLoaderPath}?task=attention` },
+        {
+          baseOptions: { modelAssetPath: LANDMARK_MODEL.path, delegate: "CPU" },
+          runningMode: "VIDEO",
+          numFaces: 1,
+          outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
+        },
+      );
+    } catch {
+      // Keep the original face, object and head-turn detectors available.
+      landmarks = null;
+    }
+  }
   let lastFaceTs: number | null = null;
   let lastObjectTs: number | null = null;
   let lastObjectRunAt = -Infinity;
@@ -182,9 +202,20 @@ async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean)
         detected = summarizeObjects(objects.detectForVideo(bitmap, objectTs).detections);
         objectsChecked = true;
       }
-      return { ...summary, face, objects: detected, objectsChecked };
+      let pose: ScreenPose | undefined;
+      if (landmarks && summary.faceCount === 1 && quality >= 0.3 && summary.confidence >= 0.6) {
+        try {
+          const result = landmarks.detectForVideo(bitmap, faceTs);
+          pose = screenPose(result.facialTransformationMatrixes[0]?.data, result.faceBlendshapes[0]?.categories ?? []);
+        } catch {
+          landmarks.close();
+          landmarks = null;
+        }
+      }
+      return { ...summary, face, screenPose: pose, objects: detected, objectsChecked };
     },
     close() {
+      landmarks?.close();
       faces.close();
       objects?.close();
     },
@@ -210,13 +241,13 @@ function createShapeDetectionEngine(): Engine | null {
   };
 }
 
-async function handleInit(requested: AiBackend, withObjects: boolean): Promise<void> {
+async function handleInit(requested: AiBackend, withObjects: boolean, headPose: boolean): Promise<void> {
   backend = requested;
   engine?.close();
   engine = null;
   const reasons: string[] = [];
   try {
-    engine = await createMediaPipeEngine(requested, withObjects);
+    engine = await createMediaPipeEngine(requested, withObjects, headPose);
   } catch (error) {
     reasons.push(`MediaPipe: ${describe(error)}`);
     try {
@@ -260,6 +291,7 @@ async function handleFrame(bitmap: ImageBitmap, timestampMs: number): Promise<vo
       faceCount: result.faceCount,
       confidence: result.confidence,
       face: result.face,
+      screenPose: result.screenPose,
       quality,
       objects: result.objects,
       objectsChecked: result.objectsChecked,
@@ -279,7 +311,7 @@ if (typeof self !== "undefined" && typeof scope.addEventListener === "function")
   scope.addEventListener("message", (event) => {
     const message = event.data;
     if (message.type === "init") {
-      initializing = handleInit(message.backend, message.objects ?? true).finally(() => {
+      initializing = handleInit(message.backend, message.objects ?? true, message.headPose ?? false).finally(() => {
         initializing = null;
       });
     } else if (message.type === "frame") {

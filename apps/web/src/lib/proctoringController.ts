@@ -467,7 +467,10 @@ export class ProctoringController {
         // Подсказки только по включённым политикой детекторам.
         const next = this.alerts
           .observe(observation)
-          .filter((alert) => (alert === "phone" || alert === "book" ? objects : alert === "dark" || face));
+          .filter((alert) => {
+            if (alert === "look_away") return this.armed && headPose;
+            return alert === "phone" || alert === "book" ? objects : alert === "dark" || face;
+          });
         if (!sameAlerts(next, this.state.cameraAlerts)) this.update({ cameraAlerts: next });
       },
     });

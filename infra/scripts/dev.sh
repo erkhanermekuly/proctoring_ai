@@ -8,6 +8,19 @@ file=.env.dev.local
 clean=(env -i "PATH=$PATH" "HOME=$HOME")
 compose=("${clean[@]}" docker compose -p "$project" --env-file "$file"
   -f infra/docker/compose.yml -f infra/docker/compose.dev.yml)
+build_services=(api web)
+if [[ -f .ops/dev-ad/lab.env ]]; then
+  [[ $(stat -c %a .ops/dev-ad/lab.env) == 600 && ! -L .ops/dev-ad/lab.env ]] || exit 1
+  compose+=(--env-file .ops/dev-ad/lab.env -f infra/docker/compose.dev-ad.yml)
+  build_services+=(directory)
+fi
+ready=(curl -fsS --noproxy '*' --max-time 10)
+if [[ -f .ops/lan/enabled ]]; then
+  compose+=(-f infra/docker/compose.dev-lan.yml)
+  ready+=(--cacert .ops/lan/certs/ca.crt https://192.0.2.26:18090/api/v1/ready)
+else
+  ready+=(http://127.0.0.1:18090/api/v1/ready)
+fi
 case ${1:-} in
   check|status|ready) ;;
   *)
@@ -54,15 +67,44 @@ if [[ ${1:-} == init ]]; then
     -e 's/^BOOTSTRAP_ADMIN_EMAIL=.*/BOOTSTRAP_ADMIN_EMAIL=admin@dev.example.edu/' \
     -e '/^PROCTORING_.*SUBNET=/s/172\.28\./172.30./' \
     -e 's/^WEB_IPV4_ADDRESS=.*/WEB_IPV4_ADDRESS=172.30.0.10/' "$tmp/config"
+  printf '\nDEV_QUICK_LOGIN_KEY=%s\n' "$(openssl rand -hex 32)" >> "$tmp/config"
   ln "$tmp/config" "$file" || exit 1
   echo "Created $file"
 fi
 [[ -f "$file" && ! -L "$file" && $(stat -c %a "$file") == 600 ]] || { echo "Run dev.sh init or check permissions" >&2; exit 1; }
 "${compose[@]}" --profile bootstrap config --format json | python3 -I infra/scripts/check-dev.py
+# A healthy API alone does not mean the exam editor can generate questions.
+check_dev_services() {
+  if [[ -f .ops/dev-ad/lab.env ]]; then
+    "${compose[@]}" exec -T api python -c '
+from app.ad_auth import find_students
+from app.config import get_settings
+cfg = get_settings()
+if cfg.ad_host != "dc.ad.dev.example.edu" or "student01" not in find_students(["student01"], cfg):
+    raise SystemExit("DEV directory unavailable")
+'
+  fi
+  "${compose[@]}" exec -T api python -c '
+from app.config import get_settings
+if get_settings().ai_questions_base_url != "http://llm:8080/v1":
+    raise SystemExit("Exam generation disabled in DEV API")
+'
+  "${compose[@]}" exec -T question-ai python -c '
+import httpx
+from app.config import get_settings
+cfg = get_settings()
+if cfg.ai_questions_base_url != "http://llm:8080/v1":
+    raise SystemExit("Unexpected DEV model endpoint")
+models = httpx.get(cfg.ai_questions_base_url + "/models", timeout=5, trust_env=False)
+if cfg.ai_questions_model not in {m["id"] for m in models.raise_for_status().json()["data"]}:
+    raise SystemExit("DEV question model unavailable")
+'
+}
 case ${1:-} in
   init|check) ;;
   build)
-    "${compose[@]}" build api web
+    bash infra/scripts/fetch-llm-model.sh
+    "${compose[@]}" build "${build_services[@]}"
     for service in minio minio-init; do
       image=$("${compose[@]}" config --format json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["services"][sys.argv[1]]["image"])' "$service")
       if ! "${clean[@]}" docker image inspect "$image" >/dev/null 2>&1; then
@@ -70,18 +112,22 @@ case ${1:-} in
       fi
     done ;;
   up|update)
+    bash infra/scripts/fetch-llm-model.sh
     if [[ $1 == update ]]; then
-      "${compose[@]}" build api web
+      "${compose[@]}" build "${build_services[@]}"
     fi
-    "${compose[@]}" up -d --no-build --wait --wait-timeout 240 web worker
-    curl -fsS --retry 5 --retry-delay 2 --max-time 10 http://127.0.0.1:18090/api/v1/ready ;;
+    "${compose[@]}" up -d --no-build --wait --wait-timeout 240 web worker llm question-ai
+    "${ready[@]}" --retry 5 --retry-delay 2
+    check_dev_services ;;
   bootstrap)
     read -rsp 'DEV admin password: ' BOOTSTRAP_ADMIN_PASSWORD
     echo
     printf '%s\n' "$BOOTSTRAP_ADMIN_PASSWORD" | "${compose[@]}" run --rm -T --no-deps bootstrap \
-      sh -ec 'read -r BOOTSTRAP_ADMIN_PASSWORD; export BOOTSTRAP_ADMIN_PASSWORD; exec python -m app.bootstrap'  ;;
+      sh -ec 'read -r BOOTSTRAP_ADMIN_PASSWORD; export BOOTSTRAP_ADMIN_PASSWORD; exec python -m app.bootstrap'
+    "${compose[@]}" exec -T api python /app/dev_login.py ;;
   status) "${compose[@]}" ps -a ;;
-  ready) curl -fsS --max-time 10 http://127.0.0.1:18090/api/v1/ready ;;
+  ready) "${ready[@]}"
+    check_dev_services ;;
   stop) "${compose[@]}" stop ;;
   *) echo "Usage: $0 init|check|build|up|update|bootstrap|status|ready|stop" >&2; exit 2 ;;
 esac

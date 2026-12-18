@@ -1,5 +1,7 @@
 {
   "directory": {
+    "lab": "Test AD · search for student",
+    "labLogin": "Test AD. Use only test credentials.",
     "title": "Students from the university AD",
     "query": "Login, surname or name",
     "search": "Search AD",

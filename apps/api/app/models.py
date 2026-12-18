@@ -943,3 +943,22 @@ class Appeal(Base):
     resolved_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     resolution_rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class PostTestRound(Base):
+    """Optional dialogue, never an exam question, grade or StudentAnswer."""
+
+    __tablename__ = "post_test_rounds"
+    __table_args__ = (
+        UniqueConstraint("session_id", "submitted_at", name="uq_post_test_submission"),
+        Index("ix_post_test_queue", "state", "available_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    session_id: Mapped[str] = mapped_column(ForeignKey("exam_sessions.id", ondelete="CASCADE"))
+    submitted_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    state: Mapped[str] = mapped_column(String(12), default="WAITING")
+    available_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    language: Mapped[str] = mapped_column(String(2), default="ru")
+    questions: Mapped[list[str]] = mapped_column(JSON, default=list)
+    answers: Mapped[list[str]] = mapped_column(JSON, default=list)

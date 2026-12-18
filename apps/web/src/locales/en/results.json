@@ -1,5 +1,27 @@
 {
   "results": {
+    "postTest": {
+      "title": "Follow-up questions",
+      "note": "Three questions about your test. Answers are optional and do not affect your grade.",
+      "waiting": "Opening question…",
+      "progress": "Question {{n}} of 3",
+      "answer": "Your answer",
+      "next": "Answer and continue",
+      "finish": "Finish",
+      "done": "All three answers have been saved",
+      "history": "My answers",
+      "failed": "Questions could not be generated. Your exam result has been saved.",
+      "retry": "Retry",
+      "loadError": "Could not load your questions.",
+      "sendError": "Unable to send your answer. Please retry.",
+      "auto": "Read questions aloud automatically",
+      "listen": "Play question",
+      "stop": "Stop",
+      "audioError": "Audio is unavailable. You can read the question instead.",
+      "changed": "This attempt has changed. Open it again.",
+      "collapse": "Collapse",
+      "saving": "Saving…"
+    },
     "eyebrow": "Student area",
     "title": "My results",
     "intro": "All your attempts and results, following the rules chosen by your teacher.",

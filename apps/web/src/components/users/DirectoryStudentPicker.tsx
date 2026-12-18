@@ -93,7 +93,7 @@ export function DirectoryStudentPicker({ group, onAdded }: DirectoryStudentPicke
 
   return (
     <div className="member-add" aria-labelledby={ids.title}>
-      <h4 id={ids.title}>{t("directory.title")}</h4>
+      <h4 id={ids.title}>{import.meta.env.VITE_DEV_INSTANCE === "true" ? t("directory.lab") : t("directory.title")}</h4>
       <form className="user-form" role="search" onSubmit={search}>
         <div className="field">
           <label htmlFor={ids.query}>{t("directory.query")}</label>

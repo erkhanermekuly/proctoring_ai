@@ -26,6 +26,14 @@ export const FACE_MODEL: ModelDescriptor = {
     "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite",
 };
 
+export const LANDMARK_MODEL: ModelDescriptor = {
+  version: "mediapipe-face-landmarker-f16@64184e22",
+  path: "/models/face_landmarker.task",
+  sha256: "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+  license: "Apache-2.0",
+  source: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+};
+
 export const OBJECT_MODEL: ModelDescriptor = {
   version: "mediapipe-efficientdet-lite0-f16@4b591000",
   path: "/models/efficientdet_lite0.tflite",
@@ -44,4 +52,4 @@ export const OBJECT_LABELS: Record<string, "phone" | "book"> = {
   book: "book",
 };
 
-export const MODELS: readonly ModelDescriptor[] = [FACE_MODEL, OBJECT_MODEL];
+export const MODELS: readonly ModelDescriptor[] = [FACE_MODEL, OBJECT_MODEL, LANDMARK_MODEL];
