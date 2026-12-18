@@ -33,10 +33,13 @@ const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ defa
 const StudentExam = lazy(() => import("./pages/StudentExam").then((m) => ({ default: m.StudentExam })));
 const UsersPage = lazy(() => import("./pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 
+const AgentMonitor = import.meta.env.VITE_DEV_INSTANCE === "true"
+  ? lazy(() => import("./studies/AgentMonitor")) : null;
 const Pilot = lazy(() => import("./studies/Pilot"));
 
 type View =
   | "studies"
+  | "agents"
   | "overview"
   | "exam"
   | "results"
@@ -152,6 +155,8 @@ function AppContent() {
     await auth.logout();
   }, []);
 
+  const showAgents = Boolean(AgentMonitor && user && hasRole(user, "ADMINISTRATOR") &&
+    !user.roles.some(r => ["TEACHER", "STUDENT", "EXAM_COMMITTEE", "PROCTOR"].includes(r.code)));
   const items = useMemo<NavItem<View>[]>(() => {
     if (!user) return [];
     // Преподаватель создаёт вопросы прямо в экзамене (тестовые, с автопроверкой), поэтому
@@ -185,13 +190,15 @@ function AppContent() {
         label: can(user, PERMISSIONS.usersCreate) ? t("nav.users") : t("nav.myGroups"),
         show: can(user, PERMISSIONS.usersCreate, PERMISSIONS.groupsManageOwn),
       },
+      { id: "agents", icon: "ai", show: showAgents,
+        label: i18n.language.startsWith("kk") ? "ЖИ агенттері" : i18n.language.startsWith("en") ? "AI agents" : "ИИ-агенты" },
       { id: "policies", icon: "settings", label: t("nav.policies"), show: can(user, PERMISSIONS.policiesManage) },
       { id: "audit", icon: "audit", label: t("nav.audit"), show: can(user, PERMISSIONS.auditRead) },
       { id: "integrations", icon: "integrations", label: t("nav.integrations"), show: can(user, PERMISSIONS.integrationsManage) },
       { id: "account", icon: "account", label: t("nav.account"), show: true },
     ];
     return all.filter((item) => item.show).map(({ show: _show, ...item }) => item);
-  }, [user, t, i18n.language]);
+  }, [user, t, i18n.language, showAgents]);
 
   const activeView: View = items.some((item) => item.id === view) ? view : "overview";
   const navigation = useMemo(
@@ -272,6 +279,7 @@ function AppContent() {
           {activeView === "results" && <MyResultsPage />}
           {activeView === "monitoring" && <Monitoring />}
           {activeView === "review" && <ReviewPage />}
+          {activeView === "agents" && showAgents && AgentMonitor && <AgentMonitor key={user.id} />}
           {activeView === "ai" && <AiCenterPage />}
           {activeView === "questions" && <QuestionBanksPage />}
           {activeView === "exams" && <ExamsAdminPage />}
