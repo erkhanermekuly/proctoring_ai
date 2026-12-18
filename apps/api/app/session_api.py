@@ -206,6 +206,14 @@ async def create_session(
     if get_settings().controls_active:
         controls = await read_controls(db, principal.organization_id)
         snapshot["monitoring"] = controls.monitoring.model_dump()
+    settings = get_settings()
+    profile = settings.processing_profile
+    if profile == "LOCAL_ONLY" and (
+        settings.session_recording_enabled or settings.live_view_enabled
+    ):
+        raise api_error(409, "POLICY_CONFLICT", "Disable recording and Live View for this pilot")
+    version = "local-1" if profile == "LOCAL_ONLY" else "server-1"
+    snapshot.update(processing_profile=profile, policy_version=version)
     session = ExamSession(
         id=session_id,
         organization_id=principal.organization_id,
@@ -215,8 +223,8 @@ async def create_session(
         attempt_number=attempt_number,
         status=SessionStatus.CREATED,
         policy_snapshot=snapshot,
-        processing_profile="SERVER_ASSISTED",
-        policy_version="server-1",
+        processing_profile=profile,
+        policy_version=version,
         config_hash=hashlib.sha256(
             json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest(),

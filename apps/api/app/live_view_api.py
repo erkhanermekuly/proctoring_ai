@@ -36,6 +36,7 @@ from app.db import get_db
 from app.dependencies import Principal, current_principal, require_permission
 from app.errors import api_error
 from app.models import ACTIVE_SESSION_STATUSES, ExamSession
+from app.processing_policy import require_server_media
 from app.proctoring_mode import ensure_live_proctoring
 from app.schemas_exams import error_responses
 
@@ -109,6 +110,7 @@ async def staff_signal(
     db: AsyncSession = Depends(get_db),
 ) -> LiveConfigResponse:
     session = await authorize_session(db, principal, session_id)
+    require_server_media(session)
     ensure_signal(session, payload)
     ensure_live_proctoring(session)
     viewer_name = principal.user.full_name
@@ -150,6 +152,7 @@ async def student_signal(
     db: AsyncSession = Depends(get_db),
 ) -> None:
     session = await owned_session(db, session_id, principal)
+    require_server_media(session)
     ensure_signal(session, payload)
     await publish_session_event(
         session_id,

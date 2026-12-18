@@ -21,6 +21,7 @@ from app.errors import api_error
 from app.evidence_api import create_evidence_download_url
 from app.identity_api import identity_check_download_url
 from app.models import EvidenceArtifact, IdentityCheck
+from app.processing_policy import require_server_media
 from app.schemas import EvidenceDownloadResponse
 
 router = APIRouter(tags=["media"])
@@ -43,6 +44,7 @@ async def presign_media(
     principal: Principal = Depends(current_principal),
     db: AsyncSession = Depends(get_db),
 ) -> EvidenceDownloadResponse:
+    require_server_media()
     if REQUIRED_PERMISSION[payload.kind] not in principal.permissions:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
     model = EvidenceArtifact if payload.kind == "EVIDENCE" else IdentityCheck

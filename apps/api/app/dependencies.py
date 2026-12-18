@@ -29,11 +29,16 @@ def _role_codes(raw: str) -> frozenset[str]:
 
 
 def mfa_required_role_codes() -> frozenset[str]:
-    return _role_codes(get_settings().mfa_required_roles)
+    settings = get_settings()
+    roles = _role_codes(settings.mfa_required_roles)
+    return roles | {"STUDENT"} if settings.processing_profile == "LOCAL_ONLY" else roles
 
 
 def face_required_role_codes() -> frozenset[str]:
-    return _role_codes(get_settings().face_enrollment_required_roles)
+    settings = get_settings()
+    if settings.processing_profile == "LOCAL_ONLY":
+        return frozenset()
+    return _role_codes(settings.face_enrollment_required_roles)
 
 
 @dataclass(frozen=True)

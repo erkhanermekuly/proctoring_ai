@@ -36,6 +36,7 @@ from app.identity_rules import IDENTITY_MEDIA_TYPES, parse_identity_details
 from app.media import issue_media_url
 from app.metrics import record_evidence_upload, record_evidence_upload_failure
 from app.models import FaceReference, FaceReferenceStatus, User, uuid_str
+from app.processing_policy import require_server_media
 from app.rate_limit import RateLimiter, get_rate_limiter
 from app.schemas import EvidenceDownloadResponse, UserResponse
 from app.schemas_accounts import FaceReferenceStatusResponse
@@ -77,6 +78,7 @@ async def enroll_face_reference(
     engine: FaceEngine | None = Depends(get_face_engine),
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> FaceReferenceStatusResponse:
+    require_server_media()
     settings = get_settings()
     organization_id, user_id = principal.organization_id, principal.user.id
     if not may_enroll(principal):
@@ -248,6 +250,7 @@ async def identity_reference_download_url(
     """Эталон студента сессии — для сравнения со снимком перед экзаменом."""
     settings = get_settings()
     session = await authorize_session(db, principal, session_id)
+    require_server_media(session)
     reference = await active_reference(db, session.student_id)
     if reference is None:
         raise api_error(404, "FACE_REFERENCE_NOT_FOUND", "The student has no reference photo")

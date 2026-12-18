@@ -1,0 +1,7 @@
+{
+    "processingPolicy":  {
+                             "pilotPaused":  "The local exam is paused pending equipment checks and pilot approval.",
+                             "unavailable":  "Could not confirm the processing policy. Check your connection.",
+                             "retry":  "Retry"
+                         }
+}

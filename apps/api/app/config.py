@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -11,6 +12,7 @@ DEVELOPMENT_MYSQL_PASSWORD = "change-me"  # noqa: S105
 class Settings(BaseSettings):
     app_name: str = "Proctoring API"
     app_env: str = "development"
+    processing_profile: Literal["SERVER_ASSISTED", "LOCAL_ONLY"] = "SERVER_ASSISTED"
     admin_controls_enabled: bool = False
     study_release_enabled: bool = False
     studies_enabled: bool = False
