@@ -430,6 +430,10 @@ class SessionCreateRequest(BaseModel):
 
 
 class SessionResponse(BaseModel):
+    processing_profile: str | None = None
+    policy_version: str | None = None
+    config_hash: str | None = None
+
     model_config = ConfigDict(from_attributes=True)
 
     id: str

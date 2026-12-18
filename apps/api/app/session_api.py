@@ -3,6 +3,9 @@
 Согласие, проверка системы и старт — ``app.session_lifecycle_api``; ответы и файлы ответов —
 ``app.session_answers_api``; оба роутера подключены к ``router`` этого модуля."""
 
+import hashlib
+import json
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -212,6 +215,11 @@ async def create_session(
         attempt_number=attempt_number,
         status=SessionStatus.CREATED,
         policy_snapshot=snapshot,
+        processing_profile="SERVER_ASSISTED",
+        policy_version="server-1",
+        config_hash=hashlib.sha256(
+            json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest(),
         selected_question_ids=selected,
     )
     db.add(session)
