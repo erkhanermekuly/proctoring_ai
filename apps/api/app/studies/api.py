@@ -47,7 +47,7 @@ def ensure(ok, code="FORBIDDEN", status=403):
 
 def role(p):
     cfg = get_settings()
-    ensure(cfg.is_development and cfg.studies_enabled, "DISABLED", 404)
+    ensure(cfg.studies_active, "DISABLED", 404)
     roles = {r.code for r in p.user.roles}
     # Do not mix participant, author and expert views.
     selected = roles & {ADMIN, AUTHOR, STUDENT, EXPERT, OPERATOR}

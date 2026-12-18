@@ -1,4 +1,4 @@
-"""Organization-scoped DEV controls. Deployment secrets stay outside the API."""
+"""Organization-scoped controls. Deployment secrets stay outside the API."""
 
 from typing import Annotated, Literal
 
@@ -101,7 +101,7 @@ def unpack(org):
 
 
 async def read_controls(db, org_id):
-    if not get_settings().is_development:
+    if not get_settings().controls_active:
         return Controls()
     return unpack(await db.get(Organization, org_id))
 

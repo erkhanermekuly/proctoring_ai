@@ -172,7 +172,7 @@ export function SystemCheckStep({ sessionId, exam, onDone, onResult }: SystemChe
           );
         })}
       </ul>
-      {import.meta.env.VITE_DEV_INSTANCE === "true" && result && !result.camera && exam.requires_camera && !checking && (
+      {(import.meta.env.VITE_DEV_INSTANCE === "true" || import.meta.env.VITE_STUDY_RELEASE === "true") && result && !result.camera && exam.requires_camera && !checking && (
         <CameraHelp key={sessionId} sessionId={sessionId} dark={typeof result.details.camera_brightness === "number"} />
       )}
       {result && !passed && (

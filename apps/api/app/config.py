@@ -11,6 +11,8 @@ DEVELOPMENT_MYSQL_PASSWORD = "change-me"  # noqa: S105
 class Settings(BaseSettings):
     app_name: str = "Proctoring API"
     app_env: str = "development"
+    admin_controls_enabled: bool = False
+    study_release_enabled: bool = False
     studies_enabled: bool = False
     study_model_enabled: bool = False
     dev_admin_user_id: str = ""
@@ -177,6 +179,14 @@ class Settings(BaseSettings):
     lms_delivery_timeout_seconds: int = Field(default=10, ge=1, le=120)
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def controls_active(self) -> bool:
+        return self.is_development or self.admin_controls_enabled
+
+    @property
+    def studies_active(self) -> bool:
+        return self.studies_enabled and (self.is_development or self.study_release_enabled)
 
     @property
     def is_development(self) -> bool:

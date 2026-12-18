@@ -68,13 +68,13 @@ app = FastAPI(
 )
 setup_observability(app)
 install_rate_limits(app)
-if settings.is_development:
+if settings.controls_active:
     from app.admin_email import router as controls_router
 
     app.include_router(controls_router, prefix=settings.api_prefix)
-if settings.post_test_enabled and settings.is_development:
+if settings.post_test_enabled:
     app.include_router(post_test_router, prefix=settings.api_prefix)
-if settings.studies_enabled and settings.is_development:
+if settings.studies_active:
     app.include_router(studies_router, prefix=settings.api_prefix)
 app.add_middleware(LargeBodyAuthMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
