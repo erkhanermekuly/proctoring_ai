@@ -4,11 +4,13 @@ import { api, apiFetch, API_BASE, ApiError } from "../../api";
 function QuestionAudio({
   path,
   auto,
+  speed,
   ended,
   playing,
 }: {
   path: string;
   auto: boolean;
+  speed: number;
   ended: () => void;
   playing: (value: boolean) => void;
 }) {
@@ -54,6 +56,7 @@ function QuestionAudio({
         if (controller.signal.aborted) return;
         url = URL.createObjectURL(wav);
         audio.src = url;
+        audio.playbackRate = speed / 100;
         ready();
         // Autoplay may require a user gesture. The play button always remains available.
         if (auto) await audio.play().catch(() => playing(false));
@@ -73,7 +76,7 @@ function QuestionAudio({
       if (url) URL.revokeObjectURL(url);
       player.current = null;
     };
-  }, [path, auto, playing]);
+  }, [path, auto, playing, speed]);
   if (state === "error")
     return <span role="status">{t("results.postTest.audioError")}</span>;
   return (
@@ -115,11 +118,11 @@ function QuestionAudio({
 }
 
 // Decode browser-selected MediaRecorder format locally. Only bounded mono PCM leaves the browser.
-async function samples(blob: Blob) {
+async function samples(blob: Blob, seconds: number) {
   const ctx = new OfflineAudioContext(1, 1, 16000);
   const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
   const input = decoded.getChannelData(0);
-  const bytes = new ArrayBuffer(Math.min(input.length, 480000) * 2);
+  const bytes = new ArrayBuffer(Math.min(input.length, seconds * 16000) * 2);
   const out = new DataView(bytes);
   for (let i = 0; i < bytes.byteLength / 2; i++)
     out.setInt16(
@@ -131,6 +134,12 @@ async function samples(blob: Blob) {
 }
 
 type Props = {
+  options: {
+    seconds: number;
+    total: number;
+    speed: number;
+    handsFree: boolean;
+  };
   path: string;
   number: number;
   auto: boolean;
@@ -143,6 +152,7 @@ type Props = {
 export function OralAnswer({
   path,
   number,
+  options,
   auto,
   setAuto,
   handsFree,
@@ -185,7 +195,7 @@ export function OralAnswer({
     fail("");
     const timer = window.setTimeout(() => active.current?.abort(), 55000);
     try {
-      const pcm = await samples(blob);
+      const pcm = await samples(blob, options.seconds);
       if (pcm.byteLength < 16000) {
         fail("silent");
         return;
@@ -272,7 +282,7 @@ export function OralAnswer({
       );
       const stop = window.setTimeout(() => {
         if (rec.state === "recording") rec.stop();
-      }, 30000);
+      }, options.seconds * 1000);
       const cleanup = () => {
         window.clearInterval(tick);
         window.clearTimeout(stop);
@@ -318,9 +328,11 @@ export function OralAnswer({
           <QuestionAudio
             path={path + "/speech/" + number}
             auto={auto}
+            speed={options.speed}
             playing={playing}
             ended={() => {
-              if (handsFree && !attempted.current) void begin();
+              if (options.handsFree && handsFree && !attempted.current)
+                void begin();
             }}
           />
           <label>
@@ -339,8 +351,10 @@ export function OralAnswer({
       )}
       <div className="oral-panel">
         <strong>{label("spoken")}</strong>
-        <p className="post-test-note">{label("privacy")}</p>
-        {phase === "idle" && auto && (
+        <p className="post-test-note">
+          {t("results.postTest.privacy", { seconds: options.seconds })}
+        </p>
+        {phase === "idle" && options.handsFree && auto && (
           <label>
             <input
               type="checkbox"
@@ -354,7 +368,8 @@ export function OralAnswer({
         {recording && (
           <div className="oral-live">
             <span role="status">{label("recording")}</span> 0:
-            {String(seconds).padStart(2, "0")} / 0:30
+            {String(seconds).padStart(2, "0")} / 0:
+            {String(options.seconds).padStart(2, "0")}
           </div>
         )}
         {preview && (
@@ -430,7 +445,9 @@ export function OralAnswer({
               disabled={busy || replay}
               onClick={() => send(text)}
             >
-              {label(busy ? "saving" : number === 3 ? "finish" : "next")}
+              {label(
+                busy ? "saving" : number === options.total ? "finish" : "next",
+              )}
             </button>
           )}
         </div>

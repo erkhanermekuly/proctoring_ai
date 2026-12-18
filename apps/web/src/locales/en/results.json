@@ -2,7 +2,7 @@
   "results": {
     "postTest": {
       "spoken": "Spoken answer",
-      "privacy": "Up to 30 seconds. The server transcribes without storing audio. Only the text you confirm is saved.",
+      "privacy": "Up to {{seconds}} seconds. The server transcribes without storing audio. Only the text you confirm is saved.",
       "handsFree": "Start recording automatically after each question is read aloud",
       "opening": "Allow microphone access in your browser.",
       "recording": "Recording. Speak now",
@@ -17,11 +17,11 @@
       "startRecord": "Answer by voice",
       "title": "Follow-up questions",
       "waiting": "Opening question…",
-      "progress": "Question {{n}} of 3",
+      "progress": "Question {{n}} of {{total}}",
       "answer": "Your answer",
       "next": "Answer and continue",
       "finish": "Finish",
-      "done": "All three answers have been saved",
+      "done": "Answers saved",
       "history": "My answers",
       "failed": "Questions could not be generated. Your exam result has been saved.",
       "retry": "Retry",

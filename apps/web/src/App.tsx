@@ -33,12 +33,15 @@ const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ defa
 const StudentExam = lazy(() => import("./pages/StudentExam").then((m) => ({ default: m.StudentExam })));
 const UsersPage = lazy(() => import("./pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 
+const OrganizationSettings = import.meta.env.VITE_DEV_INSTANCE === "true"
+  ? lazy(() => import("./pages/OrganizationSettings")) : null;
 const AgentMonitor = import.meta.env.VITE_DEV_INSTANCE === "true"
   ? lazy(() => import("./studies/AgentMonitor")) : null;
 const Pilot = lazy(() => import("./studies/Pilot"));
 
 type View =
   | "studies"
+  | "settings"
   | "agents"
   | "overview"
   | "exam"
@@ -190,6 +193,7 @@ function AppContent() {
         label: can(user, PERMISSIONS.usersCreate) ? t("nav.users") : t("nav.myGroups"),
         show: can(user, PERMISSIONS.usersCreate, PERMISSIONS.groupsManageOwn),
       },
+      { id: "settings", icon: "settings", show: showAgents, label: t("controls.title") },
       { id: "agents", icon: "ai", show: showAgents,
         label: i18n.language.startsWith("kk") ? "ЖИ агенттері" : i18n.language.startsWith("en") ? "AI agents" : "ИИ-агенты" },
       { id: "policies", icon: "settings", label: t("nav.policies"), show: can(user, PERMISSIONS.policiesManage) },
@@ -279,6 +283,7 @@ function AppContent() {
           {activeView === "results" && <MyResultsPage />}
           {activeView === "monitoring" && <Monitoring />}
           {activeView === "review" && <ReviewPage />}
+          {activeView === "settings" && showAgents && OrganizationSettings && <OrganizationSettings key={user.id} links={items.filter(item => !["settings", "account", "overview"].includes(item.id))} go={navigation.navigate} />}
           {activeView === "agents" && showAgents && AgentMonitor && <AgentMonitor key={user.id} />}
           {activeView === "ai" && <AiCenterPage />}
           {activeView === "questions" && <QuestionBanksPage />}

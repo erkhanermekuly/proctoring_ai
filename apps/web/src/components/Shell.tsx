@@ -33,7 +33,7 @@ interface ShellProps<V extends string> {
 const GROUPS: { key: string; icon: IconName; ids: readonly string[] }[] = [
   { key: "proctoring", icon: "shield", ids: ["monitoring", "review", "appeals"] },
   { key: "exams", icon: "exams", ids: ["exams", "gradebook", "questions", "grading"] },
-  { key: "admin", icon: "settings", ids: ["users", "agents", "policies", "audit", "integrations"] },
+  { key: "admin", icon: "settings", ids: ["settings", "users", "agents", "policies", "audit", "integrations"] },
 ];
 
 type Section<V extends string> = { group: (typeof GROUPS)[number] | null; items: NavItem<V>[] };

@@ -1,0 +1,315 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, ApiError } from "../api";
+import { useAsyncData } from "../hooks/useAsyncData";
+import { Alert } from "../components/Alert";
+import { describeError } from "../lib/errors";
+import type { ExamDefaults } from "../components/authoring/exam/ExamWorkspace";
+import "../styles/controls.css";
+
+type Values = {
+  exam: ExamDefaults;
+  generation: boolean;
+  limit: number;
+  followUp: boolean;
+  oral: {
+    total: number;
+    seconds: number;
+    speed: number;
+    autoplay: boolean;
+    handsFree: boolean;
+  };
+};
+type Snapshot = {
+  values: Values;
+  revision: number;
+  defaults: Values;
+  ceiling: number;
+};
+const url = "/organization-settings";
+
+export default function OrganizationSettings({
+  links,
+  go,
+}: {
+  links: { id: string; label: string }[];
+  go: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  const data = useAsyncData((signal) => api<Snapshot>(url, { signal }), []);
+  const [draft, edit] = useState<Values>();
+  const [busy, lock] = useState(false);
+  const [error, fail] = useState<unknown>();
+  const [saved, mark] = useState(false);
+  const snapshot = data.data;
+  if (data.error)
+    return (
+      <Alert tone="error">
+        {describeError(data.error, t)}{" "}
+        <button onClick={data.reload}>{t("common.retry")}</button>
+      </Alert>
+    );
+  if (!snapshot || data.loading)
+    return <p role="status">{t("common.loading")}</p>;
+  const v = draft ?? snapshot.values;
+  const change = (patch: Partial<Values>) => {
+    edit({ ...v, ...patch });
+    mark(false);
+  };
+  const exam = (patch: Partial<ExamDefaults>) =>
+    change({ exam: { ...v.exam, ...patch } });
+  const oral = (patch: Partial<Values["oral"]>) =>
+    change({ oral: { ...v.oral, ...patch } });
+  const check = (label: string, value: boolean, set: (b: boolean) => void) => (
+    <label className="org-check">
+      <input
+        type="checkbox"
+        checked={value}
+        onChange={(e) => set(e.target.checked)}
+      />
+      {t(label)}
+    </label>
+  );
+  const number = (
+    label: string,
+    value: number,
+    min: number,
+    max: number,
+    set: (n: number) => void,
+  ) => (
+    <label>
+      {t(label)}{" "}
+      <small>
+        ({min}–{max})
+      </small>
+      <input
+        type="number"
+        required
+        min={min}
+        max={max}
+        value={Number.isNaN(value) ? "" : value}
+        onChange={(e) => set(e.target.valueAsNumber)}
+      />
+    </label>
+  );
+  const conflict = error instanceof ApiError && error.status === 409;
+  return (
+    <div className="org-controls">
+      <header>
+        <h1>{t("controls.title")}</h1>
+        <p>{t("controls.intro")}</p>
+      </header>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!draft || busy || conflict) return;
+          lock(true);
+          fail(null);
+          try {
+            const next = await api<Snapshot>(url, {
+              method: "PUT",
+              body: JSON.stringify({
+                revision: snapshot.revision,
+                values: draft,
+              }),
+            });
+            data.setData(next);
+            edit(undefined);
+            mark(true);
+          } catch (err) {
+            fail(err);
+          } finally {
+            lock(false);
+          }
+        }}
+      >
+        <fieldset disabled={busy}>
+          <legend>{t("controls.exam")}</legend>
+          <div className="org-grid">
+            {number("authoring.exams.duration", v.exam.duration, 1, 1440, (n) =>
+              exam({ duration: n }),
+            )}
+            {number(
+              "authoring.exams.maxAttempts",
+              v.exam.maxAttempts,
+              1,
+              100,
+              (n) => exam({ maxAttempts: n }),
+            )}
+            <label>
+              {t("authoring.exams.resultsVisibility")}
+              <select
+                value={v.exam.resultsVisibility}
+                onChange={(e) =>
+                  exam({
+                    resultsVisibility: e.target
+                      .value as ExamDefaults["resultsVisibility"],
+                  })
+                }
+              >
+                {["AFTER_GRADING", "IMMEDIATE", "HIDDEN"].map((k) => (
+                  <option key={k} value={k}>
+                    {t("authoring.visibility." + k)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="org-grid">
+            {check(
+              "authoring.exams.randomizeQuestions",
+              v.exam.randomizeQuestions,
+              (b) => exam({ randomizeQuestions: b }),
+            )}
+            {check(
+              "authoring.exams.randomizeOptions",
+              v.exam.randomizeOptions,
+              (b) => exam({ randomizeOptions: b }),
+            )}
+          </div>
+          <label>
+            {t("authoring.exams.allowedMaterials")}
+            <textarea
+              rows={2}
+              maxLength={10000}
+              value={v.exam.allowedMaterials}
+              onChange={(e) => exam({ allowedMaterials: e.target.value })}
+            />
+          </label>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>{t("controls.devices")}</legend>
+          <div className="org-grid">
+            {check(
+              "authoring.exams.require.camera",
+              v.exam.requiresCamera,
+              (b) => exam({ requiresCamera: b }),
+            )}
+            {check(
+              "authoring.exams.require.microphone",
+              v.exam.requiresMicrophone,
+              (b) => exam({ requiresMicrophone: b }),
+            )}
+            {check(
+              "authoring.exams.require.screen",
+              v.exam.requiresScreenShare,
+              (b) => exam({ requiresScreenShare: b }),
+            )}
+            {check(
+              "authoring.exams.require.identity",
+              v.exam.requiresIdentityCheck,
+              (b) => exam({ requiresIdentityCheck: b }),
+            )}
+          </div>
+          <button
+            type="button"
+            className="link"
+            disabled={!!draft}
+            onClick={() => go("policies")}
+          >
+            {t("controls.policies")} →
+          </button>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>{t("controls.ai")}</legend>
+          <div className="org-grid">
+            {check("controls.generate", v.generation, (b) =>
+              change({ generation: b }),
+            )}
+            {number("controls.limit", v.limit, 1, snapshot.ceiling, (n) =>
+              change({ limit: n }),
+            )}
+          </div>
+        </fieldset>
+        <fieldset disabled={busy}>
+          <legend>{t("results.postTest.title")}</legend>
+          {check("controls.follow", v.followUp, (b) => change({ followUp: b }))}
+          <p>{t("controls.freeze")}</p>
+          <div className="org-grid">
+            {number("controls.count", v.oral.total, 1, 3, (n) =>
+              oral({ total: n }),
+            )}
+            {number("controls.seconds", v.oral.seconds, 5, 30, (n) =>
+              oral({ seconds: n }),
+            )}
+            {number("controls.speed", v.oral.speed, 75, 125, (n) =>
+              oral({ speed: n }),
+            )}
+          </div>
+          <div className="org-grid">
+            {check("results.postTest.auto", v.oral.autoplay, (b) =>
+              oral({ autoplay: b }),
+            )}
+            {check("controls.mic", v.oral.handsFree, (b) =>
+              oral({ handsFree: b }),
+            )}
+          </div>
+        </fieldset>
+        {error != null && (
+          <Alert tone="error">
+            {conflict ? t("controls.conflict") : describeError(error, t)}
+          </Alert>
+        )}
+        <div className="org-buttons">
+          {conflict ? (
+            <button
+              type="button"
+              onClick={() => {
+                edit(undefined);
+                fail(null);
+                data.reload();
+              }}
+            >
+              {t("app.reload")}
+            </button>
+          ) : (
+            <button type="submit" disabled={!draft || busy}>
+              {t(busy ? "common.loading" : "common.save")}
+            </button>
+          )}
+          <button
+            className="secondary"
+            type="button"
+            disabled={busy || !draft}
+            onClick={() => {
+              edit(undefined);
+              if (!conflict) fail(null);
+            }}
+          >
+            {t("controls.undo")}
+          </button>
+          <button
+            className="link"
+            type="button"
+            disabled={busy}
+            onClick={() => change(snapshot.defaults)}
+          >
+            {t("controls.reset")}
+          </button>
+          <span role="status">
+            {saved
+              ? t("controls.saved")
+              : draft
+                ? t("adminUi.exam.unsaved")
+                : ""}
+          </span>
+        </div>
+      </form>
+      <section>
+        <h2>{t("controls.sections")}</h2>
+        <div className="org-grid">
+          {links.map((l) => (
+            <button
+              className="link"
+              key={l.id}
+              disabled={!!draft || busy}
+              onClick={() => go(l.id)}
+            >
+              {l.label} →
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
