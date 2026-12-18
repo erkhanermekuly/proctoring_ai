@@ -6,6 +6,7 @@ import { Alert } from "../components/Alert";
 import { Icon } from "../components/Icon";
 import { LanguageSwitcher } from "../components/LanguageSwitcher";
 import { AccountSetupFlow } from "../components/account/AccountSetupFlow";
+import { EmailChallenge } from "../components/account/EmailChallenge";
 import { MfaChallengeForm } from "../components/account/MfaChallengeForm";
 import { useMountedRef } from "../components/account/useMountedRef";
 import { DEMO_ACCOUNTS, DEMO_ORGANIZATION, type DemoAccount } from "../lib/demoLogin";
@@ -31,7 +32,7 @@ interface LoginPageProps {
   onSuccess: (user: User) => void;
 }
 
-type Step = { kind: "credentials" } | { kind: "mfa"; token: string } | { kind: "setup"; user: User };
+type Step = { kind: "credentials" } | { kind: "mfa"; token: string } | { kind: "email"; token: string; quick: boolean } | { kind: "setup"; user: User };
 
 /**
  * Sign-in in the university MOOC look (dark campus panel + white form column): password → (MFA code)
@@ -86,9 +87,9 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
     [mounted],
   );
 
-  const handleResult = async (result: LoginResult) => {
+  const handleResult = async (result: LoginResult, quick = false) => {
     if (result.status === "mfa_required") {
-      setStep({ kind: "mfa", token: result.mfaToken });
+      setStep(result.emailChallenge ? { kind: "email", token: result.mfaToken, quick } : { kind: "mfa", token: result.mfaToken });
       return;
     }
     await finish();
@@ -207,6 +208,9 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
               <AccountSetupFlow user={step.user} onComplete={onSuccess} onSignOut={signOut} />
               {error && <Alert tone="error">{error}</Alert>}
             </div>
+          ) : step.kind === "email" ? (
+            <EmailChallenge titleId={ids.title} token={step.token} quick={step.quick}
+              onSuccess={finish} onBack={() => {setError(""); setStep({kind: "credentials"});}} />
           ) : step.kind === "mfa" ? (
             <>
               <h1 id={ids.title} className="ds-auth__heading">
@@ -303,7 +307,7 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
                   <div className="demo-login__buttons">
                     {devRoles.map((role) => (
                       <button key={role} type="button" className="auth-btn" disabled={busy}
-                        onClick={() => void run(async () => handleResult(await auth.devLogin(role)))}>
+                        onClick={() => void run(async () => handleResult(await auth.devLogin(role), true))}>
                         {t(`roles.${role}`, { defaultValue: role })}
                       </button>
                     ))}
