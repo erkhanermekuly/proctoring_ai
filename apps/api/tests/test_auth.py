@@ -92,3 +92,29 @@ def test_role_change_invalidates_existing_access_token(
 
     stale_token = client.get("/api/v1/auth/me", headers=bearer(login.json()))
     assert stale_token.status_code == 401
+
+
+def test_personal_admin_shortcut(client, monkeypatch):
+    from app.config import get_settings
+    from tests.conftest import PASSWORD
+
+    cfg = get_settings()
+
+    def attempt(email, password=PASSWORD):
+        return client.post(
+            "/api/v1/auth/login",
+            json={
+                "organization_slug": "university-a",
+                "email": email,
+                "password": password,
+                "dev_admin": True,
+            },
+        )
+
+    assert attempt("admin@example.edu").status_code == 401
+    monkeypatch.setattr(cfg, "dev_admin_user_id", "admin-a")
+    assert attempt("admin@example.edu", "wrong").status_code == 401
+    assert attempt("teacher-a@example.edu").status_code == 401
+    result = attempt("admin@example.edu")
+    assert result.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=bearer(result.json())).json()["id"] == "admin-a"

@@ -378,10 +378,22 @@ async def login(
     password_ok = await verify_password_async(
         payload.password, user.password_hash if user else None
     )
+    if payload.dev_admin:
+        # This shortcut only narrows normal password login. It never supplies credentials.
+        cfg = get_settings()
+        password_ok = bool(
+            password_ok
+            and cfg.is_development
+            and cfg.dev_admin_user_id
+            and user
+            and user.id == cfg.dev_admin_user_id
+            and {role.code for role in user.roles} == {"ADMINISTRATOR"}
+        )
     via_directory = False
     directory_miss: DirectoryMiss | None = None
     if (
-        not (user is not None and password_ok)
+        not payload.dev_admin
+        and not (user is not None and password_ok)
         and organization is not None
         and ad_auth.applies_to(get_settings(), organization_slug)
     ):
