@@ -9,6 +9,8 @@
     "mismatch": "Enter the address registered to this account.",
     "wrong": "Incorrect code. Check the most recent email.",
     "unavailable": "Unable to send email. Try later or contact your mail administrator.",
-    "quick": "DEV · Use quick-administrator@dev.example.edu. The message stays in the private test mailbox on the server."
+    "admin": "Administrator sign-in",
+    "password": "Enter your personal account password.",
+    "roles": "Administrators use a personal account. Other roles open test accounts."
   }
 }

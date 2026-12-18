@@ -7,19 +7,19 @@ import { Alert } from "../Alert";
 export function EmailChallenge({
   titleId,
   token,
-  quick,
+  initialEmail,
   onSuccess,
   onBack,
 }: {
   titleId: string;
   token: string;
-  quick: boolean;
+  initialEmail: string;
   onSuccess: () => Promise<void>;
   onBack: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [email, address] = useState("");
+  const [email, address] = useState(initialEmail);
   const [code, enter] = useState("");
   const [sent, showCode] = useState(false);
   const [busy, lock] = useState(false);
@@ -66,7 +66,6 @@ export function EmailChallenge({
       <p className="ds-auth__muted" role="status">
         {sent ? t("emailLogin.sent", { email }) : t("emailLogin.intro")}
       </p>
-      {quick && <p className="ds-auth__muted">{t("emailLogin.quick")}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();

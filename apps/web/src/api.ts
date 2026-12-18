@@ -416,9 +416,10 @@ async function handleLoginResponse(response: Response): Promise<LoginResult> {
 
 export const auth = {
   /** Step 1: password. With MFA enabled the server asks for a code (no tokens yet). */
-  async login(organizationSlug: string, email: string, password: string): Promise<LoginResult> {
+  async login(organizationSlug: string, email: string, password: string, devAdmin = false): Promise<LoginResult> {
     const response = await postAuth("/auth/login", {
       organization_slug: organizationSlug.trim(),
+      ...(devAdmin ? { dev_admin: true } : {}),
       email: email.trim(),
       password,
     });
