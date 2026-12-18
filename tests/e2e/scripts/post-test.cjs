@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const replies = require("node:readline").createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 let chain = Promise.resolve();
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--use-file-for-fake-audio-capture=/work/mic.wav"]});
   const page = await browser.newPage({ locale: "ru-RU" });
   page.setDefaultTimeout(10000);
   const voices = new Set();
@@ -39,7 +39,8 @@ let chain = Promise.resolve();
             JSON.stringify({
               method: request.method(),
               path: path.replace("/api/v1", ""),
-              body: request.postData() ? request.postDataJSON() : null,
+              body: !path.includes("/transcribe/") && request.postData() ? request.postDataJSON() : null,
+              pcm: path.includes("/transcribe/") ? request.postDataBuffer().toString("base64") : undefined,
             }),
           );
           const result = JSON.parse((await replies.next()).value);
@@ -90,12 +91,28 @@ let chain = Promise.resolve();
       await exact("Прослушать вопрос").click();
       await exact("Остановить").waitFor();
       assert(await box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-      await box.locator("textarea").fill("Ответ " + i);
+      assert.equal(await box.locator("textarea").count(),0);
+      if(i===1){
+        await exact("Остановить").click();
+        await exact("Ответить голосом").click();
+        await exact("Закончить запись").waitFor();
+        await exact("Отменить запись").click();
+        await exact("Остановить").click();
+        await exact("Ответить голосом").click();
+      } else if(i===2){
+        await box.locator(".oral-panel input").check();
+      }
+      await exact("Закончить запись").waitFor({timeout:20000});
+      await page.waitForTimeout(3200);
+      await exact("Закончить запись").click();
+      await exact("Проверьте расшифровку").waitFor({timeout:55000});
+      assert.equal(await box.locator("audio").count(),1);
+      assert(await box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       await exact(i === 3 ? "Завершить" : "Ответить и продолжить").click();
     }
     await exact("Ответы на все три вопроса сохранены").waitFor();
     await box.locator("summary").click();
-    await exact("Ответ 1").waitFor();
+    assert.equal(await box.locator("details div").count(),3);
     assert.equal(voices.size, 3);
     assert.deepEqual(
       [...voices].map((p) => p.split("/").at(-1)),
@@ -103,7 +120,7 @@ let chain = Promise.resolve();
     );
     assert.equal(questions.size, 3);
     assert.equal(await box.locator("textarea").count(), 0);
-    console.error("Three unique prompts, 3 real WAVs played twice, 3 answers, resume at 2, mobile layout OK");
+    console.error("Three unique prompts, 3 real WAVs, 3 microphone transcripts, manual and automatic recording, resume at 2, mobile layout OK");
   } catch (e) {
     console.error(e.message.slice(0, 320), (await page.locator("body").innerText()).slice(-340));
     throw e;

@@ -30,7 +30,7 @@ from tests.helpers import assign, create_published_exam, start_session
     reason="Opt-in Docker, speech and local inference integration. See docs/api/contracts.md",
 )
 async def test_browser_post_test(
-    client, student_tokens, teacher_tokens, session_factory, monkeypatch
+    client, student_tokens, teacher_tokens, session_factory, monkeypatch, tmp_path
 ):
     api = FastAPI()
     api.include_router(post_test.router)
@@ -103,10 +103,21 @@ async def test_browser_post_test(
         assert batch.state == "READY"
 
     async def voice(*args, **kw):
-        assert args[1:] == ("-m", "app.neural_voice")
+        assert args[1:] in (("-m", "app.neural_voice"), ("-m", "app.transcribe", "ru"))
         args = ("python", *args[1:])
         return await launch("docker", "run", "--rm", "--network", "none", "-i", image, *args, **kw)
 
+    mic = tmp_path / "mic.wav"
+    proc = await voice(
+        "python",
+        "-m",
+        "app.neural_voice",
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+    )
+    sample, _ = await proc.communicate("В левой таблице остаются все строки.".encode())
+    assert sample.startswith(b"RIFF")
+    mic.write_bytes(sample)
     script = Path(__file__).resolve().parents[3] / "tests/e2e/scripts/post-test.cjs"
     assert not os.environ["PHD_BROWSER"].startswith("-")
     cmd = [
@@ -124,6 +135,8 @@ async def test_browser_post_test(
         os.environ["PHD_MODULES"] + ":/work/node_modules:ro",
         "-v",
         str(script) + ":/work/run.cjs:ro",
+        "-v",
+        str(mic) + ":/work/mic.wav:ro",
         "-w",
         "/work",
         "--entrypoint",
@@ -150,7 +163,18 @@ async def test_browser_post_test(
                 out = {"status": 200, "json": results}
             else:
                 assert msg["path"].startswith(f"/sessions/{sid}/post-test")
-                response = http.request(msg["method"], msg["path"], headers=auth, json=msg["body"])
+                if "/transcribe/" in msg["path"]:
+                    response = http.post(
+                        msg["path"],
+                        headers={**auth, "Content-Type": "application/octet-stream"},
+                        content=base64.b64decode(msg["pcm"]),
+                    )
+                    assert response.status_code == 200, response.text
+                    assert len(response.json()["text"]) > 3
+                else:
+                    response = http.request(
+                        msg["method"], msg["path"], headers=auth, json=msg["body"]
+                    )
                 assert response.status_code == 200
                 if response.headers.get("content-type") == "audio/wav":
                     assert response.content.startswith(b"RIFF") and len(response.content) > 20000
