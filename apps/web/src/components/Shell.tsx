@@ -162,7 +162,7 @@ export function Shell<V extends string>({ user, items, view, onNavigate, onLogou
             <Icon name="panel" size={20} />
           </button>
           <span className="logo">
-            <BrandMark size={20} />
+            <BrandMark size={32} />
             <BrandName name={t("app.brand")} />
           </span>
           <div className="topbar-heading">
