@@ -11,6 +11,7 @@ from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.models import Question, QuestionGenerationJob, QuestionGenerationStatus
+from app.organization_settings import read_controls
 from app.question_generation import is_enabled
 from app.schemas_exams import (
     GeneratedQuestionRef,
@@ -73,9 +74,10 @@ async def generation_state(
 ) -> QuestionGenerationStateResponse:
     await authorize_bank(db, principal, bank_id)
     settings = get_settings()
+    controls = await read_controls(db, principal.organization_id)
     return QuestionGenerationStateResponse(
-        enabled=is_enabled(settings),
-        max_per_job=settings.ai_questions_max_per_job,
+        enabled=controls.generation and is_enabled(settings),
+        max_per_job=min(settings.ai_questions_max_per_job, controls.limit),
         jobs=await recent_jobs(db, bank_id),
     )
 
@@ -104,14 +106,15 @@ async def start_generation(
     organization_id, actor_id = principal.organization_id, principal.user.id
     bank = await authorize_bank(db, principal, bank_id, lock=True)
     settings = get_settings()
-    if not is_enabled(settings):
+    controls = await read_controls(db, organization_id)
+    if not controls.generation or not is_enabled(settings):
         raise api_error(503, "AI_GENERATION_DISABLED", "AI question generation is not configured")
-    if payload.count > settings.ai_questions_max_per_job:
+    if payload.count > min(settings.ai_questions_max_per_job, controls.limit):
         raise api_error(
             422,
             "GENERATION_TOO_LARGE",
             "Too many questions for one generation",
-            max_per_job=settings.ai_questions_max_per_job,
+            max_per_job=min(settings.ai_questions_max_per_job, controls.limit),
         )
     running = await db.scalar(
         select(QuestionGenerationJob.id).where(

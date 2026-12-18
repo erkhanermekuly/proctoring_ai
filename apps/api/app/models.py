@@ -188,6 +188,9 @@ class RiskProfile(StrEnum):
 
 class Organization(Base):
     __tablename__ = "organizations"
+    controls: Mapped[dict | None] = mapped_column(JSON)
+    controls_revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    follow_up: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
     name: Mapped[str] = mapped_column(String(255))
@@ -949,6 +952,7 @@ class PostTestRound(Base):
     """Optional dialogue, never an exam question, grade or StudentAnswer."""
 
     __tablename__ = "post_test_rounds"
+    options: Mapped[dict | None] = mapped_column(JSON)
     __table_args__ = (
         UniqueConstraint("session_id", "submitted_at", name="uq_post_test_submission"),
         Index("ix_post_test_queue", "state", "available_at"),

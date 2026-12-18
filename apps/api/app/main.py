@@ -68,7 +68,11 @@ app = FastAPI(
 )
 setup_observability(app)
 install_rate_limits(app)
-if settings.post_test_enabled:
+if settings.is_development:
+    from app.organization_settings import router as controls_router
+
+    app.include_router(controls_router, prefix=settings.api_prefix)
+if settings.post_test_enabled and settings.is_development:
     app.include_router(post_test_router, prefix=settings.api_prefix)
 if settings.studies_enabled and settings.is_development:
     app.include_router(studies_router, prefix=settings.api_prefix)

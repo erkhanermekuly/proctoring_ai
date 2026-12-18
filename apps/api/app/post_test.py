@@ -23,7 +23,15 @@ from app.db import get_db, get_session_factory
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.grading import selected_ids
-from app.models import ExamQuestion, ExamSession, PostTestRound, Question, SessionStatus
+from app.models import (
+    ExamQuestion,
+    ExamSession,
+    Organization,
+    PostTestRound,
+    Question,
+    SessionStatus,
+)
+from app.organization_settings import Oral, read_controls
 from app.rate_limit import RateLimiter, get_rate_limiter, rate_limited_error
 from app.redis_client import get_redis
 from app.timeutils import utc_now
@@ -275,6 +283,9 @@ async def prepare_one():
             await db.scalars(
                 select(ExamSession)
                 .where(
+                    ExamSession.organization_id.in_(
+                        select(Organization.id).where(Organization.follow_up)
+                    ),
                     ExamSession.status == SessionStatus.IN_PROGRESS,
                     ExamSession.server_deadline > utc_now(),
                 )
@@ -353,6 +364,9 @@ async def process_one():
                 ),
             )
             .where(
+                ExamSession.organization_id.in_(
+                    select(Organization.id).where(Organization.follow_up)
+                ),
                 ExamSession.status == SessionStatus.COMPLETED,
                 ExamSession.submitted_at.is_not(None),
                 or_(
@@ -424,7 +438,9 @@ async def process_one():
         ):
             await db.delete(batch)
         elif result:
-            batch.questions = result
+            options = (await read_controls(db, session.organization_id)).oral
+            batch.options = options.model_dump()
+            batch.questions = result[: options.total]
             batch.state = "READY"
         else:
             batch.state = "WAITING" if attempt < AUTO_TRIES else "FAILED"
@@ -444,7 +460,7 @@ async def run_queue():
 
 
 async def current(db, principal, session_id, round_id=None, *, lock=False):
-    if not enabled():
+    if not enabled() or not (await read_controls(db, principal.organization_id)).followUp:
         raise api_error(404, "DISABLED", "Unavailable")
     session = await owned_session(db, session_id, principal, lock=lock)
     if session.status != SessionStatus.COMPLETED or not session.submitted_at:
@@ -467,13 +483,14 @@ def view(batch, response):
     count = len(batch.answers)
     out = dict(
         id=batch.id,
+        options=Oral.model_validate(batch.options or {}),
         language=batch.language,
-        state="DONE" if count == 3 else "READY",
+        state="DONE" if count == len(batch.questions) else "READY",
         history=[
             dict(question=batch.questions[i], text=text) for i, text in enumerate(batch.answers)
         ],
     )
-    if count < 3:
+    if count < len(batch.questions):
         out.update(number=count + 1, question=batch.questions[count])
     return out
 
@@ -494,7 +511,9 @@ async def start(session_id: str, db: DB, p: Student, response: Response):
         db.add(batch)
     # Freeze the displayed questions even if the queue finishes concurrently.
     batch.language = lang
-    batch.questions = questions or instant_questions(prompts, lang)
+    options = (await read_controls(db, p.organization_id)).oral
+    batch.options = options.model_dump()
+    batch.questions = (questions or instant_questions(prompts, lang))[: options.total]
     batch.state = "READY"
     await db.commit()
     return view(batch, response)
@@ -529,7 +548,7 @@ async def respond(
     batch = await current(db, p, session_id, round_id, lock=True)
     index = body.number - 1
     if batch.state == "READY":
-        if index == len(batch.answers):
+        if index == len(batch.answers) and index < len(batch.questions):
             batch.answers = [*batch.answers, body.text]
             await db.commit()
             return view(batch, response)
@@ -581,7 +600,9 @@ async def render(text, lang):
 @router.get("/{round_id}/speech/{number}")
 async def speech(session_id: str, round_id: str, number: int, db: DB, p: Student):
     batch = await current(db, p, session_id, round_id)
-    if batch.state != "READY" or not 1 <= number <= min(3, len(batch.answers) + 1):
+    if batch.state != "READY" or not 1 <= number <= min(
+        len(batch.questions), len(batch.answers) + 1
+    ):
         raise api_error(409, "ROUND_CHANGED", "Question unavailable")
     question, lang = batch.questions[number - 1], batch.language
     await db.commit()
@@ -627,8 +648,13 @@ async def transcribe(
     """Preview only. Persist the student's confirmed text through the existing answers route."""
     response.headers["Cache-Control"] = "private, no-store"
     batch = await current(db, p, session_id, round_id)
-    if batch.state != "READY" or number != len(batch.answers) + 1 or not 1 <= number <= 3:
+    if (
+        batch.state != "READY"
+        or number != len(batch.answers) + 1
+        or not 1 <= number <= len(batch.questions)
+    ):
         raise api_error(409, "ROUND_CHANGED", "Refresh post-test")
+    seconds = Oral.model_validate(batch.options or {}).seconds
     lang = batch.language
     decision = await limiter.consume(f"oral-preview:{p.user.id}", 12, 60)
     if decision.limited:
@@ -638,8 +664,8 @@ async def transcribe(
         raise api_error(415, "PCM_REQUIRED", "Expected signed 16-bit little endian PCM")
     pcm = bytearray()
     async for chunk in request.stream():
-        if len(pcm) + len(chunk) > 960000:
-            raise api_error(413, "AUDIO_LIMIT", "Maximum duration is 30 seconds")
+        if len(pcm) + len(chunk) > seconds * 32000:
+            raise api_error(413, "AUDIO_LIMIT", f"Maximum duration is {seconds} seconds")
         pcm.extend(chunk)
     if len(pcm) < 16000 or len(pcm) % 2:
         raise api_error(422, "NO_SPEECH", "Invalid or short recording")

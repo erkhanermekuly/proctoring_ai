@@ -1,0 +1,128 @@
+"""Organization-scoped DEV controls. Deployment secrets stay outside the API."""
+
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audit import add_audit_log
+from app.config import get_settings
+from app.db import get_db
+from app.dependencies import Principal, require_permission
+from app.errors import api_error
+from app.models import Organization
+
+router = APIRouter(tags=["organization-settings"])
+DB = Annotated[AsyncSession, Depends(get_db)]
+Admin = Annotated[Principal, Depends(require_permission("policies.manage"))]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+
+class ExamDefaults(Strict):
+    duration: int = Field(60, ge=1, le=1440)
+    maxAttempts: int = Field(1, ge=1, le=100)
+    randomizeQuestions: bool = False
+    randomizeOptions: bool = False
+    requiresCamera: bool = True
+    requiresMicrophone: bool = True
+    requiresScreenShare: bool = False
+    requiresIdentityCheck: bool = True
+    resultsVisibility: Literal["HIDDEN", "IMMEDIATE", "AFTER_GRADING"] = "AFTER_GRADING"
+    allowedMaterials: str = Field("", max_length=10000)
+
+
+class Oral(Strict):
+    total: int = Field(3, ge=1, le=3)
+    seconds: int = Field(30, ge=5, le=30)
+    autoplay: bool = True
+    speed: int = Field(100, ge=75, le=125)
+    handsFree: bool = True
+
+
+class Controls(Strict):
+    exam: ExamDefaults = Field(default_factory=ExamDefaults)
+    oral: Oral = Field(default_factory=Oral)
+    followUp: bool = True
+    generation: bool = True
+    limit: int = Field(
+        default_factory=lambda: get_settings().ai_questions_max_per_job, ge=1, le=200
+    )
+
+
+class Update(Strict):
+    revision: int = Field(ge=0)
+    values: Controls
+
+
+def unpack(org):
+    return Controls.model_validate(org.controls or {})
+
+
+async def read_controls(db, org_id):
+    if not get_settings().is_development:
+        return Controls()
+    return unpack(await db.get(Organization, org_id))
+
+
+def verify(p):
+    roles = {r.code for r in p.user.roles}
+    if "ADMINISTRATOR" not in roles or roles & {"STUDENT", "TEACHER", "PROCTOR", "EXAM_COMMITTEE"}:
+        raise api_error(403, "FORBIDDEN", "Administrator required")
+
+
+def output(org, response):
+    response.headers["Cache-Control"] = "private, no-store"
+    return dict(
+        revision=org.controls_revision,
+        values=unpack(org),
+        defaults=Controls(),
+        ceiling=get_settings().ai_questions_max_per_job,
+    )
+
+
+@router.get("/organization-settings")
+async def get_controls(db: DB, p: Admin, response: Response):
+    verify(p)
+    return output(await db.get(Organization, p.organization_id), response)
+
+
+@router.put("/organization-settings")
+async def update(body: Update, db: DB, p: Admin, request: Request, response: Response):
+    verify(p)
+    if body.values.limit > get_settings().ai_questions_max_per_job:
+        raise api_error(422, "GENERATION_TOO_LARGE", "Server limit exceeded")
+    org = await db.get(
+        Organization, p.organization_id, with_for_update=True, populate_existing=True
+    )
+    if org.controls_revision != body.revision:
+        raise api_error(409, "SETTINGS_CHANGED", "Reload settings")
+    previous = unpack(org).model_dump()
+    org.controls = body.values.model_dump()
+    org.controls_revision += 1
+    org.follow_up = body.values.followUp
+    add_audit_log(
+        db,
+        request=request,
+        action="organization.settings.updated",
+        object_type="organization",
+        object_id=org.id,
+        organization_id=org.id,
+        actor_id=p.user.id,
+        old_values=previous,
+        new_values=org.controls,
+    )
+    result = output(org, response)
+    await db.commit()
+    return result
+
+
+@router.get("/exam-defaults")
+async def exam_defaults(
+    db: DB, response: Response, p: Annotated[Principal, Depends(require_permission("exams.manage"))]
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return (await read_controls(db, p.organization_id)).exam
