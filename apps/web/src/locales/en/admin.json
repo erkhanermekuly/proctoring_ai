@@ -220,6 +220,7 @@
     "unknownActor": "Deleted user",
     "ip": "IP: {{ip}}",
     "families": {
+      "organization": "Organization",
       "auth": "Sign-in and sign-out",
       "account": "Own account",
       "user": "Users",
@@ -278,6 +279,9 @@
       "auth.refresh_reuse_detected": "Token reuse detected, session revoked",
       "auth.mfa_challenge_issued": "Second factor requested",
       "auth.mfa_failed": "Wrong second-factor code",
+      "account.email_changed": "Email address changed",
+      "auth.email_code_sent": "Login code sent by email",
+      "organization.settings.updated": "Organization settings updated",
       "account.password_changed": "Password changed",
       "account.mfa_setup_started": "Two-factor setup started",
       "account.mfa_enabled": "Two-factor authentication enabled",

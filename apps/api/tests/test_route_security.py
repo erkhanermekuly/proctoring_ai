@@ -16,6 +16,7 @@ PREFIX = "/api/v1"
 # (метод, путь) → почему без аутентификации.
 PUBLIC = {
     ("POST", "/auth/login"): "вход: лимиты по IP и учётной записи",
+    ("POST", "/auth/mfa/email"): "отправка кода по подписанному MFA-токену до выдачи сессии",
     ("POST", "/auth/mfa/verify"): "второй шаг входа по одноразовому MFA-токену",
     ("POST", "/auth/refresh"): "refresh-cookie + CSRF-заголовок",
     ("POST", "/auth/logout"): "отзыв по refresh-cookie",

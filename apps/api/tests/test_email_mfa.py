@@ -8,6 +8,17 @@ from tests.helpers_accounts import mfa_enforced  # noqa: F401
 BASE = "/api/v1/auth/"
 
 
+def test_email_challenge_rejects_invalid_token(client, monkeypatch):
+    def unexpected_delivery(*args, **kwargs):
+        raise AssertionError("Invalid MFA token must not trigger delivery")
+
+    monkeypatch.setattr(email_mfa, "deliver", unexpected_delivery)
+    payload = {"email": "admin@example.edu"}
+    assert client.post(BASE + "mfa/email", json=payload).status_code == 422
+    payload["mfa_token"] = "invalid-challenge-token"
+    assert client.post(BASE + "mfa/email", json=payload).status_code == 401
+
+
 def test_email_login(client, monkeypatch, mfa_enforced):  # noqa: F811
     cfg = get_settings()
     monkeypatch.setattr(cfg, "admin_smtp_host", "smtp.example.edu")

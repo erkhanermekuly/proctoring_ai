@@ -20,7 +20,7 @@ WEB_SRC = Path(__file__).resolve().parents[2] / "web" / "src"
 FILTER_LIST = WEB_SRC / "components" / "admin" / "auditActions.ts"
 LANGS = ("ru", "kk", "en")
 AUDIT_CALLS = frozenset({"add_audit_log", "start_session", "AuditLog"})
-CODE_PATTERN = re.compile(r"^[a-z_]+\.[a-z_]+$")
+CODE_PATTERN = re.compile(r"[a-z_]+(?:\.[a-z_]+){1,2}")
 
 pytestmark = pytest.mark.skipif(
     not FILTER_LIST.exists(), reason="исходники веб-клиента недоступны (apps/web)"
@@ -77,7 +77,7 @@ def filter_source() -> str:
 
 
 def filter_actions() -> list[str]:
-    return re.findall(r'"([a-z_]+\.[a-z_]+)"', filter_source())
+    return re.findall(rf'"({CODE_PATTERN.pattern})"', filter_source())
 
 
 def filter_object_types() -> set[str]:
@@ -90,8 +90,10 @@ def test_backend_actions_are_collected() -> None:
     # Ветви условных выражений и значение по умолчанию start_session тоже учтены.
     assert {"answer.manually_graded", "answer.grade_overridden", "auth.login_succeeded"} <= actions
     assert {"session.reopened", "session.resumed", "users.imported"} <= actions
-    malformed = sorted(code for code in actions if not CODE_PATTERN.match(code))
-    assert malformed == [], f"audit action codes must be literal 'area.action' strings: {malformed}"
+    malformed = sorted(code for code in actions if not CODE_PATTERN.fullmatch(code))
+    assert malformed == [], (
+        f"audit action codes must be literal 'area[.resource].action' strings: {malformed}"
+    )
 
 
 @pytest.mark.parametrize("lang", LANGS)
