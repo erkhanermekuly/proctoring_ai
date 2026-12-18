@@ -37,7 +37,7 @@
   accent-color: var(--accent);
   flex: none;
 }
-.post-test form {
+.post-test .oral-turn {
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -66,28 +66,11 @@
   line-height: 1.45;
   font-weight: 500;
 }
-.post-test form button {
+.post-test .oral-turn button {
   justify-self: start;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-}
-.post-test-reply {
-  display: grid;
-  gap: 6px;
-  font-size: 14px;
-  min-width: 0;
-}
-.post-test-reply textarea {
-  width: 100%;
-  resize: vertical;
-  min-height: 90px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-bottom-color: var(--muted);
-  font: inherit;
-  background: var(--surface);
-  color: var(--text);
 }
 .post-test summary {
   cursor: pointer;
@@ -101,4 +84,34 @@
   margin-top: 12px;
   padding-block: 6px;
   border-top: 1px solid var(--line);
+}
+.oral-panel {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.oral-panel audio {
+  width: min(100%, 460px);
+  height: 42px;
+}
+.oral-controls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.oral-live {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.oral-live::before {
+  content: "";
+  display: inline-block;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  background: #da1e28;
+  margin-inline-end: 8px;
 }

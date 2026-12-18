@@ -1,6 +1,20 @@
 {
   "results": {
     "postTest": {
+      "spoken": "Spoken answer",
+      "privacy": "Up to 30 seconds. The server transcribes without storing audio. Only the text you confirm is saved.",
+      "handsFree": "Start recording automatically after each question is read aloud",
+      "opening": "Allow microphone access in your browser.",
+      "recording": "Recording. Speak now",
+      "processing": "Transcribing…",
+      "recognized": "Check the transcript",
+      "silent": "No speech detected. Move closer to the microphone and try again.",
+      "micError": "Could not access the microphone. Check the device and browser permissions.",
+      "recognizeError": "Could not transcribe. Retry or record your answer again.",
+      "stopRecord": "Stop recording",
+      "discard": "Discard recording",
+      "again": "Record again",
+      "startRecord": "Answer by voice",
       "title": "Follow-up questions",
       "note": "Three questions about your test. Answers are optional and do not affect your grade.",
       "waiting": "Opening question…",
