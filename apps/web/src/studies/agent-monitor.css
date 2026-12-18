@@ -1,0 +1,122 @@
+.am-page {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.am-page :is(h1, h2, p) {
+  margin: 0;
+}
+.am-page h1 {
+  font-size: clamp(24px, 3vw, 36px);
+  font-weight: 400;
+}
+.am-page h2 {
+  font-size: 20px;
+  font-weight: 500;
+}
+.am-page small,
+.am-page p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.am-page small {
+  display: block;
+  font-size: 13px;
+}
+.am-page [role="alert"] {
+  border-inline-start: 4px solid #da1e28;
+  padding: 12px;
+}
+.am-row,
+.am-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.am-metrics,
+.am-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.am-metrics > div,
+.am-grid article {
+  background: var(--surface-2);
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.am-grid article {
+  grid-template-rows: auto auto 1fr auto;
+  align-self: stretch;
+}
+.am-grid article:has(details[open]) {
+  align-self: start;
+}
+.am-metrics b {
+  font-size: 21px;
+  line-height: 24px;
+}
+.am-row strong {
+  font-size: 14px;
+  color: var(--accent);
+}
+.am-badge {
+  width: fit-content;
+  border-radius: 16px;
+  font-size: 13px;
+  padding: 4px 11px;
+  line-height: 16px;
+}
+.am-ok {
+  background: #defbe6;
+  color: #044317;
+}
+.am-active {
+  background: #d0e2ff;
+  color: #002d9c;
+}
+.am-idle {
+  background: #e0e0e0;
+  color: #393939;
+}
+.am-warning {
+  background: #fcf4d6;
+  color: #684e00;
+}
+.am-filters {
+  justify-content: flex-start;
+  gap: 4px;
+}
+.am-filters button {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  padding: 10px 14px;
+  cursor: pointer;
+}
+.am-filters button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.am-page summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 6px 0;
+}
+.am-run {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+  font-size: 14px;
+}
