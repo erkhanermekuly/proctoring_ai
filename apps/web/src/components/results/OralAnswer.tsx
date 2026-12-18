@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { api, apiFetch, API_BASE, ApiError } from "../../api";
+import { captureSpeech } from "../../speech/captureSpeech";
+import { recognizeLocal } from "../../speech/recognizeLocal";
+import { apiFetch, API_BASE } from "../../api";
 function QuestionAudio({
   path,
   auto,
@@ -117,23 +119,29 @@ function QuestionAudio({
   );
 }
 
-// Decode browser-selected MediaRecorder format locally. Only bounded mono PCM leaves the browser.
-async function samples(blob: Blob, seconds: number) {
-  const ctx = new OfflineAudioContext(1, 1, 16000);
-  const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-  const input = decoded.getChannelData(0);
-  const bytes = new ArrayBuffer(Math.min(input.length, seconds * 16000) * 2);
-  const out = new DataView(bytes);
-  for (let i = 0; i < bytes.byteLength / 2; i++)
-    out.setInt16(
-      i * 2,
-      Math.round(Math.max(-1, Math.min(1, input[i])) * 32767),
-      true,
-    );
-  return bytes;
+function wave(pcm: ArrayBuffer): Blob {
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
+  const label = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  label(0, "RIFF");
+  view.setUint32(4, pcm.byteLength + 36, true);
+  label(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  label(36, "data");
+  view.setUint32(40, pcm.byteLength, true);
+  return new Blob([header, pcm], {type: "audio/wav"});
 }
 
 type Props = {
+  language: "ru" | "kk";
   options: {
     seconds: number;
     total: number;
@@ -150,6 +158,7 @@ type Props = {
   send: (text: string) => void;
 };
 export function OralAnswer({
+  language,
   path,
   number,
   options,
@@ -172,7 +181,7 @@ export function OralAnswer({
   const [text, transcript] = useState("");
   const [replay, replaying] = useState(false);
   const active = useRef<AbortController | null>(null);
-  const recorder = useRef<MediaRecorder | null>(null);
+  const recorder = useRef<(() => void) | null>(null);
   const recorded = useRef<Blob | null>(null);
   const attempted = useRef(false);
   const processing = phase === "processing";
@@ -195,22 +204,15 @@ export function OralAnswer({
     fail("");
     const timer = window.setTimeout(() => active.current?.abort(), 55000);
     try {
-      const pcm = await samples(blob, options.seconds);
+      const pcm = await blob.slice(44).arrayBuffer();
       if (pcm.byteLength < 16000) {
         fail("silent");
         return;
       }
-      const data = await api<{ text: string }>(path + "/transcribe/" + number, {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: pcm,
-        signal,
-      });
-      if (!signal.aborted) transcript(data.text);
-    } catch (e) {
-      fail(
-        e instanceof ApiError && e.status === 422 ? "silent" : "recognizeError",
-      );
+      const recognized = await recognizeLocal(pcm, language, signal);
+      if (!signal.aborted) transcript(recognized);
+    } catch {
+      fail("recognizeError");
     } finally {
       window.clearTimeout(timer);
       change("preview");
@@ -238,87 +240,34 @@ export function OralAnswer({
     change("opening");
     playing(false);
     recorded.current = null;
-    let stream: MediaStream | undefined;
-    const release = () => stream?.getTracks().forEach((track) => track.stop());
-    const cancel = () => {
-      controller.abort();
+    const cancel = () => { controller.abort(); setHandsFree(false); };
+    const hide = () => { if (document.hidden) cancel(); };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", cancel);
+    let tick: number | undefined;
+    try {
+      const capture = await captureSpeech(options.seconds, signal);
+      recorder.current = capture.stop;
+      change("recording");
+      const start = performance.now();
+      tick = window.setInterval(() => elapsed(Math.floor((performance.now() - start) / 1000)), 250);
+      const pcm = await capture.complete;
+      window.clearInterval(tick);
+      if (signal.aborted) return;
+      const blob = wave(pcm);
+      new Uint8Array(pcm).fill(0);
+      recorded.current = blob;
+      show(URL.createObjectURL(blob));
+      await recognize(blob, signal);
+    } catch {
+      if (!signal.aborted) fail("micError");
       change("idle");
       setHandsFree(false);
-    };
-    try {
-      if (
-        !navigator.mediaDevices?.getUserMedia ||
-        typeof MediaRecorder === "undefined"
-      )
-        throw new Error();
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
-      if (signal.aborted || document.hidden) {
-        release();
-        change("idle");
-        return;
-      }
-      const rec = (recorder.current = new MediaRecorder(stream));
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => {
-        if (e.data.size) chunks.push(e.data);
-      };
-      const hide = () => {
-        if (document.hidden) cancel();
-      };
-      rec.start();
-      change("recording");
-      const started = performance.now();
-      const tick = window.setInterval(
-        () => elapsed(Math.floor((performance.now() - started) / 1000)),
-        250,
-      );
-      const stop = window.setTimeout(() => {
-        if (rec.state === "recording") rec.stop();
-      }, options.seconds * 1000);
-      const cleanup = () => {
-        window.clearInterval(tick);
-        window.clearTimeout(stop);
-        document.removeEventListener("visibilitychange", hide);
-        window.removeEventListener("pagehide", cancel);
-        release();
-      };
-      document.addEventListener("visibilitychange", hide);
-      window.addEventListener("pagehide", cancel);
-      signal.addEventListener(
-        "abort",
-        () => {
-          if (rec.state === "recording") rec.stop();
-          cleanup();
-        },
-        { once: true },
-      );
-      rec.onerror = () => {
-        cancel();
-        fail("micError");
-      };
-      rec.onstop = () => {
-        cleanup();
-        if (signal.aborted) return;
-        const blob = new Blob(chunks, { type: rec.mimeType });
-        recorded.current = blob;
-        show(URL.createObjectURL(blob));
-        void recognize(blob, signal);
-      };
-    } catch {
-      release();
-      if (!signal.aborted) {
-        change("idle");
-        fail("micError");
-        setHandsFree(false);
-      }
+    } finally {
+      window.clearInterval(tick);
+      recorder.current = null;
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", cancel);
     }
   }
   return (
@@ -383,11 +332,11 @@ export function OralAnswer({
           />
         )}
         {processing && <p role="status">{label("processing")}</p>}
-        {text && (
-          <div role="status">
+        {phase === "preview" && (
+          <label>
             <strong>{label("recognized")}</strong>
-            <p>{text}</p>
-          </div>
+            <textarea value={text} maxLength={2500} onChange={(event) => transcript(event.target.value)} />
+          </label>
         )}
         {error && <p role="alert">{label(error)}</p>}
         <div className="oral-controls">
@@ -396,8 +345,7 @@ export function OralAnswer({
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                const rec = recorder.current;
-                if (rec?.state === "recording") rec.stop();
+                recorder.current?.();
               }}
             >
               {label("stopRecord")}
@@ -442,8 +390,12 @@ export function OralAnswer({
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || replay}
-              onClick={() => send(text)}
+              disabled={busy || replay || !text.trim()}
+              onClick={() => {
+                recorded.current = null;
+                show("");
+                send(text.trim());
+              }}
             >
               {label(
                 busy ? "saving" : number === options.total ? "finish" : "next",
