@@ -621,6 +621,42 @@ class ProctoringEventInput(BaseModel):
         return self
 
 
+class LocalEventInput(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    client_id: str = Field(pattern=r"^evt-[1-9][0-9]{0,9}$", max_length=14)
+    seq: int = Field(ge=1, le=2147483647)
+    event_type: Literal[
+        "FACE_MISSING",
+        "MULTIPLE_FACES",
+        "IDENTITY_MISMATCH",
+        "HEAD_AWAY",
+        "TAB_HIDDEN",
+        "WINDOW_BLUR",
+        "FULLSCREEN_EXIT",
+        "SCREEN_SHARE_STOP",
+        "SCREEN_TRACK_ENDED",
+        "CAMERA_LOST",
+        "MIC_LOST",
+        "COPY_PASTE",
+        "NETWORK_LOST",
+        "PHONE_DETECTED",
+        "BOOK_PAPER_DETECTED",
+        "VOICE_ACTIVITY",
+        "MULTIPLE_SPEAKERS",
+    ]
+    offset_ms: int = Field(ge=0, le=604800000)
+    duration_ms: int = Field(ge=0, le=86400000)
+    model_version: Literal["browser-1", "obj-1", "face-1", "audio-1"]
+    policy_version: Literal["local-1"]
+
+    @model_validator(mode="after")
+    def check_client_id(self) -> "LocalEventInput":
+        if self.client_id != f"evt-{self.seq}":
+            raise ValueError("client_id must identify the submitted sequence")
+        return self
+
+
 class EventBatchRequest(BaseModel):
     events: list[ProctoringEventInput] = Field(min_length=1, max_length=200)
 
