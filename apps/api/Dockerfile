@@ -39,6 +39,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng=1.52.
     && rm -rf /var/lib/apt/lists/*
 COPY voice.lock ./
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r voice.lock
+# Multilingual Whisper, MIT. Recognition stays inside the application container.
+ADD --chmod=0444 --checksum=sha256:ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin /opt/whisper-small.bin
 # Piper ru_RU-dmitri-medium (CC0 dataset). No outbound requests at runtime.
 ARG VOICE_URL=https://huggingface.co/rhasspy/piper-voices/resolve/890beba2eedb4aa016bdea94cd4f8b0b47dfd359/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium
 ADD --chmod=0444 --checksum=sha256:9ed9941bac7373f2ec1be36627e0e71a349a59ca5522d4363fd50701db05193a ${VOICE_URL}.onnx /opt/dmitri.onnx
