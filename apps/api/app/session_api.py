@@ -200,7 +200,7 @@ async def create_session(
         # явно перечисляются только активные.
         selected = exam_question_ids
     snapshot = build_policy_snapshot(exam, policy, assignment)
-    if get_settings().is_development:
+    if get_settings().controls_active:
         controls = await read_controls(db, principal.organization_id)
         snapshot["monitoring"] = controls.monitoring.model_dump()
     session = ExamSession(

@@ -33,9 +33,9 @@ const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ defa
 const StudentExam = lazy(() => import("./pages/StudentExam").then((m) => ({ default: m.StudentExam })));
 const UsersPage = lazy(() => import("./pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 
-const OrganizationSettings = import.meta.env.VITE_DEV_INSTANCE === "true"
+const OrganizationSettings = (import.meta.env.VITE_DEV_INSTANCE === "true" || import.meta.env.VITE_ADMIN_CONTROLS === "true")
   ? lazy(() => import("./pages/OrganizationSettings")) : null;
-const AgentMonitor = import.meta.env.VITE_DEV_INSTANCE === "true"
+const AgentMonitor = (import.meta.env.VITE_DEV_INSTANCE === "true" || import.meta.env.VITE_STUDY_RELEASE === "true")
   ? lazy(() => import("./studies/AgentMonitor")) : null;
 const Pilot = lazy(() => import("./studies/Pilot"));
 
@@ -168,7 +168,7 @@ function AppContent() {
     const all: Array<NavItem<View> & { show: boolean }> = [
       { id: "overview", icon: "overview", label: t("nav.overview"), show: true },
       { id: "studies", icon: "analytics", label: i18n.language.startsWith("kk") ? "Зерттеу" : i18n.language.startsWith("en") ? "Research" : "Исследование",
-        show: import.meta.env.VITE_DEV_INSTANCE === "true" && user.roles.filter(r => ["TEACHER", "ADMINISTRATOR", "STUDENT", "EXAM_COMMITTEE", "PROCTOR"].includes(r.code)).length === 1 &&
+        show: (import.meta.env.VITE_DEV_INSTANCE === "true" || import.meta.env.VITE_STUDY_RELEASE === "true") && user.roles.filter(r => ["TEACHER", "ADMINISTRATOR", "STUDENT", "EXAM_COMMITTEE", "PROCTOR"].includes(r.code)).length === 1 &&
           (!user.roles.some(r => r.code === "EXAM_COMMITTEE") || user.roles.length === 1) },
       // Разделы студента — только для роли STUDENT (у администратора есть все права, но
       // сдавать экзамены он не должен видеть в меню).

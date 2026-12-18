@@ -48,6 +48,8 @@ x-app-hardening: &app-hardening
 x-api-environment: &api-environment
   TZ: UTC
   APP_ENV: ${APP_ENV:-production}
+  ADMIN_CONTROLS_ENABLED: ${ADMIN_CONTROLS_ENABLED:-false}
+  STUDY_RELEASE_ENABLED: ${STUDY_RELEASE_ENABLED:-false}
   STUDIES_ENABLED: ${STUDIES_ENABLED:-false}
   STUDY_MODEL_ENABLED: ${STUDY_MODEL_ENABLED:-false}
   POST_TEST_ENABLED: ${POST_TEST_ENABLED:-false}
@@ -562,6 +564,8 @@ services:
       args:
         # Организация страницы входа (по умолчанию — организация первого администратора). Без «:» —
         # пустое VITE_ORGANIZATION= в .env возвращает поле выбора организации на входе.
+        VITE_ADMIN_CONTROLS: "${ADMIN_CONTROLS_ENABLED:-false}"
+        VITE_STUDY_RELEASE: "${STUDY_RELEASE_ENABLED:-false}"
         VITE_POST_TEST: "${POST_TEST_ENABLED:-false}"
         VITE_ORGANIZATION: ${VITE_ORGANIZATION-${BOOTSTRAP_ORGANIZATION_SLUG:-university}}
     image: "${WEB_IMAGE:-proctoring-web}:${APP_VERSION:-0.1.0}"
