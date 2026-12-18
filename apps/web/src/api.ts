@@ -90,13 +90,14 @@ export interface TokenResponse {
 interface MfaChallengeBody {
   mfa_required: true;
   mfa_token: string;
+  email_challenge?: boolean;
   mfa_expires_at: string;
   expires_in?: number;
 }
 
 export type LoginResult =
   | { status: "authenticated"; setupRequired: AccountSetup | null }
-  | { status: "mfa_required"; mfaToken: string; expiresInMs: number };
+  | { status: "mfa_required"; mfaToken: string; emailChallenge?: boolean; expiresInMs: number };
 
 export type RestoreResult = "authenticated" | "unauthenticated" | "offline";
 
@@ -406,6 +407,7 @@ async function handleLoginResponse(response: Response): Promise<LoginResult> {
     return {
       status: "mfa_required",
       mfaToken: body.mfa_token,
+      ...(body.email_challenge ? { emailChallenge: true } : {}),
       expiresInMs: (body.expires_in ?? 300) * 1000,
     };
   }
@@ -439,6 +441,9 @@ export const auth = {
   },
 
   /** Step 2: authenticator code or one-time recovery code. */
+  async sendEmailCode(mfaToken: string, email: string): Promise<void> {
+    await postAuth("/auth/mfa/email", { mfa_token: mfaToken, email: email.trim() });
+  },
   async verifyMfa(mfaToken: string, code: string): Promise<LoginResult> {
     const response = await postAuth("/auth/mfa/verify", { mfa_token: mfaToken, code: code.trim() });
     return acceptTokens((await response.json()) as TokenResponse, response);
