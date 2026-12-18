@@ -2970,7 +2970,7 @@
             "type": "boolean"
           },
           "requiresScreenShare": {
-            "default": false,
+            "default": true,
             "title": "Requiresscreenshare",
             "type": "boolean"
           },

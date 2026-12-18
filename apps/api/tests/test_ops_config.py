@@ -125,7 +125,14 @@ def test_minio_server_side_encryption_is_configured() -> None:
 
 def test_web_build_never_forwards_demo_credentials() -> None:
     args = _compose()["services"]["web"]["build"]["args"]
-    assert set(args) == {"VITE_ORGANIZATION", "VITE_POST_TEST"}
+    assert set(args) == {
+        "VITE_ORGANIZATION",
+        "VITE_POST_TEST",
+        "VITE_ADMIN_CONTROLS",
+        "VITE_STUDY_RELEASE",
+    }
+    assert args["VITE_ADMIN_CONTROLS"] == "${ADMIN_CONTROLS_ENABLED:-false}"
+    assert args["VITE_STUDY_RELEASE"] == "${STUDY_RELEASE_ENABLED:-false}"
     assert args["VITE_POST_TEST"] == "${POST_TEST_ENABLED:-false}"
     web = ROOT / "apps" / "web"
     assert "VITE_DEMO_" not in (web / "Dockerfile").read_text()

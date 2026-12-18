@@ -384,7 +384,7 @@ Task = Callable[[AsyncSession], Awaitable[int]]
 def maintenance_tasks(storage: EvidenceStorage) -> list[tuple[str, Task]]:
     from app.studies.followup import scheduled
 
-    enabled = get_settings().is_development and get_settings().studies_enabled
+    enabled = get_settings().studies_active
     return [
         *([("study_followups", scheduled)] if enabled else []),
         ("offline", mark_offline_sessions),
@@ -442,7 +442,7 @@ async def main(argv: list[str] | None = None) -> None:
     jobs = []
     if args.loop and enabled():
         jobs.append(asyncio.create_task(run_queue()))
-    if args.loop and cfg.is_development and cfg.studies_enabled and cfg.study_model_enabled:
+    if args.loop and cfg.studies_active and cfg.study_model_enabled:
         jobs.append(asyncio.create_task(study_worker()))
     try:
         while True:

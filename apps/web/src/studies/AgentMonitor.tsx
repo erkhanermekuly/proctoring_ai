@@ -215,7 +215,7 @@ export default function AgentMonitor() {
       <div className="am-row">
         <h1>
           {t("ИИ-агенты", "ЖИ агенттері", "AI agents")}{" "}
-          <small>DEV · SQL.JOIN.01</small>
+          <small>{import.meta.env.VITE_DEV_INSTANCE === "true" && "DEV · "}SQL.JOIN.01</small>
         </h1>
         <button
           type="button"

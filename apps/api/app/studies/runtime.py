@@ -41,11 +41,7 @@ def record(db, org, uid, scope, agent, result, *, failure=None, model=None, ms=0
 async def choose(task, data, allowed, count, *, timeout=80):
     """A finite language, no tool calls, no free-form generated links or citations."""
     settings = get_settings()
-    if (
-        not settings.is_development
-        or not settings.studies_enabled
-        or not settings.study_model_enabled
-    ):
+    if not settings.studies_active or not settings.study_model_enabled:
         return [], "MODEL_DISABLED", 0
     source = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     if len(source) > 5700 or ai.unsafe(source):
@@ -264,7 +260,7 @@ async def process_run():
     from app.timeutils import utc_now
 
     cfg = get_settings()
-    if not (cfg.is_development and cfg.studies_enabled and cfg.study_model_enabled):
+    if not (cfg.studies_active and cfg.study_model_enabled):
         return False
     factory = get_session_factory()
     async with factory() as db:
