@@ -8,6 +8,8 @@ import { Icon } from "../Icon";
 
 interface LiveViewResponderProps {
   sessionId: string;
+  screenState: string;
+  cameraState: string;
   getStreams: () => LiveStreams;
   /** Кто сейчас смотрит (ФИО проверяющих): окно «Ваша камера» показывает это прямо на видео. */
   onViewers?: (names: string[]) => void;
@@ -18,9 +20,10 @@ interface LiveViewResponderProps {
  * already uses; the video goes directly to the proctor and is not recorded. While someone watches,
  * the student sees who — the view is never hidden from them.
  */
-export function LiveViewResponder({ sessionId, getStreams, onViewers }: LiveViewResponderProps) {
+export function LiveViewResponder({ sessionId, getStreams, onViewers, cameraState, screenState }: LiveViewResponderProps) {
   const { t } = useTranslation();
   const [viewers, setViewers] = useState<string[]>([]);
+  const active = useRef<LiveResponder | null>(null);
   const streamsRef = useRef(getStreams);
   streamsRef.current = getStreams;
   const viewersRef = useRef(onViewers);
@@ -31,6 +34,7 @@ export function LiveViewResponder({ sessionId, getStreams, onViewers }: LiveView
       setViewers(names);
       viewersRef.current?.(names);
     });
+    active.current = responder;
     const onMessage = (event: Event) => {
       const detail = (event as CustomEvent<{ sessionId: string; message: SocketMessage }>).detail;
       if (detail?.sessionId !== sessionId || detail.message.type !== "live.signal") return;
@@ -40,9 +44,14 @@ export function LiveViewResponder({ sessionId, getStreams, onViewers }: LiveView
     window.addEventListener(SESSION_MESSAGE_EVENT, onMessage);
     return () => {
       window.removeEventListener(SESSION_MESSAGE_EVENT, onMessage);
+      active.current = null;
       responder.closeAll();
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    active.current?.refreshStreams();
+  }, [cameraState, screenState]);
 
   if (viewers.length === 0) return null;
   return (

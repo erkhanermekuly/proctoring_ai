@@ -1,3 +1,4 @@
+import { yawProxy } from "./aiProtocol";
 import type { ClientEvent } from "./events";
 
 export type IdentityProbeDecision = "MATCH" | "MISMATCH" | "UNUSABLE" | "UNAVAILABLE";
@@ -9,6 +10,8 @@ export interface IdentityProbeResult {
 }
 
 export interface IdentityFrame {
+  face?: import("./aiProtocol").FaceGeometry | null;
+  screenPose?: import("./screenAttention").ScreenPose;
   faceCount: number;
   quality: number;
   timestampMs: number;
@@ -32,6 +35,7 @@ const MODEL_VERSION = "identity-server-v2";
  * запускает сверку на первом пригодном кадре вне обычного ограничения частоты. */
 export class IdentityMonitor {
   private busy = false;
+  private generation = 0;
   private retryAt = -Infinity;
   private lastProbeAt = -Infinity;
   private sawGap = false;
@@ -40,7 +44,18 @@ export class IdentityMonitor {
   constructor(private readonly options: IdentityMonitorOptions) {}
 
   observe(frame: IdentityFrame): void {
-    if (frame.faceCount !== 1 || frame.quality < (this.options.minQuality ?? 0.3)) {
+    // A clipped face or strong head rotation is unsuitable for identity comparison.
+    // ScreenAttention still processes these frames independently.
+    const box = frame.face?.box;
+    const pose = frame.screenPose;
+    const cropped = box && (box.x <= 0.01 || box.y <= 0.01 || box.x + box.width >= 0.99 || box.y + box.height >= 0.99);
+    const turned = pose
+      ? Math.abs(pose.pitch) >= 17 || Math.abs(pose.yaw) >= 22
+      : Math.abs(yawProxy(frame.face) ?? 0) >= 0.25;
+    if (frame.faceCount !== 1 || frame.quality < (this.options.minQuality ?? 0.3) || cropped || turned) {
+      this.generation++;
+      if (this.emitted) this.options.onMismatchChange?.(false);
+      this.emitted = false;
       this.sawGap = true;
       return;
     }
@@ -49,20 +64,20 @@ export class IdentityMonitor {
     if (!this.sawGap && frame.timestampMs - this.lastProbeAt < 600) return;
     this.sawGap = false;
     this.lastProbeAt = frame.timestampMs;
-    void this.run(frame.timestampMs);
+    void this.run(frame.timestampMs, this.generation);
   }
 
-  private async run(now: number): Promise<void> {
+  private async run(now: number, generation: number): Promise<void> {
     this.busy = true;
     try {
       const blob = await this.options.grabFrame();
-      if (!blob) return;
+      if (!blob || generation !== this.generation) return;
       const result = await this.options.probe(blob);
       if (result.decision === "UNAVAILABLE") {
         this.retryAt = Date.now() + (result.retryAfterMs ?? 2_000);
         return;
       }
-      this.apply(result, now);
+      if (generation === this.generation) this.apply(result, now);
     } catch {
       this.retryAt = Date.now() + 2_000;
     } finally {

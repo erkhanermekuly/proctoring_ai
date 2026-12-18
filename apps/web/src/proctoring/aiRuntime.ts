@@ -69,6 +69,7 @@ export interface ClientAiPipelineOptions {
   /** Подтверждение предметов: длительность и минимальный score. */
   objectConfirmationMs?: number;
   objectMinConfidence?: number;
+  phoneConfirmationMs?: number;
   createWorker?: () => Worker;
   onObservation?: (observation: WorkerObservation) => void;
   onStatus?: (status: PipelineStatus, reason?: string) => void;
@@ -222,6 +223,8 @@ export class ClientAiPipeline {
                 message.models.objects,
                 this.options.objectConfirmationMs ?? DEFAULT_OBJECT_CONFIRMATION_MS,
                 this.options.objectMinConfidence ?? DEFAULT_OBJECT_MIN_CONFIDENCE,
+                undefined,
+                this.options.phoneConfirmationMs,
               )
             : null;
         const episode = this.options.onEpisode;

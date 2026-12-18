@@ -108,20 +108,25 @@ def test_technical_events_form_non_reviewable_incident(
     assert [item["kind"] for item in queue.json()] == ["AUTO"]
 
 
-def test_incident_title_follows_highest_severity(
+def test_phone_is_independent_of_other_high_severity_events(
     client: TestClient, teacher_tokens: dict[str, str], student_tokens: dict[str, str]
 ) -> None:
-    """BUG-19: инцидент с PHONE_DETECTED не называется «Face Missing»."""
     session_id = running_session(client, teacher_tokens, student_tokens)["session_id"]
-    post_events(client, student_tokens, session_id, ai_event(1, "FACE_MISSING"))
-    post_events(client, student_tokens, session_id, ai_event(2, "PHONE_DETECTED"))
-    [incident] = client.get(
+    for seq, kind in enumerate(
+        ["FACE_MISSING", "MULTIPLE_FACES", "PHONE_DETECTED", "MULTIPLE_FACES"], 1
+    ):
+        post_events(client, student_tokens, session_id, ai_event(seq, kind))
+    incidents = client.get(
         f"/api/v1/sessions/{session_id}/incidents", headers=bearer(teacher_tokens)
     ).json()
+    assert len(incidents) == 2
+    by_type = {item["primary_event_type"]: item for item in incidents}
+    assert len(by_type["MULTIPLE_FACES"]["events"]) == 3
+    incident = by_type["PHONE_DETECTED"]
     assert incident["severity"] == "high"
-    assert incident["primary_event_type"] == "PHONE_DETECTED"
+    assert incident["status"] == "NEEDS_REVIEW"
     assert incident["title"] == "Phone Detected"
-    assert [item["event_type"] for item in incident["events"]] == ["FACE_MISSING", "PHONE_DETECTED"]
+    assert [item["event_type"] for item in incident["events"]] == ["PHONE_DETECTED"]
     assert incident["student_name"] and incident["exam_title"]
 
 

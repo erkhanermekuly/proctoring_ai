@@ -63,7 +63,7 @@ export function emptyExamForm(now: Date = new Date()): ExamFormState {
     consentVersion: "1.0",
     requiresCamera: true,
     requiresMicrophone: true,
-    requiresScreenShare: false,
+    requiresScreenShare: true,
     requiresIdentityCheck: true,
     allowedMaterials: "",
     resultsVisibility: "AFTER_GRADING",

@@ -29,6 +29,7 @@ export interface AiDetectors {
 export interface AiPipelineOptions {
   stream: MediaStream;
   detectors?: AiDetectors;
+  objectMinConfidence?: number;
   onEvent: (event: ClientEvent) => void;
   /** Отправленный эпизод (несколько лиц, предмет) всё ещё виден в кадре в момент `at`. */
   onEpisode?: (type: ProctoringEventType, at: number) => void;
@@ -68,6 +69,8 @@ export function startAiPipeline(options: AiPipelineOptions): AiPipelineHandle {
   const pipeline = new ClientAiPipeline({
     source: track,
     detectObjects: detectors.objects,
+    objectMinConfidence: options.objectMinConfidence,
+    phoneConfirmationMs: 0,
     detectFaces: detectors.face,
     detectHeadPose: detectors.headPose,
     emit: (event) => {

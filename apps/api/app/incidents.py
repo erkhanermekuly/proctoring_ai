@@ -94,7 +94,14 @@ async def group_events_into_incidents(
     for event in ordered:
         technical = is_technical_event(event.event_type)
         end = event.ended_at or event.started_at
-        matches = [item for item in pools[technical] if _overlaps(item, event.started_at, end)]
+        # Phone evidence must stay visible even beside other high-severity events.
+        phone = event.event_type == "PHONE_DETECTED"
+        matches = [
+            item
+            for item in pools[technical]
+            if (item.primary_event_type == "PHONE_DETECTED") == phone
+            and _overlaps(item, event.started_at, end)
+        ]
         incident = max(matches, key=lambda item: item.ended_at) if matches else None
         if incident is None:
             incident = ProctoringIncident(

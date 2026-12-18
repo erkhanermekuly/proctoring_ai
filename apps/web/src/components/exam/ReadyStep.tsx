@@ -51,16 +51,13 @@ export function ReadyStep({ sessionId, exam, extraMinutes, questionCount, procto
     setError(null);
     setScreenMissing(false);
     try {
-      // Полноэкранный режим — до окна выбора экрана: оба требуют свежего жеста пользователя.
-      const fullscreen = proctoring.settings?.require_fullscreen ? proctoring.requestFullscreen() : Promise.resolve(true);
-      if (exam.requires_screen_share) {
+      // Each browser prompt needs its own user activation.
+      if (exam.requires_screen_share && proctoring.screen !== "active") {
         const ok = await proctoring.acquireScreen();
-        if (!ok) {
-          setScreenMissing(true);
-          return;
-        }
+        if (!ok) setScreenMissing(true);
+        return;
       }
-      await fullscreen;
+      if (proctoring.settings?.require_fullscreen) await proctoring.requestFullscreen();
       const lifecycle = await api<LifecycleResponse>(`/sessions/${sessionId}/start`, { method: "POST", signal: requestSignal() });
       onStarted(lifecycle);
     } catch (cause) {
@@ -121,7 +118,7 @@ export function ReadyStep({ sessionId, exam, extraMinutes, questionCount, procto
       <div className="student-card-footer">
         <p className="muted small-text">{proctoring.settings?.require_fullscreen ? t("proctoring.ready.fullscreenNotice") : t("delivery.rules.timerNote")}</p>
         <button type="button" className="btn btn-primary btn-lg" data-testid="exam-start" onClick={() => void start()} disabled={busy || blocked}>
-          {busy ? t("exam.ready.starting") : t("exam.ready.start")}
+          {busy ? t("exam.ready.starting") : exam.requires_screen_share && proctoring.screen !== "active" ? t("exam.proctoring.shareScreen") : t("exam.ready.start")}
           <Icon name="chevronRight" size={18} />
         </button>
       </div>

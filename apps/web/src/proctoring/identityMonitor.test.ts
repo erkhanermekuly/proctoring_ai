@@ -15,6 +15,21 @@ function setup(decisions: IdentityProbeDecision[]) {
 }
 
 describe("identity monitor", () => {
+  it("discards a pending mismatch during a tilt and checks again on return", async () => {
+    const emit = vi.fn();
+    const probe = vi.fn(async () => ({ decision: "MISMATCH" as const, similarity: 0.1 }));
+    const monitor = new IdentityMonitor({ emit, probe, grabFrame: async () => new Blob(["x"]) });
+    const frame = { faceCount: 1, quality: 1, timestampMs: 0 };
+    monitor.observe(frame);
+    await Promise.resolve();
+    monitor.observe({ ...frame, timestampMs: 100, screenPose: { pitch: 30, yaw: 0, eyesAway: false } });
+    await Promise.resolve();
+    expect(emit).not.toHaveBeenCalled();
+    monitor.observe({ ...frame, timestampMs: 200 });
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledOnce());
+    expect(probe).toHaveBeenCalledTimes(2);
+  });
+
   it("emits IDENTITY_MISMATCH on the first mismatch without duplicates", async () => {
     const { emit, frame } = setup(["MISMATCH", "MISMATCH", "MISMATCH"]);
     await frame(0);

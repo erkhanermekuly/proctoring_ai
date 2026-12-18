@@ -451,6 +451,7 @@ export class ProctoringController {
     this.ai = startAiPipeline({
       stream,
       detectors: { face, objects, headPose },
+      objectMinConfidence: (this.settings.monitoring?.objectConfidence ?? 60) / 100,
       onEvent: this.emit,
       // Нарушение продолжается: клип evidence покрывает весь эпизод, а не только его начало.
       onEpisode: (type, at) => {
@@ -466,6 +467,8 @@ export class ProctoringController {
         if (this.armed) {
           this.identity?.observe({
             faceCount: observation.faceCount,
+            face: observation.face,
+            screenPose: observation.screenPose,
             quality: observation.quality,
             timestampMs: observation.timestampMs,
           });

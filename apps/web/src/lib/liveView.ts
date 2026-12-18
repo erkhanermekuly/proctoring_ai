@@ -110,7 +110,8 @@ export interface LiveStreams {
 
 /** Answers proctors' requests with the student's camera/screen; one connection per viewer. */
 export class LiveResponder {
-  private readonly peers = new Map<string, { pc: RTCPeerConnection; name: string; pending: RTCIceCandidateInit[] }>();
+  private readonly requests = new Map<string, symbol>();
+  private readonly peers = new Map<string, { pc: RTCPeerConnection; name: string; quality: LiveQuality; pending: RTCIceCandidateInit[] }>();
 
   constructor(
     private readonly sessionId: string,
@@ -132,7 +133,15 @@ export class LiveResponder {
     } else if (signal.kind === "stop") this.close(signal.viewer_id);
   }
 
+  // Only existing, authorized viewers receive a replacement offer.
+  refreshStreams(): void {
+    for (const [id, peer] of [...this.peers]) {
+      void this.start(id, peer.name, peer.quality).catch(() => this.close(id, true));
+    }
+  }
+
   closeAll(): void {
+    this.requests.clear();
     for (const viewer of [...this.peers.keys()]) this.close(viewer, true);
   }
 
@@ -141,6 +150,10 @@ export class LiveResponder {
   }
 
   private async start(viewerId: string, name: string, quality: LiveQuality): Promise<void> {
+    const request = Symbol();
+    this.requests.set(viewerId, request);
+    const config = await liveConfig().catch(() => ({ enabled: true, ice_servers: [] as RTCIceServer[] }));
+    if (this.requests.get(viewerId) !== request) return;
     this.close(viewerId);
     const { camera, screen } = this.getStreams();
     const cameraTracks = camera?.getVideoTracks().filter((track) => track.readyState === "live") ?? [];
@@ -149,9 +162,8 @@ export class LiveResponder {
       await this.send({ viewer_id: viewerId, kind: "unavailable" });
       return;
     }
-    const config = await liveConfig().catch(() => ({ enabled: true, ice_servers: [] as RTCIceServer[] }));
     const pc = new RTCPeerConnection({ iceServers: config.ice_servers });
-    this.peers.set(viewerId, { pc, name, pending: [] });
+    this.peers.set(viewerId, { pc, name, quality, pending: [] });
     this.notify();
     const caps = LIVE_ENCODING[quality];
     const senders: Array<[RTCRtpSender, EncodingCap]> = [
@@ -164,8 +176,15 @@ export class LiveResponder {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "failed" || pc.connectionState === "closed") this.close(viewerId);
     };
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
+    let offer: RTCSessionDescriptionInit;
+    try {
+      offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+    } catch (error) {
+      if (this.peers.get(viewerId)?.pc !== pc) return;
+      throw error;
+    }
+    if (this.peers.get(viewerId)?.pc !== pc) return;
     // Ограничения применяются после согласования кодеков (до этого параметры отправителя пусты).
     for (const [sender, cap] of senders) void capSender(sender, cap);
     await this.send({
@@ -181,6 +200,7 @@ export class LiveResponder {
   }
 
   private close(viewerId: string, notifyViewer = false): void {
+    this.requests.delete(viewerId);
     const peer = this.peers.get(viewerId);
     if (!peer) return;
     this.peers.delete(viewerId);
@@ -268,6 +288,7 @@ export class LiveViewer {
       screen: typeof data.screen === "string" ? data.screen : null,
     };
     this.streams = { camera: null, screen: null };
+    this.callbacks.onStreams(this.streams);
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.pc = pc;
     pc.ontrack = (event) => {
