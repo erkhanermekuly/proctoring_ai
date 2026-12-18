@@ -3,6 +3,8 @@
 import math
 from fractions import Fraction
 
+import numpy as np
+
 
 def wilson(x, n):
     p = x / n
@@ -12,10 +14,62 @@ def wilson(x, n):
     return mid - radius, mid + radius
 
 
+def recommendation_effect(rows):
+    """Complete-case day-30 score difference, by assignment, adjusted for arm and baseline."""
+    assigned = [r for r in rows if r.get("feedback") in {"GENERAL", "TARGET"}]
+    complete = [r for r in assigned if None not in (r.get("practical"), r.get("repeat"))]
+    out = dict(
+        assigned=len(assigned),
+        complete=len(complete),
+        missing=len(assigned) - len(complete),
+        by_assignment={},
+        effect_points=None,
+        ci95=None,
+        method="OLS adjusted for initial practical score and arm; asymptotic HC3 interval",
+    )
+    for mode in ("GENERAL", "TARGET"):
+        n = sum(r["feedback"] == mode for r in assigned)
+        observed = sum(r["feedback"] == mode for r in complete)
+        out["by_assignment"][mode] = dict(assigned=n, complete=observed, missing=n - observed)
+    if not complete:
+        return out
+    arms = sorted({r["arm"] for r in complete})
+    baseline = [r["practical"] for r in complete]
+    # A constant baseline contributes no information beyond the intercept.
+    min_baseline, max_baseline = min(baseline), max(baseline)
+    design = np.array(
+        [
+            [
+                1,
+                r["feedback"] == "TARGET",
+                *([r["practical"]] if min_baseline != max_baseline else []),
+                *(r["arm"] == arm for arm in arms[1:]),
+            ]
+            for r in complete
+        ],
+        dtype=float,
+    )
+    n, k = design.shape
+    if n <= k or np.linalg.matrix_rank(design) < k:
+        return out
+    y = np.array([r["repeat"] for r in complete], dtype=float)
+    inverse = np.linalg.pinv(design)
+    beta = inverse @ y
+    out["effect_points"] = float(beta[1])
+    leverage = np.sum(design * inverse.T, axis=1)
+    if np.any(1 - leverage < 1e-10):
+        return out
+    residual = (y - design @ beta) / (1 - leverage)
+    radius = 1.95996398454 * float(np.linalg.norm(inverse[1] * residual))
+    out["ci95"] = [float(beta[1]) - radius, float(beta[1]) + radius]
+    return out
+
+
 def report(rows):
     if len({r["code"] for r in rows}) != len(rows):
         raise ValueError("DUPLICATE")
     result = {"delta_pp": None, "ci95": None, "n": len(rows)}
+    result["recommendation"] = recommendation_effect(rows)
     rates = {}
     for arm in "ABC":
         group = [r for r in rows if r["arm"] == arm]

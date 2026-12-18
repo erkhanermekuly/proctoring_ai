@@ -34,3 +34,26 @@ def test_versioned_knowledge_set(valid_count, expected):
     assert participant.state == "PREDICTED"
     assert data["prediction"]["valid"] == valid_count
     assert data["prediction"]["K"] == expected
+
+
+def test_followup_effect_uses_assignment_and_reports_missing():
+    from app.studies.analysis import recommendation_effect
+
+    rows = [
+        dict(
+            arm=arm,
+            practical=baseline,
+            feedback=mode,
+            used=False,
+            repeat=baseline + int(mode == "TARGET") + int(arm == "C"),
+        )
+        for arm in "ABC"
+        for baseline in (1, 2, 3)
+        for mode in ("GENERAL", "TARGET")
+    ]
+    rows.append(dict(arm="A", practical=2, feedback="TARGET", repeat=None))
+    result = recommendation_effect(rows)
+    assert result["assigned"] == 19 and result["complete"] == 18
+    assert result["by_assignment"]["TARGET"]["missing"] == 1
+    assert result["effect_points"] == pytest.approx(1)
+    assert result["ci95"] == pytest.approx([1, 1])
