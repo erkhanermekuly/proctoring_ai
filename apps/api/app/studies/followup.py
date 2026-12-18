@@ -22,13 +22,14 @@ def advance(row, now):
         reason = "TIMEOUT_" + row.state
         if row.state in ("TEST", "DIALOGUE"):
             correct = d.get("correct")
+            valid = d.get("valid", int(correct is not None))
             prediction = dict(
                 decision=None,
                 missing=reason,
                 D=None,
-                K=100 * correct if correct is not None else None,
+                K=100 * correct / valid if valid else None,
                 correct=correct,
-                valid=int(correct is not None),
+                valid=valid,
             )
             row.data = {**d, "prediction": prediction, "locked": now.isoformat()}
             row.state = "PREDICTED"
