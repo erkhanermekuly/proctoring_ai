@@ -556,6 +556,9 @@ class ExamSession(Base):
     score_earned: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     score_possible: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     grading_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    processing_profile: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    policy_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     policy_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # Случайная выборка вопросов попытки (NULL — все вопросы экзамена).
