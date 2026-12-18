@@ -374,3 +374,40 @@ def test_review_requires_evidence():
     assert "LEFT JOIN" in check("K01", "KEY_LEAK")["fragment"]
     items["F01"]["ru"] = items["P01"]["ru"]
     assert "P01" in check("F01", "DUPLICATE")["fragment"]
+
+
+async def test_agent_dashboard(
+    studies,
+    admin_tokens,
+    teacher_tokens,
+    student_tokens,
+    proctor_tokens,
+    session_factory,
+    monkeypatch,
+):
+    from app.config import get_settings
+    from app.studies import runtime
+    from tests.conftest import bearer
+
+    path = "/studies/agents/monitor"
+    for tokens in (teacher_tokens, student_tokens, proctor_tokens):
+        assert studies.get(path, headers=bearer(tokens)).status_code == 403
+    async with session_factory() as db:
+        for _ in range(7):
+            runtime.record(
+                db, "org-a", "admin-a", "private-scope", "A02", dict(text="private-answer")
+            )
+        runtime.record(db, "org-b", "admin-a", "private-scope", "A01", {})
+        runtime.record(db, "org-a", "admin-a", "private-scope", "A03", {}, status="QUEUED")
+        await db.commit()
+    res = studies.get(path, headers=bearer(admin_tokens))
+    assert res.status_code == 200 and "no-store" in res.headers["cache-control"]
+    assert "private-" not in res.text and "admin-a" not in res.text
+    rows = res.json()["items"]
+    assert [r["id"] for r in rows] == [f"A{i:02}" for i in range(1, 13)]
+    assert rows[0]["recent"] == [] and rows[0]["counts"] == {}
+    assert rows[1]["counts"] == {"OK": 7} and len(rows[1]["recent"]) == 5
+    assert rows[2]["counts"] == {"QUEUED": 1}
+    assert res.json()["model"] == "disabled"
+    monkeypatch.setattr(get_settings(), "app_env", "production")
+    assert studies.get(path, headers=bearer(admin_tokens)).status_code == 404

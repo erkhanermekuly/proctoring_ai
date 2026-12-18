@@ -9,9 +9,11 @@ import httpx
 
 from app.config import get_settings
 from app.models import uuid_str
+from app.redis_client import get_redis
 from app.studies import agents as ai
 from app.studies.models import AgentRun
 
+PULSE = "studies:queue:last-cycle"
 MODEL = "qwen2.5-3b-q4km-5ee4f07c"
 PROMPT = "sql-rukk-1"
 SCHEMA = "agents-1"
@@ -333,7 +335,13 @@ async def worker():
 
     while True:
         try:
-            if not await process_run():
+            worked = await process_run()
+            try:
+                # One lease lasts 110 seconds. Telemetry must not block processing on Redis failure.
+                await get_redis().set(PULSE, "1", ex=125)
+            except Exception as err:
+                logging.getLogger(__name__).debug("Pulse unavailable (%s)", type(err).__name__)
+            if not worked:
                 await asyncio.sleep(3)
         except Exception as exc:
             logging.getLogger(__name__).warning(
