@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app import email_mfa
 from app.config import get_settings
 from app.db import get_db
 from app.errors import api_error
@@ -43,6 +44,7 @@ class Principal:
     must_change_password: bool = False
     mfa_required: bool = False
     mfa_enabled: bool = False
+    email_verified: bool = False
     face_required: bool = False
     face_enrolled: bool = False
 
@@ -85,11 +87,11 @@ def user_requires_face(user: User) -> bool:
     return any(role.code in required for role in user.roles)
 
 
-def account_setup_code(user: User) -> str | None:
+def account_setup_code(user: User, *, email_verified: bool = False) -> str | None:
     """Код незавершённой настройки учётной записи пользователя или None."""
     if user.must_change_password:
         return PASSWORD_CHANGE_REQUIRED
-    if user.mfa_enabled_at is None and user_requires_mfa(user):
+    if not email_verified and user.mfa_enabled_at is None and user_requires_mfa(user):
         return MFA_ENROLLMENT_REQUIRED
     if user.face_enrolled_at is None and user_requires_face(user):
         return FACE_ENROLLMENT_REQUIRED
@@ -123,6 +125,9 @@ async def load_principal_from_claims(
         or user.token_version != claims.get("ver")
     ):
         return None
+    email_verified = claims.get("email_verified") is True
+    if email_mfa.eligible(user) and not email_verified:
+        return None
     permissions = frozenset(
         permission.code for role in user.roles for permission in role.permissions
     )
@@ -132,7 +137,8 @@ async def load_principal_from_claims(
         permissions=permissions,
         must_change_password=bool(user.must_change_password),
         mfa_required=user_requires_mfa(user),
-        mfa_enabled=user.mfa_enabled_at is not None,
+        mfa_enabled=user.mfa_enabled_at is not None or email_verified,
+        email_verified=email_verified,
         face_required=user_requires_face(user),
         face_enrolled=user.face_enrolled_at is not None,
     )

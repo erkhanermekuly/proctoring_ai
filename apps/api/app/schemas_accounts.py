@@ -12,9 +12,15 @@ class MfaChallengeResponse(BaseModel):
     """Ответ /auth/login при включённой MFA: токенов и cookie нет, нужен второй шаг."""
 
     mfa_required: Literal[True] = True
+    email_challenge: bool = False
     mfa_token: str
     mfa_expires_at: datetime
     expires_in: int
+
+
+class EmailChallengeRequest(BaseModel):
+    mfa_token: str = Field(min_length=20, max_length=2048)
+    email: str = Field(min_length=3, max_length=254)
 
 
 class MfaVerifyRequest(BaseModel):

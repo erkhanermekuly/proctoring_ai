@@ -121,7 +121,12 @@ async def change_password(
     user.token_version = int(user.token_version or 0) + 1
     await revoke_refresh_tokens(db, user.id)
     return await start_session(
-        db, response, user, request, action="account.password_changed", audit_values=None
+        db,
+        response,
+        user,
+        request,
+        action="account.password_changed",
+        email_verified=principal.email_verified,
     )
 
 

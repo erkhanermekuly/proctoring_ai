@@ -133,6 +133,7 @@ def create_token_pair(
     organization_id: str,
     token_version: int,
     family_id: str | None = None,
+    email_verified: bool = False,
 ) -> TokenPair:
     settings = get_settings()
     now = datetime.now(UTC)
@@ -148,6 +149,8 @@ def create_token_pair(
         "iss": settings.jwt_issuer,
         "iat": now,
     }
+    if email_verified:
+        common["email_verified"] = True
     access = jwt.encode(
         {**common, "type": "access", "jti": access_jti, "exp": access_exp},
         settings.jwt_secret,
@@ -168,7 +171,9 @@ def create_token_pair(
     return TokenPair(access, refresh, access_exp, refresh_exp, refresh_jti, family)
 
 
-def create_mfa_challenge(*, user_id: str, organization_id: str, token_version: int) -> MfaChallenge:
+def create_mfa_challenge(
+    *, user_id: str, organization_id: str, token_version: int, email: bool = False
+) -> MfaChallenge:
     """Токен второго шага входа: не даёт доступа к API (тип ``mfa``), живёт 5 минут."""
     settings = get_settings()
     now = datetime.now(UTC)
@@ -183,6 +188,7 @@ def create_mfa_challenge(*, user_id: str, organization_id: str, token_version: i
             "iat": now,
             "exp": expires_at,
             "type": "mfa",
+            "email_challenge": email,
             "jti": jti,
         },
         settings.jwt_secret,

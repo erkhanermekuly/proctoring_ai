@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     app_env: str = "development"
     studies_enabled: bool = False
     study_model_enabled: bool = False
+    dev_email_mailbox: bool = False
+    admin_smtp_host: str = ""
+    admin_smtp_port: int = Field(587, ge=1, le=65535)
+    admin_smtp_from: str = ""
+    admin_smtp_user: str = ""
+    admin_smtp_password: str = Field("", repr=False)
     post_test_enabled: bool = False
     app_version: str = "0.1.0"
     api_prefix: str = "/api/v1"

@@ -77,11 +77,15 @@ def clear_session_cookies(response: Response) -> None:
     )
 
 
-def token_response(pair: TokenPair, user: User | None = None) -> TokenResponse:
+def token_response(
+    pair: TokenPair, user: User | None = None, *, email_verified: bool = False
+) -> TokenResponse:
     return TokenResponse(
         access_token=pair.access_token,
         expires_in=pair.access_expires_in,
-        setup_required=account_setup_code(user) if user is not None else None,
+        setup_required=account_setup_code(user, email_verified=email_verified)
+        if user is not None
+        else None,
         access_expires_at=pair.access_expires_at,
         refresh_expires_at=pair.refresh_expires_at,
     )
@@ -105,13 +109,17 @@ async def start_session(
     user: User,
     request: Request | None,
     *,
+    email_verified: bool = False,
     action: str = "auth.login_succeeded",
     audit_values: dict[str, Any] | None = None,
 ) -> TokenResponse:
     """Новая семья refresh-токенов + cookie + аудит + last_login_at; фиксирует транзакцию."""
     user_id, organization_id = user.id, user.organization_id
     pair = create_token_pair(
-        user_id=user_id, organization_id=organization_id, token_version=user.token_version
+        user_id=user_id,
+        organization_id=organization_id,
+        token_version=user.token_version,
+        email_verified=email_verified,
     )
     persist_pair(db, user_id, pair)
     user.last_login_at = utc_now()
@@ -127,7 +135,7 @@ async def start_session(
     )
     await db.commit()
     set_session_cookies(response, pair)
-    return token_response(pair, user)
+    return token_response(pair, user, email_verified=email_verified)
 
 
 async def revoke_refresh_tokens(
