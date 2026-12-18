@@ -213,7 +213,7 @@ async def create_session(
     ):
         raise api_error(409, "POLICY_CONFLICT", "Disable recording and Live View for this pilot")
     version = "local-1" if profile == "LOCAL_ONLY" else "server-1"
-    snapshot.update(processing_profile=profile, policy_version=version)
+    snapshot.update(processing_profile=profile, processing_policy_version=version)
     session = ExamSession(
         id=session_id,
         organization_id=principal.organization_id,

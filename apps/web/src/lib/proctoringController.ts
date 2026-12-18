@@ -84,7 +84,7 @@ export class ProctoringController {
   private frameGrabber: ReturnType<typeof createFrameGrabber> | null = null;
   private audio: AudioMonitorHandle | null = null;
   private alerts = new CameraAlertTracker();
-  private readonly evidence: EvidenceSession;
+  private evidence: EvidenceSession | null = null;
   private readonly reported = new Set<string>();
   private timers: Array<ReturnType<typeof setInterval>> = [];
 
@@ -96,7 +96,6 @@ export class ProctoringController {
   ) {
     this.settingsKnown = Boolean(settings);
     this.settings = normalizeSettings(settings ?? null);
-    this.evidence = new EvidenceSession(sessionId);
     // Без камеры анализ изображения не нужен по условиям экзамена — это не сбой браузера.
     const ai: Pick<ProctoringState, "ai" | "aiReason"> = !policy.requiresCamera
       ? { ai: "not_required", aiReason: "CAMERA_NOT_REQUIRED" }
@@ -134,6 +133,8 @@ export class ProctoringController {
       if (this.stopped) return;
       this.update({ settings: this.settings });
     }
+    if (this.stopped || this.settings.processing_profile !== "SERVER_ASSISTED") return;
+    this.evidence ??= new EvidenceSession(this.sessionId);
     const feedback = this.settings.monitoring;
     if (feedback) this.alerts = new CameraAlertTracker({
       showMs: feedback.delay, clearMs: feedback.clearMs,
@@ -153,12 +154,12 @@ export class ProctoringController {
     if (this.policy.requiresMicrophone) await this.startMicrophone();
     if (this.stopped) return;
     this.timers.push(setInterval(() => flushEvents(this.sessionId).catch(noop), EVENT_FLUSH_MS));
-    this.timers.push(setInterval(() => void this.evidence.flushUploads(), EVIDENCE_FLUSH_MS));
+    this.timers.push(setInterval(() => void this.evidence?.flushUploads(), EVIDENCE_FLUSH_MS));
     this.timers.push(setInterval(() => this.pollFps(), FPS_POLL_MS));
-    const online = () => void this.evidence.flushUploads();
+    const online = () => void this.evidence?.flushUploads();
     window.addEventListener("online", online);
     this.cleanups.push(() => window.removeEventListener("online", online));
-    void this.evidence.flushUploads();
+    void this.evidence?.flushUploads();
     this.publish();
   }
 
@@ -166,7 +167,7 @@ export class ProctoringController {
   setArmed(armed: boolean): void {
     const wasArmed = this.armed;
     this.armed = armed;
-    if (!armed || wasArmed || this.stopped) return;
+    if (!armed || wasArmed || this.stopped || !this.evidence) return;
     flushEvents(this.sessionId).catch(noop);
     // Arming happens from the "start exam" gesture: AudioContext may resume now.
     void this.audio?.resume();
@@ -197,12 +198,13 @@ export class ProctoringController {
   }
 
   async flush(): Promise<void> {
-    if (!this.stopped) await this.evidence.flushForSubmit();
+    if (!this.stopped) await this.evidence?.flushForSubmit();
   }
 
   /** Must be called from a user gesture (getDisplayMedia requires transient activation). */
   async acquireScreen(): Promise<boolean> {
     if (this.stopped || !this.policy.requiresScreenShare) return !this.policy.requiresScreenShare;
+    if (!this.evidence) return false;
     stopStream(this.screenStream);
     this.screenStream = null;
     try {
@@ -235,6 +237,7 @@ export class ProctoringController {
       await this.start();
       return this.state.camera === "active";
     }
+    if (!this.evidence) return false;
     this.releaseCamera();
     this.reported.delete("camera");
     return this.startCamera();
@@ -247,6 +250,7 @@ export class ProctoringController {
       await this.start();
       if (!this.settingsKnown || this.stopped) return false;
     }
+    if (!this.evidence) return false;
     if (this.policy.requiresCamera && this.state.camera !== "active") await this.reconnectCamera();
     if (this.policy.requiresMicrophone && this.state.microphone !== "active") {
       this.audio?.stop();
@@ -277,7 +281,7 @@ export class ProctoringController {
     });
     this.cleanups = [];
     this.cameraCleanups = [];
-    this.evidence.stop();
+    this.evidence?.stop();
     this.ai?.stop();
     this.ai = null;
     this.identity = null;
@@ -291,6 +295,7 @@ export class ProctoringController {
     this.cameraStream = null;
     this.microphoneStream = null;
     this.screenStream = null;
+    if (!this.evidence) return;
     flushEvents(this.sessionId).catch(noop);
   }
 
@@ -327,7 +332,7 @@ export class ProctoringController {
     queueEvent(this.sessionId, event)
       .then((queued) => {
         if (!EVIDENCE_TRIGGERS.has(event.event_type)) return;
-        if (queued.client_id) this.evidence.trigger(`c:${queued.client_id}`, event.event_type);
+        if (queued.client_id) this.evidence?.trigger(`c:${queued.client_id}`, event.event_type);
         flushEvents(this.sessionId).catch(noop);
       })
       .catch(noop);
@@ -346,7 +351,7 @@ export class ProctoringController {
     this.identity = null;
     this.frameGrabber?.close();
     this.frameGrabber = null;
-    void this.evidence.detach();
+    void this.evidence?.detach();
     this.update({
       camera: "inactive",
       cameraIssue: wasActive ? "lost" : (this.state.cameraIssue ?? (this.armed ? "unavailable" : null)),
@@ -375,7 +380,7 @@ export class ProctoringController {
     this.identity = null;
     this.frameGrabber?.close();
     this.frameGrabber = null;
-    void this.evidence.detach();
+    void this.evidence?.detach();
     stopStream(this.cameraStream);
     this.cameraStream = null;
   }
@@ -408,9 +413,9 @@ export class ProctoringController {
     this.cameraStream = stream;
     stream.getVideoTracks().forEach((track) => this.cameraCleanups.push(monitorMediaTrack(track, "camera", this.emit)));
     this.update({ camera: "active", cameraIssue: null });
-    await this.evidence.attach(stream, () => !this.stopped && this.cameraStream === stream);
+    await this.evidence?.attach(stream, () => !this.stopped && this.cameraStream === stream);
     if (this.settings.full_recording) {
-      this.evidence.enableFullRecording(this.settings.recording_video_bps ?? DEFAULT_RECORDING_BPS, () => this.recordingStream());
+      this.evidence?.enableFullRecording(this.settings.recording_video_bps ?? DEFAULT_RECORDING_BPS, () => this.recordingStream());
     }
     // stop() или переподключение во время запуска записи: AI не запускается (утечка воркера).
     if (this.stopped || this.cameraStream !== stream) return false;
@@ -455,7 +460,7 @@ export class ProctoringController {
       onEvent: this.emit,
       // Нарушение продолжается: клип evidence покрывает весь эпизод, а не только его начало.
       onEpisode: (type, at) => {
-        if (this.armed && this.records(type) && EVIDENCE_TRIGGERS.has(type)) this.evidence.extend(type, at);
+        if (this.armed && this.records(type) && EVIDENCE_TRIGGERS.has(type)) this.evidence?.extend(type, at);
       },
       onStatus: (ai, reason) => {
         if (ai !== "active") this.clearAlerts();
@@ -505,7 +510,7 @@ export class ProctoringController {
       },
       grabFrame: grabber.grab,
       onActive: (at) => {
-        if (this.armed && this.identity === monitor) this.evidence.extend("IDENTITY_MISMATCH", at);
+        if (this.armed && this.identity === monitor) this.evidence?.extend("IDENTITY_MISMATCH", at);
       },
       probe: async (frame) => {
         const response = await apiFetch(`${API_BASE}/sessions/${this.sessionId}/identity-probe`, {

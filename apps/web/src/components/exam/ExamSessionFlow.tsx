@@ -52,6 +52,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
   const session = useExamSession(sessionId, { sensorsRef });
   const running = RUNNING_STATUSES.has(session.status);
   const finished = FINISHED_STATUSES.has(session.status);
+  const serverAssisted = session.detail?.proctoring?.processing_profile === "SERVER_ASSISTED";
   const proctoring = useProctoring(
     sessionId,
     {
@@ -59,7 +60,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
       requiresMicrophone: exam.requires_microphone,
       requiresScreenShare: exam.requires_screen_share,
     },
-    session.status === "READY" || running,
+    serverAssisted && (session.status === "READY" || running),
     running,
     session.detail?.proctoring,
   );
@@ -104,6 +105,15 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
   const detail = session.detail;
   const extraMinutes = detail?.extra_time_minutes ?? assignment.extra_time_minutes ?? 0;
   const subtitle = examSubtitle(t, i18n.language, exam, extraMinutes, detail?.exam.question_count);
+
+  if (detail && !serverAssisted) {
+    return <main className="student-flow">
+      <StudentHeader title={exam.title} onBack={onExit} />
+      <Alert tone="warning">{t(detail.proctoring?.processing_profile === "LOCAL_ONLY"
+        ? "processingPolicy.pilotPaused" : "processingPolicy.unavailable")}</Alert>
+      <button type="button" onClick={() => void session.reload()}>{t("processingPolicy.retry")}</button>
+    </main>;
+  }
 
   if (detail && step === "inProgress") {
     if (refreshing) {
