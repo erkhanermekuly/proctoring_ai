@@ -1,0 +1,104 @@
+.post-test {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.post-test :is(h3, p) {
+  margin: 0;
+}
+.post-test .post-test-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.post-test-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.post-test-head label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.post-test-head input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.post-test form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.post-test-track {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.post-test-track span {
+  height: 4px;
+  background: var(--line);
+}
+.post-test-track span[data-active="true"] {
+  background: var(--accent);
+}
+.post-test-num {
+  font-size: 14px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.post-test .post-test-question {
+  margin-top: 6px;
+  color: var(--text);
+  font-size: clamp(17px, 2.4vw, 21px);
+  line-height: 1.45;
+  font-weight: 500;
+}
+.post-test form button {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.post-test-reply {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  min-width: 0;
+}
+.post-test-reply textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 90px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-bottom-color: var(--muted);
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+}
+.post-test summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.post-test details p {
+  margin-top: 8px;
+  white-space: pre-wrap;
+}
+.post-test details div {
+  margin-top: 12px;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}

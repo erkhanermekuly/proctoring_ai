@@ -1,3 +1,4 @@
+import { api as pilotRequest } from "../api";
 /**
  * Событийная запись evidence попытки (ТЗ §16): зашифрованный кольцевой буфер над видеопотоком
  * камеры, клипы вокруг триггеров (с объединением близких), очередь загрузки и досылка после
@@ -43,6 +44,12 @@ export class EvidenceSession {
       postMs: EVIDENCE_POST_MS,
       maxClipMs: MAX_CLIP_MS,
       getBuffer: () => this.buffer,
+      onFailure: (item, reason) => {
+        if (import.meta.env.VITE_DEV_INSTANCE !== "true") return;
+        void pilotRequest("/studies/technical", { method: "POST", body: JSON.stringify({
+          session_id: sessionId, reason, event_id: item.triggerIds[0], idempotency_key: uuid(), expected_version: 0,
+        }) }).catch(() => undefined);
+      },
       store: (window, blob, codec, types) => this.store(window, blob, codec, types),
     });
   }

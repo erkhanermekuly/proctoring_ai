@@ -11,6 +11,9 @@ DEVELOPMENT_MYSQL_PASSWORD = "change-me"  # noqa: S105
 class Settings(BaseSettings):
     app_name: str = "Proctoring API"
     app_env: str = "development"
+    studies_enabled: bool = False
+    study_model_enabled: bool = False
+    post_test_enabled: bool = False
     app_version: str = "0.1.0"
     api_prefix: str = "/api/v1"
     database_url: str = (

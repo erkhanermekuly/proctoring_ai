@@ -7,12 +7,13 @@
  * Гистерезис: предупреждение появляется после короткого подтверждения и держится, пока
  * условие не пропадёт на `clearMs` — надпись не мигает от одиночных кадров.
  */
+import { ScreenAttention } from "./screenAttention";
 import type { WorkerObservation } from "./aiProtocol";
 
-export type CameraAlert = "identity_mismatch" | "multiple_faces" | "phone" | "book" | "no_face" | "dark";
+export type CameraAlert = "identity_mismatch" | "multiple_faces" | "phone" | "book" | "no_face" | "dark" | "look_away";
 
 /** Порядок показа: самое серьёзное — первым. */
-export const CAMERA_ALERT_ORDER: readonly CameraAlert[] = ["multiple_faces", "identity_mismatch", "phone", "book", "no_face", "dark"];
+export const CAMERA_ALERT_ORDER: readonly CameraAlert[] = ["multiple_faces", "identity_mismatch", "phone", "book", "no_face", "dark", "look_away"];
 
 export interface CameraAlertOptions {
   /** Сколько условие должно держаться, чтобы предупреждение появилось. */
@@ -32,9 +33,10 @@ const DEFAULT_SHOW_MS: Record<CameraAlert, number> = {
   book: 0,
   no_face: 1_000,
   dark: 1_500,
+  look_away: 0,
 };
 
-type Observation = Pick<WorkerObservation, "faceCount" | "quality" | "objects" | "objectsChecked" | "timestampMs">;
+type Observation = Pick<WorkerObservation, "faceCount" | "quality" | "objects" | "objectsChecked" | "timestampMs" | "screenPose">;
 
 interface Track {
   since: number | null;
@@ -43,6 +45,7 @@ interface Track {
 }
 
 export class CameraAlertTracker {
+  private attention = new ScreenAttention();
   private readonly tracks = new Map<CameraAlert, Track>();
   private readonly showMs: Record<CameraAlert, number>;
   private readonly clearMs: number;
@@ -61,6 +64,9 @@ export class CameraAlertTracker {
   observe(observation: Observation): CameraAlert[] {
     const now = observation.timestampMs;
     const dark = observation.quality < this.minQuality;
+    this.tracks.get("look_away")!.shown = this.attention.observe(
+      !dark && observation.faceCount === 1 ? observation.screenPose : undefined, now,
+    );
     this.step("dark", dark, now);
     // В тёмном кадре лица не видны не потому, что человека нет: оценка лиц пропускается.
     if (!dark) {
@@ -86,6 +92,7 @@ export class CameraAlertTracker {
   }
 
   reset(): void {
+    this.attention = new ScreenAttention();
     for (const track of this.tracks.values()) {
       track.since = null;
       track.lastSeen = null;

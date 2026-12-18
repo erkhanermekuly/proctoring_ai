@@ -1,0 +1,53 @@
+# Disposable DEV-only directory. No university credentials or external connectivity.
+services:
+  directory:
+    image: kazutb-dev-ad:dev
+    build: ./dev-ad
+    hostname: dc
+    restart: always
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /run:size=256m
+    environment:
+      LAB_READER: ${LAB_READER:?Initialize the test directory}
+      LAB_LOGIN: ${LAB_LOGIN:?Initialize the test directory}
+    volumes:
+      - ../../.ops/dev-ad/certs:/certs:ro
+    networks:
+      directory:
+        aliases: [dc.ad.dev.example.edu]
+    healthcheck:
+      test: ["CMD-SHELL", "LDAPTLS_CACERT=/certs/dc.crt ldapsearch -x -H ldaps://dc.ad.dev.example.edu -s base -b '' defaultNamingContext | grep -q 'DC=ad,DC=dev,DC=example,DC=edu'"]
+      interval: 15s
+      timeout: 6s
+      start_period: 45s
+      retries: 4
+    deploy:
+      resources:
+        limits:
+          cpus: "0.65"
+          memory: 512M
+          pids: 100
+  api:
+    depends_on:
+      directory:
+        condition: service_healthy
+    networks:
+      directory: {}
+    volumes:
+      - ../../.ops/dev-ad/certs/dc.crt:/etc/proctoring/dev-ad.crt:ro
+    environment:
+      AD_HOST: dc.ad.dev.example.edu
+      AD_PORT: "636"
+      AD_CA_CERT_FILE: /etc/proctoring/dev-ad.crt
+      AD_BASE_DN: DC=ad,DC=dev,DC=example,DC=edu
+      AD_STUDENT_DN: OU=Students,DC=ad,DC=dev,DC=example,DC=edu
+      AD_TEACHER_DN: OU=Teachers,DC=ad,DC=dev,DC=example,DC=edu
+      AD_BIND_DN: reader@ad.dev.example.edu
+      AD_BIND_PASSWORD: ${LAB_READER:?Initialize the test directory}
+      AD_USER_FILTER: ""
+      AD_EMAIL_DOMAIN: ad.dev.example.edu
+      AD_ORGANIZATION_SLUG: university
+networks:
+  directory:
+    internal: true

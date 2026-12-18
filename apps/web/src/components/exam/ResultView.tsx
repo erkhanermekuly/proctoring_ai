@@ -4,6 +4,7 @@ import { formatDateTime, formatNumber } from "../../lib/format";
 import { lmsReturnUrl } from "../../lib/lmsLaunch";
 import type { SessionDetail } from "../../lib/types";
 import { Icon } from "../Icon";
+import { PostTest } from "../results/PostTest";
 import { StatusBadge } from "../StatusBadge";
 import "../../styles/student.css";
 import "../../styles/result-score.css";
@@ -51,6 +52,9 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
           <p>{status === "TERMINATED" ? t("delivery.result.terminated") : t("delivery.result.thanks")}</p>
         </div>
       </div>
+      {(import.meta.env.VITE_POST_TEST === "true" || import.meta.env.VITE_DEV_INSTANCE === "true") && status === "COMPLETED" && (
+        <PostTest key={session.id} sessionId={session.id} />
+      )}
       {percent !== null && (
         <div className="result-score" role="status">
           <span className="result-score-percent">{formatNumber(percent, i18n.language)}%</span>

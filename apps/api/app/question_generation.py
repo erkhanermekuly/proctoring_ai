@@ -90,7 +90,9 @@ PROMPTS: dict[str, dict[str, str]] = {
             '"options": ["вариант 1", "вариант 2", "вариант 3", "вариант 4"], "correct": 0}}]}}, '
             "где correct — номер правильного варианта от 0 до 3."
         ),
-        "avoid": "Не повторяй уже имеющиеся вопросы:\n{items}\n",
+        "avoid": "Уже использованные задания (исключить):\n{items}\n"
+        "Выбери другие подтемы и новые примеры. Не копируй задания из списка. "
+        "Пиши сразу условие без нумерации и служебных подписей.\n",
     },
     "kk": {
         "system": (
@@ -161,6 +163,21 @@ def is_enabled(settings: Settings | None = None) -> bool:
 
 def normalize_text(value: str) -> str:
     return re.sub(r"\s+", " ", value).strip().casefold()
+
+
+def clean_prompt(value: str) -> str:
+    """Discard model-generated labels, preserving mathematical signs and numbers."""
+    return re.sub(
+        r"^(?:(?:текст вопроса|вопрос|question(?: text)?|сұрақ(?: мәтіні)?)"
+        r"(?:\s*№?\s*\d+)?\s*:\s*)+",
+        "",
+        re.sub(r"\s+", " ", value).strip(),
+        flags=re.IGNORECASE,
+    )
+
+
+def prompt_key(value: str) -> str:
+    return normalize_text(clean_prompt(value)).rstrip(" .?")
 
 
 def build_messages(topic: str, language: str, count: int, avoid: list[str]) -> list[dict]:
@@ -284,7 +301,7 @@ def _parse_item(item: Any) -> GeneratedQuestion | None:
     options = item.get("options")
     if not isinstance(prompt, str) or not isinstance(options, list):
         return None
-    prompt = re.sub(r"\s+", " ", prompt).strip()
+    prompt = clean_prompt(prompt)
     if not 5 <= len(prompt) <= 2000:
         return None
     texts = [re.sub(r"\s+", " ", str(option)).strip() for option in options]
@@ -532,7 +549,7 @@ async def run_job(
                 await finish(db, job, "NOT_CONFIGURED: AI generation is not configured")
                 return
             existing = await bank_prompts(db, job.bank_id)
-            seen = {normalize_text(prompt) for prompt in existing}
+            seen = {prompt_key(prompt) for prompt in existing}
             # Что перечислить модели «не повторяй»: банк — только если это разрешено настройкой.
             known = list(existing) if settings.ai_questions_send_bank_questions else []
             failures = 0
@@ -560,7 +577,7 @@ async def run_job(
                     continue
                 fresh: list[GeneratedQuestion] = []
                 for question in batch:
-                    key = normalize_text(question.prompt)
+                    key = prompt_key(question.prompt)
                     if key in seen:
                         continue
                     seen.add(key)

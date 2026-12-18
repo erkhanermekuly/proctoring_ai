@@ -382,7 +382,11 @@ Task = Callable[[AsyncSession], Awaitable[int]]
 
 
 def maintenance_tasks(storage: EvidenceStorage) -> list[tuple[str, Task]]:
+    from app.studies.followup import scheduled
+
+    enabled = get_settings().is_development and get_settings().studies_enabled
     return [
+        *([("study_followups", scheduled)] if enabled else []),
         ("offline", mark_offline_sessions),
         ("finalized", finalize_expired_sessions),
         ("terminated", apply_offline_policy),
@@ -430,6 +434,16 @@ async def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--interval", type=int, default=60, help="seconds between cycles")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # Inference is an independent coroutine. A slow model must never delay expiry or grading.
+    from app.post_test import enabled, run_queue
+    from app.studies.runtime import worker as study_worker
+
+    cfg = get_settings()
+    jobs = []
+    if args.loop and enabled():
+        jobs.append(asyncio.create_task(run_queue()))
+    if args.loop and cfg.is_development and cfg.studies_enabled and cfg.study_model_enabled:
+        jobs.append(asyncio.create_task(study_worker()))
     try:
         while True:
             started = time.monotonic()
@@ -447,6 +461,9 @@ async def main(argv: list[str] | None = None) -> None:
                 break
             await asyncio.sleep(max(5, args.interval))
     finally:
+        for job in jobs:
+            job.cancel()
+        await asyncio.gather(*jobs, return_exceptions=True)
         await close_redis()
         await engine.dispose()
 

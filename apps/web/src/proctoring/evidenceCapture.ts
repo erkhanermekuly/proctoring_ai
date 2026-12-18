@@ -15,6 +15,7 @@ export interface CaptureOptions {
   getBuffer: () => EncryptedEvidenceRingBuffer | null;
   /** Сохраняет готовый клип (в очередь загрузки). */
   store: (window: EvidenceWindow, blob: Blob, codec: string, eventTypes: string[]) => Promise<void>;
+  onFailure?: (item: EvidenceWindow, reason: "NO_BUFFER" | "EMPTY" | "EXTRACT" | "QUEUE") => void;
   now?: () => number;
 }
 
@@ -88,13 +89,16 @@ export class EvidenceCapture {
     const due = this.pending.filter((item) => force || item.endedAt <= now);
     this.pending = this.pending.filter((item) => !due.includes(item));
     const buffer = this.options.getBuffer();
-    const tasks = due.map((item) => {
-      if (!buffer) return Promise.resolve();
+    const tasks = due.map(async (item) => {
+      if (!buffer) return this.options.onFailure?.(item, "NO_BUFFER");
       const endedAt = Math.min(item.endedAt, now);
-      const extraction = buffer.extract(item.startedAt, 0, Math.max(1, endedAt - item.startedAt));
-      return extraction
-        .then((blob) => (blob.size > 0 ? this.options.store({ ...item, endedAt }, blob, buffer.codec, item.eventTypes) : undefined))
-        .catch(() => undefined);
+      let blob: Blob;
+      try {
+        blob = await buffer.extract(item.startedAt, 0, Math.max(1, endedAt - item.startedAt));
+      } catch { return this.options.onFailure?.(item, "EXTRACT"); }
+      if (!blob.size) return this.options.onFailure?.(item, "EMPTY");
+      try { await this.options.store({ ...item, endedAt }, blob, buffer.codec, item.eventTypes); }
+      catch { this.options.onFailure?.(item, "QUEUE"); }
     });
     this.schedule();
     return Promise.all(tasks).then(() => undefined);

@@ -5,6 +5,7 @@ import { formatDateTime, formatNumber } from "../../lib/format";
 import type { MyResult } from "../../lib/types/exams";
 import { StudentAppeals } from "../appeals/StudentAppeals";
 import { StatusBadge } from "../StatusBadge";
+import { PostTest } from "./PostTest";
 import { ResultReview } from "./ResultReview";
 
 const FINISHED = new Set(["COMPLETED", "TERMINATED"]);
@@ -48,6 +49,9 @@ export function ResultCard({ result }: { result: MyResult }) {
           </>
         )}
       </dl>
+      {(import.meta.env.VITE_POST_TEST === "true" || import.meta.env.VITE_DEV_INSTANCE === "true") && result.status === "COMPLETED" && (
+        <PostTest sessionId={result.session_id} collapsed />
+      )}
       {reviewable && (
         <div className="button-row">
           <button type="button" className="secondary small" aria-expanded={reviewOpen} onClick={() => setReviewOpen((open) => !open)}>

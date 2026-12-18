@@ -153,6 +153,7 @@ export class ClientAiPipeline {
       type: "init",
       backend,
       objects: this.options.detectObjects ?? true,
+      headPose: this.options.detectHeadPose ?? false,
     } satisfies AiWorkerRequest);
   }
 
@@ -259,6 +260,7 @@ export class ClientAiPipeline {
         this.options.onObservation?.({
           faceCount: message.faceCount,
           face: message.face ?? null,
+          screenPose: message.screenPose,
           confidence: message.confidence,
           quality: message.quality,
           objects: message.objects ?? [],

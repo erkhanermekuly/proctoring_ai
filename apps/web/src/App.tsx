@@ -33,7 +33,10 @@ const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ defa
 const StudentExam = lazy(() => import("./pages/StudentExam").then((m) => ({ default: m.StudentExam })));
 const UsersPage = lazy(() => import("./pages/UsersPage").then((m) => ({ default: m.UsersPage })));
 
+const Pilot = lazy(() => import("./studies/Pilot"));
+
 type View =
+  | "studies"
   | "overview"
   | "exam"
   | "results"
@@ -64,7 +67,7 @@ export function App() {
 }
 
 function AppContent() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const examMode = useExamMode();
   const [phase, setPhase] = useState<Phase>("booting");
   const [user, setUser] = useState<User | null>(null);
@@ -156,6 +159,9 @@ function AppContent() {
     const teacherOnly = hasRole(user, "TEACHER") && !hasRole(user, "ADMINISTRATOR");
     const all: Array<NavItem<View> & { show: boolean }> = [
       { id: "overview", icon: "overview", label: t("nav.overview"), show: true },
+      { id: "studies", icon: "analytics", label: i18n.language.startsWith("kk") ? "Зерттеу" : i18n.language.startsWith("en") ? "Research" : "Исследование",
+        show: import.meta.env.VITE_DEV_INSTANCE === "true" && user.roles.filter(r => ["TEACHER", "ADMINISTRATOR", "STUDENT", "EXAM_COMMITTEE", "PROCTOR"].includes(r.code)).length === 1 &&
+          (!user.roles.some(r => r.code === "EXAM_COMMITTEE") || user.roles.length === 1) },
       // Разделы студента — только для роли STUDENT (у администратора есть все права, но
       // сдавать экзамены он не должен видеть в меню).
       { id: "exam", icon: "exams", label: t("nav.exam"), show: hasRole(user, "STUDENT") && can(user, PERMISSIONS.sessionsSelf) },
@@ -185,7 +191,7 @@ function AppContent() {
       { id: "account", icon: "account", label: t("nav.account"), show: true },
     ];
     return all.filter((item) => item.show).map(({ show: _show, ...item }) => item);
-  }, [user, t]);
+  }, [user, t, i18n.language]);
 
   const activeView: View = items.some((item) => item.id === view) ? view : "overview";
   const navigation = useMemo(
@@ -275,6 +281,7 @@ function AppContent() {
           {activeView === "users" && <UsersPage user={user} />}
           {activeView === "audit" && <AuditPage />}
           {activeView === "policies" && <PoliciesPage />}
+          {activeView === "studies" && <Pilot key={user.id} uid={user.id} />}
           {activeView === "reports" && <ReportsPage />}
           {activeView === "integrations" && <IntegrationsPage />}
           {activeView === "account" && <AccountPage />}

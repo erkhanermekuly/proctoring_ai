@@ -24,6 +24,7 @@ from app.schemas_delivery import (
     ProctoringBlockResponse,
     StudentExamResponse,
 )
+from app.schemas_directory import DirectoryStudentsRequest
 
 # Пределы размера JSON-значений: каждая ревизия ответа неизменяема, поэтому без лимита
 # один клиент может раздуть базу.
@@ -354,6 +355,7 @@ class ExamAssignmentRequest(BaseModel):
     """Назначение студентов и/или групп (берутся участники группы с ролью STUDENT)."""
 
     student_ids: list[str] = Field(default_factory=list, max_length=10000)
+    directory: DirectoryStudentsRequest | None = None
     group_ids: list[str] = Field(default_factory=list, max_length=500)
     extra_time_minutes: int = Field(default=0, ge=0, le=600)
     # Схема — app.session_rules.Accommodations (проверяется в эндпоинте:
@@ -362,7 +364,7 @@ class ExamAssignmentRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_targets(self) -> "ExamAssignmentRequest":
-        if not self.student_ids and not self.group_ids:
+        if not self.student_ids and not self.group_ids and not self.directory:
             raise ValueError("student_ids or group_ids is required")
         if self.accommodations is not None:
             ensure_json_size(self.accommodations, DETAILS_MAX_BYTES, "accommodations")

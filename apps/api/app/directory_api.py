@@ -123,8 +123,25 @@ async def search_directory_students(
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> DirectoryStudentList:
     """Студенты из AD по началу логина, имени или фамилии (не больше 20)."""
-    organization_id, teacher = principal.organization_id, not manages_all_groups(principal)
     await load_managed_group(db, principal, group_id)
+    return await student_matches(q, principal, db, limiter, group_id)
+
+
+@router.get("/directory-students", response_model=DirectoryStudentList)
+async def search_exam_students(
+    q: str = Query(min_length=2, max_length=100),
+    principal: Principal = Depends(require_permission("exams.manage")),
+    db: AsyncSession = Depends(get_db),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+) -> DirectoryStudentList:
+    return await student_matches(q, principal, db, limiter, None)
+
+
+async def student_matches(
+    q: str, principal: Principal, db: AsyncSession, limiter: RateLimiter, group_id: str | None
+) -> DirectoryStudentList:
+    organization_id = principal.organization_id
+    teacher = group_id is None or not manages_all_groups(principal)
     await require_directory(db, principal)
     decision = await limiter.consume(
         f"directory-search:{principal.user.id}", SEARCH_LIMIT_PER_MINUTE, 60
@@ -146,7 +163,7 @@ async def search_directory_students(
                 )
             )
         )
-        if account_ids
+        if group_id and account_ids
         else set()
     )
     items = []
@@ -189,6 +206,27 @@ async def add_directory_students(
     Логины заново проверяются в каталоге: в группу попадают только студенты AD_STUDENT_DN."""
     actor_id, organization_id = principal.user.id, principal.organization_id
     await load_managed_group(db, principal, group_id)
+    requested, created = await resolve_students(db, principal, request, payload, group_id)
+    added = await add_to_group(db, request, actor_id, organization_id, group_id, requested)
+    await db.commit()
+    return DirectoryStudentsResult(
+        group_id=group_id,
+        created=created,
+        added=len(added),
+        already_members=len(requested) - len(added),
+        member_count=await member_count(db, group_id),
+    )
+
+
+async def resolve_students(
+    db: AsyncSession,
+    principal: Principal,
+    request: Request,
+    payload: DirectoryStudentsRequest,
+    group_id: str | None = None,
+) -> tuple[list[str], int]:
+    """Verify the student OU again. The caller commits together with the assignment."""
+    actor_id, organization_id = principal.user.id, principal.organization_id
     await require_directory(db, principal)
     await db.commit()
     try:
@@ -206,7 +244,7 @@ async def add_directory_students(
     people = list({found[login].email: found[login] for login in payload.logins}.values())
     accounts = await accounts_by_email(db, organization_id, [person.email for person in people])
     # Все отказы — до создания учётных записей, чтобы не оставить их вне группы.
-    if accounts and not manages_all_groups(principal):
+    if accounts and (group_id is None or not manages_all_groups(principal)):
         await ensure_students(db, organization_id, [user.id for user in accounts.values()])
     ids = {email: user.id for email, user in accounts.items()}
     new_people = [person for person in people if person.email not in accounts]
@@ -214,7 +252,8 @@ async def add_directory_students(
         await db.commit()
         # Один хеш случайного секрета на всю пачку: локального пароля у записей AD нет.
         password_hash = await unusable_password_hash()
-        await load_managed_group(db, principal, group_id)
+        if group_id:
+            await load_managed_group(db, principal, group_id)
         roles = await roles_for_codes(db, organization_id, [STUDENT_ROLE])
         users = []
         for person in new_people:
@@ -228,9 +267,10 @@ async def add_directory_students(
             user.roles = list(roles)
             users.append(user)
         try:
-            async with db.begin_nested():
-                db.add_all(users)
+            db.add_all(users)
+            await db.flush()
         except IntegrityError:
+            await db.rollback()
             # Студент вошёл (или добавлен другим преподавателем) прямо сейчас.
             raise api_error(
                 status.HTTP_409_CONFLICT, "MEMBERSHIP_CONFLICT", "Retry the request"
@@ -248,7 +288,7 @@ async def add_directory_students(
                 new_values={
                     "email": person.email,
                     "roles": [STUDENT_ROLE],
-                    "groups": [group_id],
+                    "groups": [group_id] if group_id else [],
                     "source": "active_directory",
                 },
             )
@@ -262,14 +302,4 @@ async def add_directory_students(
                 object_id=user.id,
                 new_values={"temporary_password_cleared": False},
             )
-        await db.commit()
-    requested = [ids[person.email] for person in people]
-    added = await add_to_group(db, request, actor_id, organization_id, group_id, requested)
-    await db.commit()
-    return DirectoryStudentsResult(
-        group_id=group_id,
-        created=len(new_people),
-        added=len(added),
-        already_members=len(requested) - len(added),
-        member_count=await member_count(db, group_id),
-    )
+    return [ids[person.email] for person in people], len(new_people)

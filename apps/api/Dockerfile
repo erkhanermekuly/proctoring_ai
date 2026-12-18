@@ -31,3 +31,19 @@ EXPOSE 8000 9100
 # Миграции выполняет отдельный одноразовый сервис (`alembic upgrade head`). X-Forwarded-*
 # принимаются только от IP шлюза (FORWARDED_ALLOW_IPS); access-лог пишет app.middleware.
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=${FORWARDED_ALLOW_IPS:-127.0.0.1} --no-access-log --no-server-header"]
+
+# Offline speech is installed only in the explicitly selected voice target.
+FROM runtime AS voice
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng=1.52.0+dfsg-5 \
+    && rm -rf /var/lib/apt/lists/*
+COPY voice.lock ./
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r voice.lock
+# Piper ru_RU-dmitri-medium (CC0 dataset). No outbound requests at runtime.
+ARG VOICE_URL=https://huggingface.co/rhasspy/piper-voices/resolve/890beba2eedb4aa016bdea94cd4f8b0b47dfd359/ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium
+ADD --chmod=0444 --checksum=sha256:9ed9941bac7373f2ec1be36627e0e71a349a59ca5522d4363fd50701db05193a ${VOICE_URL}.onnx /opt/dmitri.onnx
+ADD --chmod=0444 --checksum=sha256:c3741c9c1558fc38e902fd80d39155c32a7d019d7d17e3a43eac66b7bd3fbe09 ${VOICE_URL}.onnx.json /opt/dmitri.onnx.json
+USER app
+
+FROM voice AS dev-voice
+FROM runtime AS final

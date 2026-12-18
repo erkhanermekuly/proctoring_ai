@@ -573,3 +573,13 @@ def test_bank_questions_can_stay_on_the_server(
     assert stored is not None and stored.status == "DONE" and stored.created_count == 3
     assert all("Вопрос номер 1 по теме?" not in prompt for prompt in prompts)
     assert "Вопрос номер 2 по теме?" in prompts[1]  # свой вопрос модели — можно
+
+
+def test_prompt_keys_ignore_labels_without_losing_algebra_signs():
+    from app.question_generation import clean_prompt, prompt_key
+
+    question = "Найдите корни уравнения x² - 4 = 0"
+    assert clean_prompt("Текст вопроса: " + question) == question
+    for prefix in ("Вопрос 3: ", "Question: ", "Сұрақ мәтіні: ", "Текст вопроса: "):
+        assert prompt_key(prefix + question + "?") == prompt_key(question)
+    assert prompt_key("Вычислите -3 + 2") != prompt_key("Вычислите 3 + 2")

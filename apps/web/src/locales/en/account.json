@@ -31,7 +31,7 @@
     "brandShort": "Proctoring",
     "brandSub": "Sign in",
     "quickLogin": "Quick sign-in",
-    "quickLoginHint": "Temporary sign-in to the demo accounts of the demonstration stand.",
+    "quickLoginHint": "Choose a role to sign in with a test account.",
     "organizationSummary": "Organisation: {{name}}",
     "showPassword": "Show password",
     "hidePassword": "Hide password",

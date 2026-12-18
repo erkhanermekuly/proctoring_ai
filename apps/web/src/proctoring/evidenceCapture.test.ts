@@ -86,3 +86,16 @@ describe("event-based evidence capture", () => {
     expect(capture.size).toBe(0);
   });
 });
+
+it.each(["NO_BUFFER","EMPTY","EXTRACT","QUEUE"])("reports %s separately from risk", async (reason) => {
+  const {buffer,extract}=fakeBuffer();
+  if(reason==="EMPTY") extract.mockResolvedValue(new Blob());
+  if(reason==="EXTRACT") extract.mockRejectedValue(new Error("offline"));
+  const failure=vi.fn();
+  const capture=new EvidenceCapture({preMs:1000,postMs:1000,maxClipMs:5000,
+    getBuffer:()=>reason==="NO_BUFFER"?null:buffer,
+    store:async()=>{throw new Error("quota")},onFailure:failure});
+  capture.trigger("c:demo","PHONE_DETECTED");
+  await capture.finalize(true);
+  expect(failure).toHaveBeenCalledWith(expect.objectContaining({triggerIds:["c:demo"]}),reason);
+});

@@ -29,6 +29,7 @@ from app.middleware import CorrelationIdMiddleware, LargeBodyAuthMiddleware
 from app.monitoring_api import router as monitoring_router
 from app.observability import setup_observability
 from app.policies_api import router as policies_router
+from app.post_test import router as post_test_router
 from app.proctor_live_api import router as proctor_live_router
 from app.proctoring_api import router as proctoring_router
 from app.question_api import router as question_router
@@ -40,6 +41,7 @@ from app.review_api import router as review_router
 from app.session_api import router as session_router
 from app.session_reopen_api import router as session_reopen_router
 from app.session_runtime_api import router as session_runtime_router
+from app.studies.api import router as studies_router
 
 settings = get_settings()
 
@@ -66,6 +68,10 @@ app = FastAPI(
 )
 setup_observability(app)
 install_rate_limits(app)
+if settings.post_test_enabled:
+    app.include_router(post_test_router, prefix=settings.api_prefix)
+if settings.studies_enabled and settings.is_development:
+    app.include_router(studies_router, prefix=settings.api_prefix)
 app.add_middleware(LargeBodyAuthMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
 for api_router in (

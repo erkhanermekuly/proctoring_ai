@@ -326,3 +326,27 @@ def test_teacher_added_student_signs_in_with_ad(
     assert login.json()["setup_required"] != "PASSWORD_CHANGE_REQUIRED"
     me = client.get("/api/v1/auth/me", headers=bearer(login.json())).json()
     assert me["email"] == "abenova@kaztbu.edu.kz"
+
+
+def test_direct_exam_directory(client, teacher_tokens, student_tokens, ad_students):
+    from tests.helpers_exams import make_exam
+
+    auth = bearer(teacher_tokens)
+    path = "/api/v1/admin/directory-students?q=аб"
+    assert client.get(path, headers=bearer(student_tokens)).status_code == 403
+    assert client.get(path, headers=auth).json()["items"][0]["login"] == "abenova"
+    exam = make_exam(client, teacher_tokens, [], publish=False)
+    endpoint = f"/api/v1/exams/{exam['id']}/assignments"
+
+    def submit(login, **kwargs):
+        return client.post(
+            endpoint, json=dict(directory=dict(logins=[login]), **kwargs), headers=auth
+        )
+
+    assert submit("missing").status_code == 422
+    assert submit("abenova", group_ids=["no-such-group"]).status_code >= 400
+    assert client.get(path, headers=auth).json()["items"][0]["user_id"] is None
+    result = submit("abenova")
+    assert result.status_code in (200, 201), result.text
+    assert len(result.json()) == 1
+    assert submit("abenova").json() == []

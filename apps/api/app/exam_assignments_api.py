@@ -14,6 +14,7 @@ from app.audit import add_audit_log
 from app.authz import OVERSEE_PERMISSION, authorize_exam
 from app.db import get_db
 from app.dependencies import Principal, require_permission
+from app.directory_api import resolve_students
 from app.errors import api_error
 from app.exam_assignment_service import (
     build_rows,
@@ -151,10 +152,14 @@ async def assign_exam(
     """Создаёт назначения; уже назначенные студенты пропускаются (их число — в заголовке
     ``X-Skipped-Count``), их приспособления меняются через PATCH."""
     organization_id, actor_id = principal.organization_id, principal.user.id
+    directory_ids = []
+    if payload.directory:
+        ensure_assignable(await authorize_exam(db, principal, exam_id, manage=True))
+        directory_ids, _ = await resolve_students(db, principal, request, payload.directory)
     exam = await authorize_exam(db, principal, exam_id, lock=True, manage=True)
     ensure_assignable(exam)
     accommodations = validated_accommodations(payload.accommodations)
-    requested = set(payload.student_ids)
+    requested = set(payload.student_ids).union(directory_ids)
     explicit = await students_with_role(db, organization_id, requested)
     if explicit != requested:
         raise api_error(

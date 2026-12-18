@@ -116,7 +116,7 @@ describe("client AI pipeline", () => {
     await pipeline.start();
     await vi.advanceTimersByTimeAsync(0);
     expect(pipeline.status).toBe("ready");
-    expect(worker.requests[0]).toEqual({ type: "init", backend: "wasm", objects: true });
+    expect(worker.requests[0]).toEqual({ type: "init", backend: "wasm", objects: true, headPose: false });
     expect(pipeline.info?.engine).toBe("mediapipe");
 
     await vi.advanceTimersByTimeAsync(3_000);
