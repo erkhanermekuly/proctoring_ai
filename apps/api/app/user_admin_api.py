@@ -19,6 +19,7 @@ from app.accounts import (
     user_response,
 )
 from app.audit import add_audit_log
+from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
@@ -114,6 +115,18 @@ async def update_user(
         raise api_error(status.HTTP_403_FORBIDDEN, "FORBIDDEN", "users.roles.manage is required")
     await lock_organization(db, organization_id)
     user = await load_target(db, organization_id, user_id)
+    if (
+        get_settings().is_development
+        and payload.email is not None
+        and str(payload.email).lower() != user.email
+        and (
+            any(r.code == ADMINISTRATOR_ROLE for r in user.roles)
+            or ADMINISTRATOR_ROLE in (payload.role_codes or [])
+        )
+    ):
+        raise api_error(
+            403, "EMAIL_CONFIRMATION_REQUIRED", "Change administrator email in settings"
+        )
     old_values: dict[str, object] = {}
     new_values: dict[str, object] = {}
     # Роли — первыми: их проверка выполняет запросы (autoflush), а конфликт e-mail должен

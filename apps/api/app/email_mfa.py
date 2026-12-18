@@ -37,7 +37,7 @@ def digest(jti, user, code):
     return hmac.digest(get_settings().jwt_secret.encode(), value.encode(), "sha256").hex()
 
 
-def deliver(address, code):
+def deliver(address, code, *, change=False):
     cfg = get_settings()
     msg = EmailMessage()
     msg["Subject"] = "Proctoring — подтверждение входа"
@@ -48,6 +48,12 @@ def deliver(address, code):
         "Он действует до окончания шага входа (до 5 минут). Никому не сообщайте код. "
         "Если вы не входили, смените пароль."
     )
+    if change:
+        msg.replace_header("Subject", "Proctoring — подтверждение нового адреса")
+        msg.set_content(
+            f"Код для смены почты администратора: {code}\n"
+            "Действует 5 минут. Если вы не меняли почту, никому не сообщайте код."
+        )
     if cfg.is_development and cfg.dev_email_mailbox and address == QUICK:
         # DEV only. Private tmpfs mounted solely in the API container.
         Path("/run/dev-mail/latest.eml").write_bytes(msg.as_bytes())
