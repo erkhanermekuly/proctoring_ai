@@ -18,7 +18,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import ad_auth
+from app import ad_auth, email_mfa
 from app.accounts import (
     clear_session_cookies,
     groups_by_user,
@@ -38,7 +38,7 @@ from app.mfa import consume_code
 from app.models import AuditLog, Organization, RefreshToken, User, UserStatus
 from app.rate_limit import RateLimiter, get_rate_limiter, rate_limited_error
 from app.schemas import LoginRequest, RefreshRequest, TokenResponse, UserResponse
-from app.schemas_accounts import MfaChallengeResponse, MfaVerifyRequest
+from app.schemas_accounts import EmailChallengeRequest, MfaChallengeResponse, MfaVerifyRequest
 from app.schemas_exams import error_responses
 from app.security import (
     MFA_TOKEN_SECONDS,
@@ -451,9 +451,13 @@ async def login(
             "TEMPORARY_PASSWORD_EXPIRED",
             "The temporary password has expired; ask your teacher or administrator for a new one",
         )
-    if user.mfa_enabled_at is not None:
+    email_step = email_mfa.eligible(user)
+    if user.mfa_enabled_at is not None or email_step:
         challenge = create_mfa_challenge(
-            user_id=user.id, organization_id=user.organization_id, token_version=user.token_version
+            user_id=user.id,
+            organization_id=user.organization_id,
+            token_version=user.token_version,
+            email=email_step,
         )
         add_audit_log(
             db,
@@ -466,6 +470,7 @@ async def login(
         )
         await db.commit()
         return MfaChallengeResponse(
+            email_challenge=email_step,
             mfa_token=challenge.token,
             mfa_expires_at=challenge.expires_at,
             expires_in=MFA_TOKEN_SECONDS,
@@ -485,6 +490,53 @@ def mfa_token_invalid() -> HTTPException:
         "MFA_TOKEN_INVALID",
         "The sign-in step has expired, sign in again",
     )
+
+
+@router.post("/mfa/email")
+async def send_email_code(
+    payload: EmailChallengeRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    limiter: RateLimiter = Depends(get_rate_limiter),
+):
+    try:
+        claims = decode_token(payload.mfa_token, "mfa")
+    except TokenError as exc:
+        raise mfa_token_invalid() from exc
+    jti = claims["jti"]
+    if not claims.get("email_challenge") or await is_jti_revoked(jti):
+        raise mfa_token_invalid()
+    decision = await limiter.consume(f"email-address:{claims['sub']}", 8, 600)
+    if decision.limited:
+        raise rate_limited_error(decision.retry_after)
+    user = await db.scalar(
+        select(User)
+        .join(Organization)
+        .where(
+            Organization.is_active,
+            User.id == claims["sub"],
+            User.organization_id == claims["org"],
+            User.token_version == claims["ver"],
+            User.status == UserStatus.ACTIVE,
+        )
+    )
+    if not user or not email_mfa.eligible(user):
+        raise mfa_token_invalid()
+    if user.email.casefold() != payload.email.strip().casefold():
+        raise api_error(422, "EMAIL_MISMATCH", "Enter the registered address")
+    remaining = max(1, math.ceil(claims["exp"] - utc_now().timestamp()))
+    await email_mfa.send(user, jti, remaining, limiter)
+    add_audit_log(
+        db,
+        request=request,
+        action="auth.email_code_sent",
+        object_type="user",
+        organization_id=user.organization_id,
+        actor_id=user.id,
+        object_id=user.id,
+    )
+    await db.commit()
+    return {"sent": True}
 
 
 @router.post("/mfa/verify", response_model=TokenResponse)
@@ -533,11 +585,19 @@ async def verify_mfa(
         or user.status != UserStatus.ACTIVE
         or user.organization_id != claims.get("org")
         or user.token_version != claims.get("ver")
-        or user.mfa_enabled_at is None
+        or (
+            not email_mfa.eligible(user)
+            if claims.get("email_challenge")
+            else user.mfa_enabled_at is None
+        )
     ):
         raise mfa_token_invalid()
     user_id, organization_id = user.id, user.organization_id
-    method = await consume_code(db, user, payload.code)
+    method = (
+        await email_mfa.consume(user, jti, remaining, payload.code)
+        if claims.get("email_challenge")
+        else await consume_code(db, user, payload.code)
+    )
     if method is None:
         await limiter.consume(hourly_key, MFA_FAILURES_PER_HOUR, 3600)
         add_audit_log(
@@ -557,7 +617,9 @@ async def verify_mfa(
     audit_values: dict[str, object] = {"mfa_method": method}
     if method == "recovery":
         audit_values["recovery_codes_remaining"] = max(0, len(user.mfa_recovery_codes or []) - 1)
-    return await start_session(db, response, user, request, audit_values=audit_values)
+    return await start_session(
+        db, response, user, request, audit_values=audit_values, email_verified=method == "email"
+    )
 
 
 def unauthorized_clearing_cookies() -> JSONResponse:
@@ -622,6 +684,7 @@ async def refresh(
         or user.status != UserStatus.ACTIVE
         or user.organization_id != claims.get("org")
         or user.token_version != claims.get("ver")
+        or (email_mfa.eligible(user) and not claims.get("email_verified"))
         or stored_user_id != user.id
         # Сеанс, начатый временным паролем, не продлевается после истечения его срока.
         or (
@@ -636,6 +699,7 @@ async def refresh(
         organization_id=organization_id,
         token_version=user.token_version,
         family_id=family_id,
+        email_verified=claims.get("email_verified") is True,
     )
     # Условный UPDATE вместо read-modify-write: из двух параллельных refresh с одним
     # токеном ровно один помечает его использованным и выпускает новую пару.
@@ -660,7 +724,7 @@ async def refresh(
     )
     await db.commit()
     set_session_cookies(response, pair)
-    return token_response(pair, user)
+    return token_response(pair, user, email_verified=claims.get("email_verified") is True)
 
 
 async def revoke_presented_access_token(request: Request) -> tuple[bool, str | None]:

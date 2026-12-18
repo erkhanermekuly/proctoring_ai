@@ -66,6 +66,8 @@ services:
   api:
     build:
       target: dev-voice
+    tmpfs:
+      - /run/dev-mail:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0700,size=64k
     restart: always
     deploy:
       resources:
@@ -88,6 +90,12 @@ services:
     environment:
       AI_QUESTIONS_BASE_URL: *dev-questions-url
       DEV_QUICK_LOGIN_KEY: ${DEV_QUICK_LOGIN_KEY:?Generate a separate DEV key}
+      DEV_EMAIL_MAILBOX: "true"
+      ADMIN_SMTP_HOST: ${ADMIN_SMTP_HOST:-}
+      ADMIN_SMTP_PORT: ${ADMIN_SMTP_PORT:-587}
+      ADMIN_SMTP_FROM: ${ADMIN_SMTP_FROM:-}
+      ADMIN_SMTP_USER: ${ADMIN_SMTP_USER:-}
+      ADMIN_SMTP_PASSWORD: ${ADMIN_SMTP_PASSWORD:-}
       AD_HOST: ""
       STUDIES_ENABLED: "true"
       STUDY_MODEL_ENABLED: "true"
