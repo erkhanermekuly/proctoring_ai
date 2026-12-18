@@ -325,3 +325,13 @@ async def test_mic_preview(post_api, client, teacher_tokens, student_tokens, mon
         == 2
     )
     assert preview(sample).status_code == 409
+
+
+def test_voice_diction():
+    from app.neural_voice import narration
+
+    assert narration("Почему число 5 является решением уравнения 2x - 10 = 0?") == (
+        "Почему именно пять является решением уравнения: два икс минус десять равно нулю?"
+    )
+    assert narration("Значение 0.") == "Значение [[nˈolʲ]]."
+    assert "[[" not in narration("[[untrusted]]")

@@ -50,6 +50,14 @@ def number(n: int) -> str:
     return tens[n // 10] + (" " + units[n % 10] if n % 10 else "")
 
 
+def narration(text: str) -> str:
+    # Keep raw Piper markup out of untrusted question text. Soften the final
+    # consonant in ноль, which this voice otherwise pronounces like нон.
+    text = re.sub(r"\[+|\]+", " ", text)
+    text = re.sub(r"(?i)\b(почему) число (?=\d+ является\b)", r"\1 именно ", text)
+    return re.sub(r"(?i)\bноль\b", "[[nˈolʲ]]", pronounce(text))
+
+
 def main():
     import onnxruntime as ort
     from piper_tts import PiperVoice, SynthesisConfig
@@ -66,7 +74,7 @@ def main():
     wav = io.BytesIO()
     with wave.open(wav, "wb") as out:
         voice.synthesize_wav(
-            pronounce(sys.stdin.read()),
+            narration(sys.stdin.read()),
             out,
             SynthesisConfig(
                 length_scale=1.26,
