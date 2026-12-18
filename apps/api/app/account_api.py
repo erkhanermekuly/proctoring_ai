@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.accounts import revoke_refresh_tokens, start_session
+from app.accounts import relaxed_dev_password, revoke_refresh_tokens, start_session
 from app.audit import add_audit_log
 from app.config import get_settings
 from app.db import get_db
@@ -104,7 +104,8 @@ async def change_password(
         or not await verify_password_async(payload.current_password, user.password_hash)
     ):
         raise invalid_password()
-    ensure_password_policy(payload.new_password, user.email)
+    if not relaxed_dev_password(user):
+        ensure_password_policy(payload.new_password, user.email)
     if await verify_password_async(payload.new_password, user.password_hash):
         raise api_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

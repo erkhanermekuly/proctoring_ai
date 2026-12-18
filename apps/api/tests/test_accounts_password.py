@@ -249,3 +249,27 @@ def test_principal_is_loaded_with_a_single_query(
     principal_queries = [sql for sql in statements if "FROM users" in sql]
     assert len(principal_queries) == 1, principal_queries
     assert "organizations" in principal_queries[0] and "role_permissions" in principal_queries[0]
+
+
+def test_dev_admin_can_choose_short_password(client, monkeypatch, admin_tokens):
+    from app.config import get_settings
+
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "dev_admin_user_id", "admin-a")
+    headers = bearer(admin_tokens)
+    assert client.get("/api/v1/auth/me", headers=headers).json()["relaxed_dev_password"]
+    path = "/api/v1/account/password"
+
+    def change(old, new):
+        return client.post(
+            path, headers=headers, json={"current_password": old, "new_password": new}
+        )
+
+    assert change(PASSWORD, "").status_code == 422
+    assert change("wrong", "1").status_code == 422
+    monkeypatch.setattr(cfg, "app_env", "production")
+    assert change(PASSWORD, "1").status_code == 422
+    monkeypatch.setattr(cfg, "app_env", "development")
+    assert change(PASSWORD, "1").status_code == 200
+    headers = bearer(post_login(client, "admin@example.edu", "1").json())
+    assert change("1", "123456").status_code == 200

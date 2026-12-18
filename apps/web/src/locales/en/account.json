@@ -65,6 +65,7 @@
       "hint": "At least {{min}} characters. Do not use your email address or common passwords.",
       "show": "Show passwords",
       "mismatch": "The passwords do not match.",
+      "devHint": "Enter a new password of 1 to 128 characters.",
       "tooShort": "The password must be at least {{min}} characters long.",
       "submit": "Change password",
       "submitting": "Saving…",

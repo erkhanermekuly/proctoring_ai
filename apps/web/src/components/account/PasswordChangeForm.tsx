@@ -10,12 +10,14 @@ import { useMountedRef } from "./useMountedRef";
 interface PasswordChangeFormProps {
   /** Forced change of a temporary password (first sign-in / admin reset): the temporary password was just entered, so it is not asked again. */
   forced?: boolean;
+  relaxed?: boolean;
   onChanged: () => void;
 }
 
 /** Own password change; on success the API layer already holds the new tokens. */
-export function PasswordChangeForm({ forced = false, onChanged }: PasswordChangeFormProps) {
+export function PasswordChangeForm({ forced = false, relaxed = false, onChanged }: PasswordChangeFormProps) {
   const { t } = useTranslation();
+  const minimum = relaxed ? 1 : PASSWORD_MIN_LENGTH;
   const ids = { current: useId(), next: useId(), confirm: useId(), hint: useId(), show: useId() };
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -31,8 +33,8 @@ export function PasswordChangeForm({ forced = false, onChanged }: PasswordChange
     event.preventDefault();
     setError(null);
     setDone(false);
-    if (next.length < PASSWORD_MIN_LENGTH) {
-      setLocalError(t("account.password.tooShort", { min: PASSWORD_MIN_LENGTH }));
+    if (next.length < minimum) {
+      setLocalError(relaxed ? t("account.password.devHint") : t("account.password.tooShort", { min: minimum }));
       return;
     }
     if (next !== confirm) {
@@ -81,12 +83,12 @@ export function PasswordChangeForm({ forced = false, onChanged }: PasswordChange
           value={next}
           onChange={(event) => setNext(event.target.value)}
           autoComplete="new-password"
-          minLength={PASSWORD_MIN_LENGTH}
+          minLength={minimum}
           maxLength={128}
           aria-describedby={ids.hint}
           required
         />
-        <small id={ids.hint}>{t("account.password.hint", { min: PASSWORD_MIN_LENGTH })}</small>
+        <small id={ids.hint}>{relaxed ? t("account.password.devHint") : t("account.password.hint", { min: minimum })}</small>
       </div>
       <div className="field">
         <label htmlFor={ids.confirm}>{t("account.password.confirm")}</label>
