@@ -32,7 +32,7 @@ interface LoginPageProps {
   onSuccess: (user: User) => void;
 }
 
-type Step = { kind: "credentials" } | { kind: "mfa"; token: string } | { kind: "email"; token: string; quick: boolean } | { kind: "setup"; user: User };
+type Step = { kind: "credentials" } | { kind: "mfa"; token: string } | { kind: "email"; token: string; initialEmail: string } | { kind: "admin"; email: string } | { kind: "setup"; user: User };
 
 /**
  * Sign-in in the university MOOC look (dark campus panel + white form column): password → (MFA code)
@@ -87,9 +87,9 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
     [mounted],
   );
 
-  const handleResult = async (result: LoginResult, quick = false) => {
+  const handleResult = async (result: LoginResult, initialEmail = "") => {
     if (result.status === "mfa_required") {
-      setStep(result.emailChallenge ? { kind: "email", token: result.mfaToken, quick } : { kind: "mfa", token: result.mfaToken });
+      setStep(result.emailChallenge ? { kind: "email", token: result.mfaToken, initialEmail } : { kind: "mfa", token: result.mfaToken });
       return;
     }
     await finish();
@@ -109,16 +109,16 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
     }
   };
 
-  const signIn = (organizationSlug: string, email: string, password: string) =>
+  const signIn = (organizationSlug: string, email: string, password: string, devAdmin = false) =>
     run(
       async () => {
-        const result = await auth.login(organizationSlug, email, password);
+        const result = await auth.login(organizationSlug, email, password, devAdmin);
         try {
           localStorage.setItem(ORGANIZATION_KEY, organizationSlug.trim());
         } catch {
           /* optional convenience */
         }
-        await handleResult(result);
+        await handleResult(result, devAdmin ? email : "");
       },
       (cause) => {
         // 401 без кода — неверная пара логин/пароль; с кодом (истёкший пароль, блокировка в AD,
@@ -208,8 +208,41 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
               <AccountSetupFlow user={step.user} onComplete={onSuccess} onSignOut={signOut} />
               {error && <Alert tone="error">{error}</Alert>}
             </div>
+          ) : step.kind === "admin" ? (
+            <>
+              <h1 id={ids.title} className="ds-auth__heading">{t("emailLogin.admin")}</h1>
+              <p className="ds-auth__muted">{t(step.email ? "emailLogin.password" : "emailLogin.intro")}</p>
+              <form className="auth-form" onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                if (!step.email) {
+                  setStep({ kind: "admin", email: String(data.get("email")).trim() });
+                  return;
+                }
+                void signIn("university", step.email, String(data.get("password")), true);
+              }}>
+                <div className="field">
+                  <label htmlFor={ids.email}>{t("auth.email")}</label>
+                  <input id={ids.email} type="email" name="email" autoComplete="username"
+                    autoFocus required maxLength={254} readOnly={!!step.email} />
+                </div>
+                {step.email && <div className="field">
+                  <label htmlFor={ids.password}>{t("auth.password")}</label>
+                  <input id={ids.password} type="password" name="password" autoFocus
+                    autoComplete="current-password" required maxLength={128} />
+                </div>}
+                {error && <Alert tone="error">{error}</Alert>}
+                <button type="submit" className="auth-btn auth-btn--primary" disabled={busy}>
+                  {t(busy ? "auth.submitting" : step.email ? "auth.signIn" : "common.next")}
+                </button>
+                <button type="button" className="link" disabled={busy}
+                  onClick={() => { setError(""); setStep({kind:"credentials"}); }}>
+                  {t("auth.mfa.back")}
+                </button>
+              </form>
+            </>
           ) : step.kind === "email" ? (
-            <EmailChallenge titleId={ids.title} token={step.token} quick={step.quick}
+            <EmailChallenge titleId={ids.title} token={step.token} initialEmail={step.initialEmail}
               onSuccess={finish} onBack={() => {setError(""); setStep({kind: "credentials"});}} />
           ) : step.kind === "mfa" ? (
             <>
@@ -303,11 +336,16 @@ export function LoginPage({ notice, onSuccess }: LoginPageProps) {
               {(devRoles.length > 0 || DEMO_ACCOUNTS.length > 0) && (
                 <section className="demo-login" aria-labelledby={ids.quick} aria-busy={busy}>
                   <h2 id={ids.quick}>{t("auth.quickLogin")}{devRoles.length > 0 && " · DEV"}</h2>
-                  <p className="ds-auth__muted">{t("auth.quickLoginHint")}</p>
+                  <p className="ds-auth__muted">{t(devRoles.length ? "emailLogin.roles" : "auth.quickLoginHint")}</p>
                   <div className="demo-login__buttons">
                     {devRoles.map((role) => (
                       <button key={role} type="button" className="auth-btn" disabled={busy}
-                        onClick={() => void run(async () => handleResult(await auth.devLogin(role), true))}>
+                        onClick={() => {
+                          if (role === "ADMINISTRATOR") {
+                            setError("");
+                            setStep({kind:"admin", email:""});
+                          } else void run(async () => handleResult(await auth.devLogin(role)));
+                        }}>
                         {t(`roles.${role}`, { defaultValue: role })}
                       </button>
                     ))}
