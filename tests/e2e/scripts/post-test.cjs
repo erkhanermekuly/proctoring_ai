@@ -110,7 +110,7 @@ let chain = Promise.resolve();
       assert(await box.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       await exact(i === 3 ? "Завершить" : "Ответить и продолжить").click();
     }
-    await exact("Ответы на все три вопроса сохранены").waitFor();
+    await exact("Ответы сохранены").waitFor();
     await box.locator("summary").click();
     assert.equal(await box.locator("details div").count(),3);
     assert.equal(voices.size, 3);

@@ -7,6 +7,13 @@ import "../../styles/post-test.css";
 type Saved = { question: string; text: string };
 type Active = {
   state: "READY";
+  options: {
+    total: number;
+    seconds: number;
+    speed: number;
+    autoplay: boolean;
+    handsFree: boolean;
+  };
   id: string;
   language: string;
   number: number;
@@ -39,7 +46,8 @@ export function PostTest({
   }, [turnId, collapsed]);
 
   const [busy, lock] = useState(false);
-  const [auto, speak] = useState(true);
+  const [auto, speak] = useState<boolean>();
+  const [disabled, disable] = useState(false);
   const path = "/sessions/" + encodeURIComponent(sessionId) + "/post-test";
   useEffect(() => {
     if (!open) return;
@@ -62,7 +70,8 @@ export function PostTest({
             polls++ < 15 ? 2200 : 8000,
           );
       } catch (e) {
-        if (!controller.signal.aborted)
+        if (e instanceof ApiError && e.code === "DISABLED") disable(true);
+        else if (!controller.signal.aborted)
           fail(
             e instanceof ApiError && e.status === 409 ? "changed" : "loadError",
           );
@@ -104,6 +113,7 @@ export function PostTest({
       lock(false);
     }
   }
+  if (disabled) return null;
   if (!open)
     return (
       <button type="button" className="secondary" onClick={() => expand(true)}>
@@ -162,13 +172,18 @@ export function PostTest({
       {round?.state === "READY" && (
         <div className="oral-turn">
           <div className="post-test-track" aria-hidden="true">
-            {[1, 2, 3].map((n) => (
-              <span key={n} data-active={n <= round.number} />
-            ))}
+            {Array.from({ length: round.options.total }, (_, i) => i + 1).map(
+              (n) => (
+                <span key={n} data-active={n <= round.number} />
+              ),
+            )}
           </div>
           <div aria-live="polite">
             <span className="post-test-num">
-              {t("results.postTest.progress", { n: round.number })}
+              {t("results.postTest.progress", {
+                n: round.number,
+                total: round.options.total,
+              })}
             </span>
             <p
               ref={question}
@@ -183,7 +198,8 @@ export function PostTest({
             key={turnId}
             path={path + "/" + round.id}
             number={round.number}
-            auto={auto}
+            auto={auto ?? round.options.autoplay}
+            options={round.options}
             setAuto={speak}
             handsFree={handsFree}
             setHandsFree={setHandsFree}

@@ -54,9 +54,15 @@ function Crumbs({ title, onBack }: { title: string; onBack: () => void }) {
  * tabs over the existing sections; the form state of the first two steps is shared and saved
  * together («Сохранить черновик»).
  */
+export type ExamDefaults = Pick<ExamFormState, "requiresCamera" | "requiresMicrophone" | "requiresScreenShare" | "requiresIdentityCheck" | "randomizeQuestions" | "randomizeOptions" | "allowedMaterials" | "resultsVisibility"> & { duration: number; maxAttempts: number };
+
 export function ExamWorkspace({ examId, onBack, onChanged, onCreated }: ExamWorkspaceProps) {
   const { t } = useTranslation();
   const exam = useAsyncData((signal) => request<StaffExam>(`/exams/${examId ?? ""}`, { signal }), [examId], examId !== null);
+  const useDefaults = examId === null && import.meta.env.VITE_DEV_INSTANCE === "true";
+  const defaults = useAsyncData((signal) => request<ExamDefaults>("/exam-defaults", { signal }), [], useDefaults);
+  if (useDefaults && defaults.error) return <Alert tone="error">{describeError(defaults.error, t)} <button onClick={defaults.reload}>{t("common.retry")}</button></Alert>;
+  if (useDefaults && !defaults.data) return <p role="status">{t("common.loading")}</p>;
   if (examId !== null && exam.error !== null) {
     return (
       <section className="exam-workspace">
@@ -76,6 +82,7 @@ export function ExamWorkspace({ examId, onBack, onChanged, onCreated }: ExamWork
     <ExamEditor
       key={exam.data?.id ?? "new"}
       exam={exam.data}
+      defaults={defaults.data}
       onBack={onBack}
       onCreated={onCreated}
       onUpdated={(next) => {
@@ -87,6 +94,7 @@ export function ExamWorkspace({ examId, onBack, onChanged, onCreated }: ExamWork
 }
 
 interface ExamEditorProps {
+  defaults: ExamDefaults | null;
   exam: StaffExam | null;
   onBack: () => void;
   onUpdated: (exam: StaffExam) => void;
@@ -100,7 +108,7 @@ function initialStep(exam: StaffExam | null, basicsDone: boolean): ExamStep {
   return basicsDone ? "participants" : "basics";
 }
 
-function ExamEditor({ exam, onBack, onUpdated, onCreated }: ExamEditorProps) {
+function ExamEditor({ exam, defaults, onBack, onUpdated, onCreated }: ExamEditorProps) {
   const { t } = useTranslation();
   const prefix = useId();
   const formId = `${prefix}-form`;
@@ -109,7 +117,12 @@ function ExamEditor({ exam, onBack, onUpdated, onCreated }: ExamEditorProps) {
   const oversee = useCan(PERMISSIONS.examsOversee);
   const canManage = exam ? Boolean(exam.can_manage) : true;
   const editable = exam === null || (canManage && exam.status === "DRAFT");
-  const [form, setForm] = useState<ExamFormState>(() => (exam ? examFormFromExam(exam) : emptyExamForm()));
+  const [form, setForm] = useState<ExamFormState>(() => {
+    if (exam) return examFormFromExam(exam);
+    const base = emptyExamForm();
+    if (!defaults) return base;
+    return { ...base, ...defaults, duration: String(defaults.duration), maxAttempts: String(defaults.maxAttempts) };
+  });
   const [save, setSave] = useState<ExamSaveState>({ busy: false, errors: [], error: null, saved: false, dirty: false });
   const savedForm = useMemo(() => (exam ? examFormFromExam(exam) : null), [exam]);
   const policy = useExamPolicy(exam?.id ?? null, editable ? form.policyId : exam?.policy_id ?? "");

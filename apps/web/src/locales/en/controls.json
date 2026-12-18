@@ -1,0 +1,23 @@
+{
+  "controls": {
+    "title": "System settings",
+    "intro": "Changes apply to your organization and are logged in the audit trail.",
+    "exam": "New exams",
+    "devices": "Proctoring for new exams",
+    "policies": "Detectors, retention and risk weights",
+    "ai": "AI question generation",
+    "generate": "Allow generation for banks and exams",
+    "limit": "Maximum questions per request",
+    "follow": "Enable spoken questions after exams",
+    "freeze": "Turning this off hides the section and preserves answers. Options below apply to new question sets.",
+    "count": "Question count",
+    "seconds": "Answer time, sec",
+    "speed": "Speech speed, %",
+    "mic": "Allow automatic recording with student consent",
+    "conflict": "Another administrator changed these settings. Reload before saving.",
+    "undo": "Discard changes",
+    "reset": "Load defaults",
+    "saved": "Settings saved",
+    "sections": "System sections"
+  }
+}
