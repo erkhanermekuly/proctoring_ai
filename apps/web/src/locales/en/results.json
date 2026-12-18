@@ -16,7 +16,6 @@
       "again": "Record again",
       "startRecord": "Answer by voice",
       "title": "Follow-up questions",
-      "note": "Three questions about your test. Answers are optional and do not affect your grade.",
       "waiting": "Opening question…",
       "progress": "Question {{n}} of 3",
       "answer": "Your answer",

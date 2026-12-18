@@ -127,7 +127,6 @@ export function PostTest({
           {t("results.postTest.collapse")}
         </button>
       </div>
-      <p className="post-test-note">{t("results.postTest.note")}</p>
       {error && (
         <p role="alert">
           {t("results.postTest." + error)}{" "}
