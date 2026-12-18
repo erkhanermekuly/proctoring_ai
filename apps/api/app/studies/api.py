@@ -16,7 +16,7 @@ from app.db import get_db
 from app.dependencies import Principal, current_principal
 from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
 from app.studies import agents as ai
-from app.studies import assistant_views, observations, runtime
+from app.studies import assistant_views, monitor, observations, runtime
 from app.studies.analysis import report
 from app.studies.bank import EXERCISES, coverage, digest, template
 from app.studies.followup import practice_until
@@ -1339,3 +1339,9 @@ async def observations_report(
         runtime.record(db, p.organization_id, p.user.id, s.id, agent, summary)
     await db.commit()
     return result
+
+@router.get("/agents/monitor")
+async def agent_monitor(db: DB, p: Auth, response: Response):
+    ensure(role(p) == ADMIN)
+    cache(response)
+    return await monitor.snapshot(db, p.organization_id)
