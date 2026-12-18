@@ -344,6 +344,7 @@
       "aiStarting": "loading the model…",
       "aiDisabled": "disabled",
       "hint": "All signals are processed locally; the final decision is made by a person.",
+      "shareScreen": "Share entire screen",
       "resumeScreen": "Resume screen sharing",
       "aiActiveFaces": "local analysis running: faces",
       "aiActiveFacesObjects": "local analysis running: faces and objects",

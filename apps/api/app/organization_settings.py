@@ -30,7 +30,7 @@ class ExamDefaults(Strict):
     randomizeOptions: bool = False
     requiresCamera: bool = True
     requiresMicrophone: bool = True
-    requiresScreenShare: bool = False
+    requiresScreenShare: bool = True
     requiresIdentityCheck: bool = True
     resultsVisibility: Literal["HIDDEN", "IMMEDIATE", "AFTER_GRADING"] = "AFTER_GRADING"
     allowedMaterials: str = Field("", max_length=10000)

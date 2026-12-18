@@ -73,6 +73,22 @@ afterEach(() => {
 });
 
 describe("live view signalling", () => {
+  it("adds a resumed desktop to the existing viewer without dropping the camera", async () => {
+    const camera = stream("cam");
+    let screen: MediaStream | null = null;
+    const responder = new LiveResponder("s1", () => ({ camera, screen }), vi.fn());
+    const viewer = new LiveViewer("s1", { onState: vi.fn(), onStreams: vi.fn() });
+    await viewer.start();
+    await responder.handle(relayed("/sessions/s1/live/signal"));
+    screen = stream("resumed");
+    responder.refreshStreams();
+    await vi.waitFor(() => expect(relayed("/me/sessions/s1/live/signal").data)
+      .toMatchObject({ camera: "cam", screen: "resumed" }));
+    expect(FakePeer.instances[0].closed).toBe(true);
+    viewer.stop();
+    responder.closeAll();
+  });
+
   it("connects a proctor to the student's camera and screen and shows the viewer to the student", async () => {
     const camera = stream("cam");
     const screen = stream("scr");

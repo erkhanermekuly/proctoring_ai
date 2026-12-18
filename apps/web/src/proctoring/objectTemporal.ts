@@ -6,7 +6,7 @@ interface Track { firstSeen: number; lastSeen: number; hits: number; peak: numbe
 
 /**
  * Временное подтверждение предметов (PHONE_DETECTED / BOOK_PAPER_DETECTED): событие — только
- * если предмет виден минимум на трёх проверенных кадрах и не меньше `confirmationMs`. Одиночный
+ * если телефон виден на двух проверенных кадрах, остальные предметы на трёх и не меньше `confirmationMs`. Одиночный
  * пропуск кадра (детектор мигает на держащемся в руке телефоне) не сбрасывает наблюдение:
  * эпизод заканчивается, только когда предмета нет дольше `gapMs`. Один эпизод — одно событие.
  */
@@ -15,7 +15,8 @@ export class ObjectTemporalDetector {
   /** Предмет всё ещё в кадре после отправки события: клип evidence продлевается. */
   onActive: ((type: "PHONE_DETECTED" | "BOOK_PAPER_DETECTED", timestampMs: number) => void) | null = null;
   constructor(private emit: (event: ClientEvent) => void, private modelVersion: string,
-    private confirmationMs = 1200, private minimumConfidence = .65, private gapMs = 1500) {}
+    private confirmationMs = 1200, private minimumConfidence = .65, private gapMs = 1500,
+    private phoneMs = confirmationMs) {}
 
   observe(observations: ObjectObservation[], timestampMs: number, quality: number): void {
     const active = new Map<ObjectObservation["label"], number>();
@@ -43,7 +44,10 @@ export class ObjectTemporalDetector {
         this.onActive?.(eventType, timestampMs);
         continue;
       }
-      if (track.hits < 3 || timestampMs - track.firstSeen < this.confirmationMs) continue;
+      const phone = label === "phone";
+      const duration = timestampMs - track.firstSeen;
+      const rapidPhone = phone && this.phoneMs === 0 && duration > 0 && duration <= 1000;
+      if (track.hits < (rapidPhone ? 2 : 3) || duration < (phone ? this.phoneMs : this.confirmationMs)) continue;
       track.emitted = true;
       this.emit({ event_type: eventType,
         source: "client_ai", started_at: new Date(track.firstSeen).toISOString(),

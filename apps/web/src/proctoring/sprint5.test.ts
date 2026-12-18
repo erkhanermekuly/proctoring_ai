@@ -2,6 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { VoiceActivityDetector } from "./audioVad";
 import { ObjectTemporalDetector } from "./objectTemporal";
 describe("Sprint 5 detectors", () => {
+  it("records a short phone episode once on its second detection", () => {
+    const emit = vi.fn();
+    const d = new ObjectTemporalDetector(emit, "object-v1", 1500, .6, 1500, 0);
+    const items = [{ label: "phone" as const, confidence: .7 }];
+    d.observe(items, 0, 1);
+    expect(emit).not.toHaveBeenCalled();
+    d.observe(items, 500, 1);
+    d.observe(items, 900, 1);
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
   it("does not confirm phone from one frame", () => { const emit = vi.fn();
     const d = new ObjectTemporalDetector(emit, "object-v1", 1200);
     d.observe([{ label: "phone", confidence: .9 }], 1000, .8); d.observe([], 1100, .8);

@@ -188,7 +188,7 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
         <div className="runner-column">
           <div className="runner-notices">
             <ProctorPresenceNotice sessionId={sessionId} />
-            <LiveViewResponder sessionId={sessionId} getStreams={proctoring.getLiveStreams} onViewers={setWatchers} />
+            <LiveViewResponder cameraState={proctoring.camera} screenState={proctoring.screen} sessionId={sessionId} getStreams={proctoring.getLiveStreams} onViewers={setWatchers} />
             <ProctorMessages sessionId={sessionId} identityMaxBytes={limits.identity_check_max_bytes} />
             <RunnerNotices session={session} auto={submission.auto} />
             {autosave.rejected.length > 0 && (

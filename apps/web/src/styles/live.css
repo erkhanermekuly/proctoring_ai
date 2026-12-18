@@ -143,3 +143,21 @@
 .broadcast-stage .wall-camera { object-fit: contain; }
 .broadcast-stage .wall-screen { width: 36%; right: 12px; bottom: 12px; }
 .broadcast-note { display: flex; align-items: center; gap: 6px; margin: 0; }
+
+/* Keep the shared desktop readable in the focused teacher view. */
+:is(.broadcast-stage, .wall-focus-stage):has(.wall-screen) .wall-camera {
+  inset: auto 12px 12px auto;
+  width: 24%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: #000;
+  border: 1px solid #fff;
+  z-index: 1;
+}
+:is(.broadcast-stage, .wall-focus-stage) .wall-screen {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
