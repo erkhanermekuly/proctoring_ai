@@ -61,6 +61,7 @@ const NO_DEVICES: DevicePolicy = { requiresCamera: false, requiresMicrophone: fa
 
 function settings(browser: boolean, extra: Partial<ProctoringSettings> = {}): ProctoringSettings {
   return {
+    processing_profile: "SERVER_ASSISTED",
     mode: "HYBRID",
     detectors: { face: true, objects: true, audio: true, head_pose: true, browser },
     require_fullscreen: true,
@@ -218,4 +219,18 @@ describe("policy loading failures", () => {
     expect(vi.mocked(startAiPipeline).mock.calls).toHaveLength(pipelineCalls);
     controller.stop();
   });
+});
+
+it.each(["LOCAL_ONLY", "unknown", undefined])("keeps devices closed for profile %s", async (profile) => {
+  const controller = new ProctoringController("protected", {
+    requiresCamera: true, requiresMicrophone: true, requiresScreenShare: true,
+  }, vi.fn(), settings(true, { processing_profile: profile }));
+  await controller.start();
+  controller.setArmed(true);
+  expect(await controller.acquireScreen()).toBe(false);
+  expect(await controller.retryDevices()).toBe(false);
+  expect(await controller.reconnectCamera()).toBe(false);
+  expect(getUserMedia).not.toHaveBeenCalled();
+  expect(mocks.queued).toHaveLength(0);
+  controller.stop();
 });

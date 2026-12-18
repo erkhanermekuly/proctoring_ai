@@ -132,6 +132,7 @@ export interface ExamProctoringRules {
 
 /** Блок `proctoring` в GET /sessions/{id}: итоговые настройки клиента для этой попытки. */
 export interface ProctoringSettings {
+  processing_profile?: string;
   monitoring?: {
     events: Record<string, boolean>;
     alerts: Record<string, boolean>;
