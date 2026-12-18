@@ -18,7 +18,7 @@ from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
 from app.studies import agents as ai
 from app.studies import assistant_views, monitor, observations, runtime
 from app.studies.analysis import report
-from app.studies.bank import EXERCISES, coverage, digest, template
+from app.studies.bank import EXERCISES, coverage, digest, knowledge_items, template
 from app.studies.followup import practice_until
 from app.studies.models import AgentRun, CommandRecord, Participation, Protocol
 from app.studies.rules import block, clean_sql, judge, matches_key, predict
@@ -167,8 +167,8 @@ def student_view(a, p):
             prompt=p.manifest["bank"]["items"][d["item"]][d["language"]],
             deadline_at=d["deadline"],
         )
-        if d["item"] == "K01":
-            choices = p.manifest["bank"]["items"]["K01"].get("choices")
+        if a.state == "TEST":
+            choices = p.manifest["bank"]["items"][d["item"]].get("choices")
             if choices:
                 view["prompt"] += "\n" + " · ".join(choices)
     if (
@@ -548,7 +548,7 @@ async def enroll(db, pr, c, p):
         works=[],
     )
     stamp(d, pr.manifest["minutes"])
-    turn(d, "K01")
+    turn(d, knowledge_items(pr.manifest["bank"])[0])
     a = Participation(
         id=uuid_str(),
         protocol=pr.id,
@@ -567,7 +567,8 @@ def answer(a, d, c, pr, rid):
     text = c.text.strip()
     ensure(text, "EMPTY", 422)
     item = d["item"]
-    signal = ai.classify(text, item) if item != "K01" else None
+    testing = a.state == "TEST"
+    signal = None if testing else ai.classify(text, item)
     result = signal["label"] if signal else None
     d["answers"].append(
         dict(
@@ -581,11 +582,20 @@ def answer(a, d, c, pr, rid):
             fallback=result == "UNCERTAIN",
         )
     )
-    if item == "K01":
+    if testing:
+        bank = pr.manifest["bank"]
+        row = bank["items"][item]
+        valid = row.get("valid", True)
+        d["valid"] = d.get("valid", 0) + int(valid)
+        d["correct"] = d.get("correct", 0) + int(valid and matches_key(text, row["key"]))
+        ordered = knowledge_items(bank)
+        index = ordered.index(item) + 1
+        if index < len(ordered):
+            turn(d, ordered[index])
+            return
         d["test_at"] = utc_now().isoformat()
-        d["correct"] = int(matches_key(text, pr.manifest["bank"]["items"][item]["key"]))
         if d["arm"] == "A":
-            d["prediction"] = predict("A", d["correct"], 1, None, pr.manifest["threshold"])
+            d["prediction"] = predict("A", d["correct"], d["valid"], None, pr.manifest["threshold"])
             d["locked"] = utc_now().isoformat()
             a.state = "PREDICTED"
             return
@@ -630,7 +640,9 @@ def score(a, d, c, pr, uid):
     d.setdefault("scores", []).append(entry)
     if c.action == "score":
         d["scorer"] = uid
-        d["prediction"] = predict(d["arm"], d["correct"], 1, c.scores, pr.manifest["threshold"])
+        d["prediction"] = predict(
+            d["arm"], d["correct"], d.get("valid", 1), c.scores, pr.manifest["threshold"]
+        )
         d["locked"] = entry["at"]
         a.state = "PREDICTED"
 

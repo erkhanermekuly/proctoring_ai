@@ -129,6 +129,10 @@ def template():
     }
 
 
+def knowledge_items(bank):
+    return sorted(item for item in bank["items"] if re.fullmatch(r"K(?!00)[0-9]{2}", item))
+
+
 def coverage(d):
     missing = []
     duplicates = []
@@ -136,14 +140,29 @@ def coverage(d):
 
     def walk(ref, obj, path):
         if isinstance(ref, dict):
-            if path == "items.K01" and isinstance(obj, dict) and "choices" in obj:
+            if re.fullmatch(r"items\.K[0-9]{2}", path) and isinstance(obj, dict):
+                obj = dict(obj)
+                # Historical single-item protocols lack per-item metadata.
+                if path != "items.K01" or {"version", "purpose", "valid"} & obj.keys():
+                    if type(obj.pop("valid", None)) is not bool:
+                        missing.append(path + ".valid")
+                    if obj.pop("purpose", None) != "KNOWLEDGE":
+                        missing.append(path + ".purpose")
+                    version = obj.pop("version", None)
+                    if not isinstance(version, str) or not 1 <= len(version.strip()) <= 64:
+                        missing.append(path + ".version")
+            if (
+                re.fullmatch(r"items\.K[0-9]{2}", path)
+                and isinstance(obj, dict)
+                and "choices" in obj
+            ):
                 options = obj["choices"]
                 if (
                     not isinstance(options, list)
                     or not 2 <= len(options) <= 6
                     or any(not isinstance(x, str) or not x.strip() or len(x) > 96 for x in options)
                 ):
-                    missing.append("K01.choices")
+                    missing.append(path.removeprefix("items.") + ".choices")
                 obj = {k: v for k, v in obj.items() if k != "choices"}
             if not isinstance(obj, dict) or obj.keys() - ref.keys():
                 missing.append(path or "schema")
@@ -156,11 +175,15 @@ def coverage(d):
         elif not isinstance(obj, str) or not norm(obj) or len(obj) > 2000:
             missing.append(path.removeprefix("items."))
 
-    walk(template(), d, "")
+    reference = template()
+    if isinstance(d, dict) and isinstance(d.get("items"), dict):
+        for key in knowledge_items(d):
+            reference["items"][key] = reference["items"]["K01"]
+    walk(reference, d, "")
     if isinstance(d, dict) and d.get("code") != "SQL.JOIN.01":
         missing.append("code")
     if not missing or isinstance(d, dict) and isinstance(d.get("items"), dict):
-        for k in template()["items"]:
+        for k in reference["items"]:
             row = d["items"].get(k)
             if not isinstance(row, dict):
                 continue
