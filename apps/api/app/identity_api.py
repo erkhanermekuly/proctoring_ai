@@ -67,6 +67,7 @@ from app.models import (
     SessionStatus,
     uuid_str,
 )
+from app.processing_policy import require_server_media
 from app.rate_limit import RateLimiter, get_rate_limiter, rate_limited_error
 from app.schemas import (
     EvidenceDownloadResponse,
@@ -101,6 +102,7 @@ async def identity_check(
     settings = get_settings()
     organization_id, user_id = principal.organization_id, principal.user.id
     session = await owned_session(db, session_id, principal)
+    require_server_media(session)
     capture_mode(session, await latest_check(db, session_id))
     media_type, content_length = capture_media_type(
         request, max_bytes=settings.identity_check_max_bytes
@@ -228,6 +230,7 @@ async def identity_probe(
     """
     settings = get_settings()
     session = await owned_session(db, session_id, principal)
+    require_server_media(session)
     if session.status not in ACTIVE_SESSION_STATUSES:
         raise api_error(
             409, "IDENTITY_PROBE_NOT_EXPECTED", "Session is not in progress", status=session.status
@@ -357,6 +360,7 @@ async def identity_check_download_url(
 ) -> EvidenceDownloadResponse:
     settings = get_settings()
     session = await authorize_session(db, principal, session_id)
+    require_server_media(session)
     check = await db.scalar(
         select(IdentityCheck).where(
             IdentityCheck.id == check_id,

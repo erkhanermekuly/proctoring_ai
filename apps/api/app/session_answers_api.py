@@ -44,6 +44,7 @@ from app.models import (
     StudentAnswer,
     uuid_str,
 )
+from app.processing_policy import require_server_media
 from app.schemas import AnswerAutosaveRequest, AnswerResponse
 from app.schemas_delivery import AnswerFileResponse
 from app.session_rules import ensure_session_accepts_writes, resume_after_offline
@@ -244,6 +245,7 @@ async def upload_answer_file(
     storage: EvidenceStorage = Depends(get_evidence_storage),
 ) -> AnswerFileResponse:
     """Файл ответа IMAGE_FILE. Тело читается до блокировки сессии и открытия транзакции."""
+    require_server_media(await owned_session(db, session_id, principal))
     settings = get_settings()
     organization_id, user_id = principal.organization_id, principal.user.id
     media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()

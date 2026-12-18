@@ -29,6 +29,12 @@ _probe_running = threading.Lock()
 _probe_client: Minio | None = None
 
 
+@router.get("/processing-policy", tags=["system"])
+async def processing_policy(response: Response) -> dict[str, str]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"profile": get_settings().processing_profile}
+
+
 @router.get("/health", response_model=HealthResponse, tags=["system"])
 async def health() -> HealthResponse:
     settings = get_settings()

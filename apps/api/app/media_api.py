@@ -18,6 +18,7 @@ from app.media import (
     content_disposition,
     decode_media_token,
 )
+from app.processing_policy import require_server_media
 from app.redis_client import get_redis
 
 router = APIRouter(tags=["media"])
@@ -91,6 +92,7 @@ async def get_media(
     download: bool = False,
     storage: EvidenceStorage = Depends(get_evidence_storage),
 ) -> Response:
+    require_server_media()
     try:
         grant = decode_media_token(token)
     except MediaTokenError:

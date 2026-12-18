@@ -41,6 +41,7 @@ from app.models import (
     IncidentEvent,
     uuid_str,
 )
+from app.processing_policy import require_server_media
 from app.schemas import (
     EvidenceCreateRequest,
     EvidenceDownloadResponse,
@@ -69,6 +70,7 @@ async def create_evidence(
     settings = get_settings()
     organization_id = principal.organization_id
     session = await owned_session(db, session_id, principal)
+    require_server_media(session)
     ensure_evidence_accepted(session, payload.started_at)
     if payload.size_bytes > settings.evidence_max_bytes:
         raise api_error(413, "EVIDENCE_TOO_LARGE", "Evidence exceeds configured size limit")
@@ -177,6 +179,7 @@ async def upload_evidence_content(
     organization_id = principal.organization_id
     actor_id = principal.user.id
     session = await owned_session(db, session_id, principal)
+    require_server_media(session)
     artifact = await db.scalar(
         select(EvidenceArtifact).where(
             EvidenceArtifact.id == evidence_id,
@@ -296,6 +299,7 @@ async def create_evidence_download_url(
     db: AsyncSession = Depends(get_db),
 ) -> EvidenceDownloadResponse:
     session = await authorize_session(db, principal, session_id)
+    require_server_media(session)
     artifact = await db.scalar(
         select(EvidenceArtifact).where(
             EvidenceArtifact.id == evidence_id,
