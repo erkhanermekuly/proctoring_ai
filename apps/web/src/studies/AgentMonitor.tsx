@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { formatDateTime } from "../lib/format";
 import { useCopy } from "./copy";
+import { agentStatus } from "./agentStatus";
 import "./agent-monitor.css";
 
 type Run = {
@@ -19,6 +20,12 @@ type Agent = {
   counts: Record<string, number>;
   recent: Run[];
   expired?: boolean;
+  check?: {
+    at: string;
+    duration_ms: number;
+    failure: string | null;
+    count: number;
+  };
 };
 type Report = {
   at: string;
@@ -156,7 +163,15 @@ export default function AgentMonitor() {
     FALLBACK: t("Резервный сценарий", "Резервтік сценарий", "Fallback"),
     MANUAL_REVIEW: t("Ручная проверка", "Қолмен тексеру", "Manual review"),
     STALE: t("Устарело", "Ескірген", "Outdated"),
-    RUNNING: t("В работе", "Орындалуда", "Running"),
+    available: t("Готов", "Дайын", "Ready"),
+    workerDown: t(
+      "Нет связи с очередью",
+      "Кезекпен байланыс жоқ",
+      "Worker offline",
+    ),
+    modelDown: t("Модель недоступна", "Модель қолжетімсіз", "Model offline"),
+    checkFailed: t("Проверка не пройдена", "Тексеру сәтсіз", "Check failed"),
+    RUNNING: t("Запущен", "Орындалуда", "Running"),
     QUEUED: t("В очереди", "Кезекте", "Queued"),
     idle: t("Нет запусков", "Іске қосылмады", "No runs"),
     expired: t("Истёк срок обработки", "Өңдеу уақыты бітті", "Lease expired"),
@@ -168,15 +183,9 @@ export default function AgentMonitor() {
     disabled: t("Отключено", "Өшірулі", "Disabled"),
   };
   const status = (a: Agent) =>
-    a.expired
-      ? "expired"
-      : a.counts.RUNNING
-        ? "RUNNING"
-        : a.counts.QUEUED
-          ? "QUEUED"
-          : (a.recent[0]?.status ?? "idle");
+    agentStatus(a, error ? undefined : (data ?? undefined));
   const group = (s: string) =>
-    ["OK", "FOUND", "ready", "recent"].includes(s)
+    ["OK", "FOUND", "ready", "recent", "available"].includes(s)
       ? "ok"
       : ["RUNNING", "QUEUED"].includes(s)
         ? "active"
@@ -188,6 +197,7 @@ export default function AgentMonitor() {
   );
   const filters = [
     ["all", t("Все", "Барлығы", "All")],
+    ["ok", t("Готовы", "Дайын", "Ready")],
     [
       "active",
       t("В работе и очереди", "Орындалуда және кезекте", "Active and queued"),
@@ -197,7 +207,9 @@ export default function AgentMonitor() {
   ];
   const list = (key: string) =>
     data?.items.filter((a) => key === "all" || group(status(a)) === key) ?? [];
-  const sum = (a: Agent) => Object.values(a.counts).reduce((x, y) => x + y, 0);
+  const studyRuns = (a: Agent) =>
+    Object.values(a.counts).reduce((x, y) => x + y, 0);
+  const sum = (a: Agent) => studyRuns(a) + (a.check?.count ?? 0);
   return (
     <section className="am-page">
       <div className="am-row">
@@ -216,9 +228,9 @@ export default function AgentMonitor() {
       </div>
       <p>
         {t(
-          "Агенты запускаются по событиям. Для свободных агентов показан результат последнего запуска.",
-          "Агенттер оқиға бойынша қосылады. Бос агенттің соңғы нәтижесі көрсетіледі.",
-          "Agents run on demand. Idle agents show the most recent outcome.",
+          "Агенты запускаются по событиям. «Готов» означает, что агент ожидает задачу. Счётчики включают тестовые запуски.",
+          "Агенттер оқиға бойынша қосылады. «Дайын» агент тапсырма күтеді. Сынақтар да есептеледі.",
+          "Agents run on demand. Ready agents await work. Counts include diagnostic runs.",
         )}
       </p>
       {error != null && (
@@ -296,6 +308,9 @@ export default function AgentMonitor() {
           <div className="am-grid">
             {list(filter).map((a) => {
               const last = a.recent[0];
+              const lastTime = [last?.created_at, a.check?.at]
+                .filter((x): x is string => !!x)
+                .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
               const mode =
                 a.id === "A02"
                   ? "Qwen"
@@ -316,10 +331,25 @@ export default function AgentMonitor() {
                     <span>
                       {t("Запуски", "Іске қосу", "Runs")} · {sum(a)}
                     </span>
-                    <small>
-                      {last ? formatDateTime(last.created_at) : "—"}
-                    </small>
+                    <small>{lastTime ? formatDateTime(lastTime) : "—"}</small>
                   </div>
+                  {a.check && (
+                    <div className="am-run">
+                      <div className="am-row">
+                        <span>
+                          {t("Тестовые запуски", "Сынақтар", "Test runs")} ·{" "}
+                          {a.check.count}
+                        </span>
+                        {badge(a.check.failure ? "checkFailed" : "OK")}
+                      </div>
+                      <small>
+                        {t("Последняя проверка", "Соңғы тексеру", "Last check")}{" "}
+                        · {formatDateTime(a.check.at)} · {a.check.duration_ms}{" "}
+                        {t("мс", "мс", "ms")}
+                      </small>
+                      {a.check.failure && <code>{a.check.failure}</code>}
+                    </div>
+                  )}
                   {last && (
                     <details>
                       <summary>
@@ -328,6 +358,7 @@ export default function AgentMonitor() {
                           "Тарих және нұсқалар",
                           "History and versions",
                         )}
+                        · {studyRuns(a)}
                       </summary>
                       <p>
                         {Object.entries(a.counts)
