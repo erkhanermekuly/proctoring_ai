@@ -35,13 +35,12 @@ NAMES = {
     "STUDENT": "DEV Студент",
     "TEACHER": "DEV Преподаватель",
     "PROCTOR": "DEV Проктор",
-    "ADMINISTRATOR": "DEV Администратор",
 }
 
 
 class QuickLogin(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    role: Literal["STUDENT", "TEACHER", "PROCTOR", "ADMINISTRATOR"]
+    role: Literal["STUDENT", "TEACHER", "PROCTOR"]
 
 
 def credentials(role: str) -> LoginRequest:

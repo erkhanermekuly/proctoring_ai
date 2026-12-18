@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     studies_enabled: bool = False
     study_model_enabled: bool = False
+    dev_admin_user_id: str = ""
     dev_email_mailbox: bool = False
     admin_smtp_host: str = ""
     admin_smtp_port: int = Field(587, ge=1, le=65535)

@@ -66,6 +66,7 @@ class LoginRequest(BaseModel):
     ``KAZTBU\\ivanov``, ``ivanov@kaztbu.edu.kz``), если вход через AD настроен."""
 
     organization_slug: str = Field(min_length=2, max_length=100)
+    dev_admin: bool = False
     email: str = Field(min_length=1, max_length=320)
     password: str = Field(min_length=1, max_length=128)
 

@@ -90,7 +90,8 @@ services:
     environment:
       AI_QUESTIONS_BASE_URL: *dev-questions-url
       DEV_QUICK_LOGIN_KEY: ${DEV_QUICK_LOGIN_KEY:?Generate a separate DEV key}
-      DEV_EMAIL_MAILBOX: "true"
+      DEV_ADMIN_USER_ID: ${DEV_ADMIN_USER_ID:-}
+      DEV_EMAIL_MAILBOX: "false"
       ADMIN_SMTP_HOST: ${ADMIN_SMTP_HOST:-}
       ADMIN_SMTP_PORT: ${ADMIN_SMTP_PORT:-587}
       ADMIN_SMTP_FROM: ${ADMIN_SMTP_FROM:-}
