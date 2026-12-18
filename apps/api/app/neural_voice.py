@@ -8,12 +8,18 @@ import wave
 
 
 def pronounce(text: str) -> str:
+    # Pause before formulas. Hyphens inside ordinary words must stay intact.
+    text = re.sub(r"(?i)\b(уравнения|уравнение|выражения|выражение)\s+(?=[(\dxхy])", r"\1: ", text)
+    text = re.sub(r"=\s*0(?=\s*[?!.,;)]?(?:\s|$))", " равно нулю ", text)
+    text = re.sub(r"(?<=[\dxхy²³)])\s*-\s*(?=[\dxхy(])|(?<!\w)-(?=\d)", " минус ", text)
     for sign, word in {
         "^2": "в квадрате",
         "²": "в квадрате",
         "³": "в кубе",
         "≈": "примерно равно",
         "≠": "не равно",
+        "≤": "меньше или равно",
+        "≥": "больше или равно",
         "=": "равно",
         "+": "плюс",
         "−": "минус",
@@ -24,8 +30,24 @@ def pronounce(text: str) -> str:
     }.items():
         text = text.replace(sign, f" {word} ")
     text = re.sub(r"\b([xXхХ])\b|(?<=\d)[xх]\b", " икс ", text)
-    text = re.sub(r"\b[yY]\b", " игрек ", text)
-    return " ".join(re.sub(r"(?<=\d)-|-(?=\d)", " минус ", text).split())
+    text = re.sub(r"\b[yY]\b|(?<=\d)[yY]\b", " игрек ", text)
+    text = re.sub(r"(?<=\d)\s*(?=икс|игрек)", " ", text)
+    text = re.sub(r"(?<!\d[.,])\b(\d{1,2})\b(?![.,]\d)", lambda match: number(int(match[1])), text)
+    return re.sub(r" +([?.!,;:])", r"\1", " ".join(text.split()))
+
+
+def number(n: int) -> str:
+    units = (
+        "ноль один два три четыре пять шесть семь восемь девять десять одиннадцать "
+        "двенадцать тринадцать четырнадцать пятнадцать шестнадцать семнадцать "
+        "восемнадцать девятнадцать"
+    ).split()
+    if n < 20:
+        return units[n]
+    tens = (
+        "ноль десять двадцать тридцать сорок пятьдесят шестьдесят семьдесят восемьдесят девяносто"
+    ).split()
+    return tens[n // 10] + (" " + units[n % 10] if n % 10 else "")
 
 
 def main():
@@ -47,10 +69,10 @@ def main():
             pronounce(sys.stdin.read()),
             out,
             SynthesisConfig(
-                length_scale=1.24,
-                noise_scale=0.5,
-                noise_w_scale=0.333,
-                sentence_silence=0.22,
+                length_scale=1.26,
+                noise_scale=0.58,
+                noise_w_scale=0.3,
+                sentence_silence=0.29,
             ),
         )
     sys.stdout.buffer.write(wav.getvalue())

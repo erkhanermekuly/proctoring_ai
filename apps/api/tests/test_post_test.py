@@ -278,4 +278,6 @@ async def test_immediate_start(
 def test_math_pronunciation():
     from app.neural_voice import pronounce
 
-    assert pronounce("x² + 5 = 9") == "икс в квадрате плюс 5 равно 9"
+    assert pronounce("x² + 5 = 9") == "икс в квадрате плюс пять равно девять"
+    assert pronounce("уравнения 2x - 10 = 0?") == "уравнения: два икс минус десять равно нулю?"
+    assert pronounce("кое-что 3,14") == "кое-что 3,14"
