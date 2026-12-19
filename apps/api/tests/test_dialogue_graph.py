@@ -36,7 +36,8 @@ def participant(arm="C", item="E01", **extra):
         test_at=utc_now().isoformat(),
         **{"deadline": (utc_now() + timedelta(minutes=5)).isoformat(), **extra},
     )
-    return SimpleNamespace(state="DIALOGUE", id="p-1", version=1, data=data), data
+    row = SimpleNamespace(state="DIALOGUE", id="p-1", version=1, session_id=None, data=data)
+    return row, data
 
 
 def protocol(**manifest):

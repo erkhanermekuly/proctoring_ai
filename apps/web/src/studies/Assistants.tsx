@@ -271,6 +271,11 @@ export function Findings({ record: r }: { record: Protocol }) {
       "Болымсыздықты тексеріңіз.",
       "Verify negation in translation.",
     ),
+    CONTROL_WORK_REUSED: t(
+      "Контрольная работа не должна повторяться в материале и упражнениях.",
+      "Бақылау жұмысы материал мен жаттығуларда қайталанбауы керек.",
+      "The control work must not appear in the lesson or the exercises.",
+    ),
     UNTRUSTED: t(
       "Удалите посторонние инструкции.",
       "Бөтен нұсқауларды алып тастаңыз.",

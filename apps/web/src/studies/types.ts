@@ -5,6 +5,14 @@ export type Item = Pair & {
   family: string;
   difficulty: number;
   avoid: string;
+  /** Версия текста задания, которую утверждают рецензенты. */
+  version?: string;
+  /** Языковые версии, утверждённые вместе: обе, иначе K несопоставим между языками. */
+  languages?: ("ru" | "kk")[];
+  /** Назначение задания, следует из его кода. */
+  purpose?: "KNOWLEDGE" | "DIALOGUE" | "CLARIFICATION" | "PRACTICE" | "FOLLOWUP";
+  /** Статус пригодности: в K входят только пригодные задания. */
+  valid?: boolean;
 };
 export type Bank = {
   code: string;
@@ -28,6 +36,13 @@ export type Protocol = Ref & {
   revision: number;
   mode: "PILOT" | "MAIN";
   algorithm: string;
+  /** Утверждаемый комплект K: число пригодных заданий, семейства и сложность. */
+  knowledge?: {
+    total: number;
+    valid: number;
+    families: Record<string, number>;
+    difficulty: Record<string, number>;
+  };
   practice_window_days?: number;
   exercises?: Record<string, Pair>;
   own: boolean;
@@ -50,6 +65,10 @@ export type Task = Ref & {
   voice_seconds?: number;
   turn_id?: string;
   prompt?: string;
+  /** Варианты закрытого вопроса теста знаний. */
+  choices?: string[];
+  /** Положение в тесте знаний: номер вопроса и их число. */
+  test?: { position: number; total: number };
   language?: "ru" | "kk";
   deadline_at?: string;
   receipts?: string[];
@@ -95,6 +114,8 @@ export interface Home {
   role: string;
   server_time: string;
   template?: Bank;
+  /** Версия настроек протокола; более старый черновик сохраняют заново. */
+  algorithm?: string;
   protocols: Protocol[];
   tasks: Task[];
   notifications?: { pending: number };

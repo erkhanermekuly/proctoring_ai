@@ -155,6 +155,19 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
     }
     enable(true);
   };
+  // Черновик ответа хранится на устройстве; поставленная в очередь команда не меняется.
+  const edit = (next: string) => {
+    set(next);
+    save("");
+    void stage({ key, text: next })
+      .then((draft) => {
+        if (draft.body) {
+          set(draft.text);
+          hold(JSON.parse(draft.body).idempotency_key);
+        } else save(local);
+      })
+      .catch(warn);
+  };
   return (
     <>
       <div className="pilot-row">
@@ -201,30 +214,40 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
         />
       )}
 
-      <label>
-        {task.prompt}
-        <textarea
-          autoComplete="off"
-          rows={6}
-          readOnly={!!inFlight}
-          disabled={!ready}
-          maxLength={8000}
-          value={text}
-          onChange={(e) => {
-            const next = e.target.value;
-            set(next);
-            save("");
-            void stage({ key, text: next })
-              .then((draft) => {
-                if (draft.body) {
-                  set(draft.text);
-                  hold(JSON.parse(draft.body).idempotency_key);
-                } else save(local);
-              })
-              .catch(warn);
-          }}
-        />
-      </label>
+      {task.test && (
+        <p className="pilot-note">
+          {t("Вопрос", "Сұрақ", "Question")} {task.test.position} {t("из", "/", "of")} {task.test.total}
+        </p>
+      )}
+      {task.choices?.length ? (
+        <fieldset disabled={!ready || !!inFlight}>
+          <legend>{task.prompt}</legend>
+          {task.choices.map((option) => (
+            <label key={option}>
+              <input
+                type="radio"
+                name={"choice-" + task.turn_id}
+                checked={text === option}
+                onChange={() => edit(option)}
+              />{" "}
+              {option}
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <label>
+          {task.prompt}
+          <textarea
+            autoComplete="off"
+            rows={6}
+            readOnly={!!inFlight}
+            disabled={!ready}
+            maxLength={8000}
+            value={text}
+            onChange={(e) => edit(e.target.value)}
+          />
+        </label>
+      )}
       <p role="status">
         {broken
           ? t(
@@ -579,6 +602,7 @@ export default function Pilot({ uid }: { uid: string }) {
                 previous={latest}
                 allowMain={allowMain}
                 editable
+                algorithm={home.algorithm}
                 send={send}
               />
             </details>
@@ -609,6 +633,7 @@ export default function Pilot({ uid }: { uid: string }) {
                     record={r}
                     allowMain={allowMain}
                     editable={r.own && r.state === "DRAFT"}
+                    algorithm={home.algorithm}
                     send={send}
                   />
                 </details>
