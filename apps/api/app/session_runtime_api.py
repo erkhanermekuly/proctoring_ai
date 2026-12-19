@@ -20,7 +20,7 @@ from app.models import (
 )
 from app.schemas import LifecycleResponse, SessionSyncStateResponse
 from app.schemas_proctoring import HeartbeatRequest
-from app.session_rules import lifecycle, resume_after_offline
+from app.session_rules import frozen_policy, lifecycle, resume_after_offline
 from app.timeutils import utc_now
 
 router = APIRouter(tags=["session runtime"])
@@ -120,4 +120,5 @@ async def sync_state(
         server_deadline=session.server_deadline,
         last_confirmed_event_sequence=await last_confirmed_sequence(db, session.id),
         answer_versions={str(question_id): int(version) for question_id, version in versions},
+        **frozen_policy(session),
     )

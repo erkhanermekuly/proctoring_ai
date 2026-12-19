@@ -78,7 +78,7 @@ async def enroll_face_reference(
     engine: FaceEngine | None = Depends(get_face_engine),
     limiter: RateLimiter = Depends(get_rate_limiter),
 ) -> FaceReferenceStatusResponse:
-    require_server_media()
+    require_server_media(profile=principal.processing_profile)
     settings = get_settings()
     organization_id, user_id = principal.organization_id, principal.user.id
     if not may_enroll(principal):

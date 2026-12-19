@@ -143,6 +143,8 @@ class UserResponse(BaseModel):
     # Эталон лица: сохранён ли и обязателен ли он для ролей пользователя.
     face_enrolled: bool = False
     face_required: bool = False
+    # Профиль обработки организации (только /auth/me): действует уже при первом входе.
+    processing_profile: str | None = None
     groups: list[UserGroupRef] = Field(default_factory=list)
     last_login_at: datetime | None = None
 
@@ -564,6 +566,10 @@ class LifecycleResponse(BaseModel):
     status: SessionStatus
     server_time: datetime
     server_deadline: datetime | None
+    # Замороженная политика обработки попытки: клиент сверяет её при старте и восстановлении.
+    processing_profile: str | None = None
+    policy_version: str | None = None
+    config_hash: str | None = None
     # Только ответ на снимок проверки личности: MATCH (подтверждено сравнением с эталоном),
     # MISMATCH (не совпало — переснять или ждать решения проверяющего), MANUAL_REVIEW
     # (эталона нет или сравнение недоступно — решает человек).
@@ -1068,5 +1074,8 @@ class SessionSyncStateResponse(BaseModel):
     status: SessionStatus
     server_time: datetime
     server_deadline: datetime | None
+    processing_profile: str | None = None
+    policy_version: str | None = None
+    config_hash: str | None = None
     last_confirmed_event_sequence: int
     answer_versions: dict[str, int]

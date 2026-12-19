@@ -22,6 +22,7 @@ PUBLIC = {
     ("POST", "/auth/logout"): "отзыв по refresh-cookie",
     ("POST", "/auth/lms/launch"): "обмен одноразового токена запуска из LMS",
     ("GET", "/health"): "проверка живости",
+    ("GET", "/processing-policy"): "профиль обработки origin: читается до входа и разрешений",
     ("GET", "/ready"): "готовность зависимостей для оркестратора",
     ("GET", "/media/{token}"): "подписанная короткоживущая ссылка (JWT media)",
     ("WS", "/ws/sessions/{session_id}"): "аутентификация первым сообщением auth (realtime.py)",

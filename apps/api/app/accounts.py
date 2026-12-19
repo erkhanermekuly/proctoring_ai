@@ -23,6 +23,7 @@ from app.models import (
     UserRole,
     UserStatus,
 )
+from app.processing_policy import organization_profile
 from app.schemas import RoleResponse, TokenResponse, UserGroupRef, UserResponse
 from app.security import TokenPair, create_token_pair, token_hash
 from app.timeutils import utc_now
@@ -78,12 +79,16 @@ def clear_session_cookies(response: Response) -> None:
 
 
 def token_response(
-    pair: TokenPair, user: User | None = None, *, email_verified: bool = False
+    pair: TokenPair,
+    user: User | None = None,
+    *,
+    email_verified: bool = False,
+    profile: str | None = None,
 ) -> TokenResponse:
     return TokenResponse(
         access_token=pair.access_token,
         expires_in=pair.access_expires_in,
-        setup_required=account_setup_code(user, email_verified=email_verified)
+        setup_required=account_setup_code(user, email_verified=email_verified, profile=profile)
         if user is not None
         else None,
         access_expires_at=pair.access_expires_at,
@@ -135,7 +140,12 @@ async def start_session(
     )
     await db.commit()
     set_session_cookies(response, pair)
-    return token_response(pair, user, email_verified=email_verified)
+    return token_response(
+        pair,
+        user,
+        email_verified=email_verified,
+        profile=await organization_profile(db, organization_id),
+    )
 
 
 async def revoke_refresh_tokens(
@@ -193,8 +203,11 @@ def user_response(
     groups: list[UserGroupRef] | None = None,
     permissions: Iterable[str] = (),
     detailed: bool = True,
+    profile: str | None = None,
 ) -> UserResponse:
-    """``detailed=False`` — сокращённое представление для читателей без users.manage."""
+    """``detailed=False`` — сокращённое представление для читателей без users.manage.
+
+    ``profile`` — профиль обработки организации (от него зависят обязательные MFA и эталон)."""
     response = UserResponse(
         id=user.id,
         organization_id=user.organization_id,
@@ -209,9 +222,9 @@ def user_response(
         response.must_change_password = bool(user.must_change_password)
         response.temporary_password_expires_at = user.temporary_password_expires_at
         response.mfa_enabled = user.mfa_enabled_at is not None
-        response.mfa_required = user_requires_mfa(user)
+        response.mfa_required = user_requires_mfa(user, profile)
         response.face_enrolled = user.face_enrolled_at is not None
-        response.face_required = user_requires_face(user)
+        response.face_required = user_requires_face(user, profile)
         response.groups = groups or []
         response.last_login_at = user.last_login_at
     return response

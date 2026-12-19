@@ -42,6 +42,7 @@ from app.models import (
     uuid_str,
 )
 from app.organization_settings import read_controls
+from app.processing_policy import freeze_attempt_policy
 from app.schemas import (
     ActiveSessionSummary,
     AnswerResponse,
@@ -206,14 +207,10 @@ async def create_session(
     if get_settings().controls_active:
         controls = await read_controls(db, principal.organization_id)
         snapshot["monitoring"] = controls.monitoring.model_dump()
-    settings = get_settings()
-    profile = settings.processing_profile
-    if profile == "LOCAL_ONLY" and (
-        settings.session_recording_enabled or settings.live_view_enabled
-    ):
-        raise api_error(409, "POLICY_CONFLICT", "Disable recording and Live View for this pilot")
-    version = "local-1" if profile == "LOCAL_ONLY" else "server-1"
-    snapshot.update(processing_profile=profile, processing_policy_version=version)
+    # The profile is frozen here, before the equipment check: later changes of the organization
+    # settings never touch this attempt. An unknown profile or a conflict stops the launch.
+    profile = principal.processing_profile
+    version = freeze_attempt_policy(profile, snapshot)
     session = ExamSession(
         id=session_id,
         organization_id=principal.organization_id,

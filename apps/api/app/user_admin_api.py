@@ -24,6 +24,7 @@ from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.models import User, UserStatus
+from app.processing_policy import organization_profile
 from app.schemas import UserResponse, UserRoleUpdateRequest
 from app.schemas_accounts import TemporaryPasswordResponse, UserUpdateRequest
 from app.security import (
@@ -54,7 +55,11 @@ def forbid_self(principal_user_id: str, target_id: str, code: str) -> None:
 
 async def detailed_response(db: AsyncSession, user: User) -> UserResponse:
     groups = await groups_by_user(db, [user.id])
-    return user_response(user, groups=groups[user.id])
+    return user_response(
+        user,
+        groups=groups[user.id],
+        profile=await organization_profile(db, user.organization_id),
+    )
 
 
 async def apply_roles(
