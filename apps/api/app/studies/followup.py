@@ -14,6 +14,11 @@ def practice_until(data):
     )
 
 
+def repeat_until(data):
+    """End of the window for the day-30 work: the due date plus the protocol's window."""
+    return datetime.fromisoformat(data["due"]) + timedelta(days=data.get("window_days", 7))
+
+
 def advance(row, now):
     d = row.data
     if row.state in ("TEST", "DIALOGUE", "PRACTICE", "REPEAT") and now >= datetime.fromisoformat(
@@ -43,7 +48,7 @@ def advance(row, now):
         row.data = {**d, "absence": "PRACTICE_NOT_STARTED"}
     elif row.state in ("FEEDBACK", "FOLLOWUP", "REPEAT"):
         due = datetime.fromisoformat(d["due"])
-        if now >= due + timedelta(days=7):
+        if now >= repeat_until(d):
             row.state = "MISSING"
             row.data = {**d, "absence": "WINDOW_CLOSED"}
         elif row.state == "FEEDBACK" and now >= due:

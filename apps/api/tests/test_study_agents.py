@@ -2,7 +2,7 @@ import pytest
 
 from app.studies import agents as ai
 from app.studies.analysis import report
-from app.studies.bank import EXERCISES, digest, template
+from app.studies.bank import EXERCISES, digest, source_digest, template
 
 
 def test_a01_and_a02():
@@ -64,7 +64,7 @@ def test_a10_safe_feedback():
     manifest = dict(
         bank=bank,
         exercises=EXERCISES,
-        source_hash=digest([bank["source"], bank["section"], bank["lesson"]]),
+        source_hash=source_digest(bank),
     )
     result = ai.tutor(manifest, "TARGET", "T", "ru")
     assert result["example"] == EXERCISES["T"]["ru"]

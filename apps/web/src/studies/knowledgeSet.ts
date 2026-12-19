@@ -8,6 +8,14 @@ import type { Bank, Item } from "./types";
 export const LANGUAGES = ["ru", "kk"] as const;
 /** Одно задание не комплект; само число утверждают рецензенты вместе с протоколом. */
 export const MIN_KNOWLEDGE = 2;
+/** На что указывает рекомендация: слабейший критерий E, A, T или R, когда слабого нет. */
+export const FOCI = ["E", "A", "T", "R"] as const;
+
+/** Ссылка на лекцию по виду ошибки; создаётся при первом вводе (старый банк её не содержит). */
+export function reference(bank: Bank, focus: string) {
+  bank.references ??= {};
+  return (bank.references[focus] ??= { section: "", page: "" });
+}
 
 export type KnowledgeSummary = {
   total: number;

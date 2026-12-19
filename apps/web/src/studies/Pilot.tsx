@@ -715,7 +715,16 @@ export default function Pilot({ uid }: { uid: string }) {
             {task.lesson && (
               <>
                 <p>
-                  {task.source} · {task.section} · {new Date(task.due!).toLocaleDateString()}
+                  {task.source}
+                  {task.lecture_version &&
+                    " · " + t("версия", "нұсқа", "version") + " " + task.lecture_version}{" "}
+                  · {task.section}
+                  {task.page && " · " + t("стр.", "бет", "p.") + " " + task.page}
+                </p>
+                <p className="pilot-note">
+                  {t("Повторная работа", "Қайталама жұмыс", "Follow-up work")}:{" "}
+                  {new Date(task.due!).toLocaleDateString()}
+                  {task.window_until && " – " + new Date(task.window_until).toLocaleDateString()}
                 </p>
                 {task.opened ? (
                   <>

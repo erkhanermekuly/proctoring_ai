@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  FOCI,
   addKnowledgeItem,
   duplicateTexts,
   isKnowledge,
@@ -9,6 +10,7 @@ import {
   nextKnowledgeCode,
   normalizeBank,
   purposeOf,
+  reference,
   removeKnowledgeItem,
 } from "./knowledgeSet";
 import type { Bank, Item } from "./types";
@@ -119,6 +121,15 @@ describe("комплект заданий K", () => {
     expect(added.bank.items.K02).toMatchObject({ valid: false, version: "draft-2", purpose: "KNOWLEDGE" });
     expect(knowledgeSummary(added.bank).valid).toBe(1);
     expect(Object.keys(data.items)).not.toContain("K02");
+  });
+
+  it("ссылка на лекцию создаётся в банке, где её ещё нет", () => {
+    const data = sample();
+    expect(data.references).toBeUndefined();
+    reference(data, "T").page = "12–14";
+    reference(data, "T").section = "§ 2.3";
+    expect(data.references).toEqual({ T: { section: "§ 2.3", page: "12–14" } });
+    expect([...FOCI]).toEqual(["E", "A", "T", "R"]);
   });
 
   it("удаляется только задание K и не последнее", () => {

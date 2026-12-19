@@ -16,7 +16,7 @@ from app.models import ExamSession, Organization, SessionStatus
 from app.redis_client import get_redis
 from app.studies import agents as ai
 from app.studies import analysis, observations, runtime
-from app.studies.bank import EXERCISES, digest, template
+from app.studies.bank import EXERCISES, source_digest, template
 from app.timeutils import utc_now
 
 
@@ -122,7 +122,7 @@ async def check(agent, factory, org):
         manifest = dict(
             bank=bank,
             exercises=EXERCISES,
-            source_hash=digest([bank["source"], bank["section"], bank["lesson"]]),
+            source_hash=source_digest(bank),
         )
         result = ai.tutor(manifest, "TARGET", "T", "ru")
         ok = not result["deviation"] and result["example"] == EXERCISES["T"]["ru"]

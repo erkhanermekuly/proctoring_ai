@@ -19,6 +19,10 @@ export type Bank = {
   level: string;
   source: string;
   section: string;
+  /** Версия утверждённой лекции, на которую ссылается рекомендация. */
+  lecture_version?: string;
+  /** Раздел и страница лекции по виду ошибки: E, A, T и R (закрепление). */
+  references?: Record<string, { section: string; page: string }>;
   outcome: Pair;
   lesson: Pair;
   rubric: Record<string, Pair>;
@@ -81,7 +85,12 @@ export type Task = Ref & {
   exercises?: string[];
   section?: string;
   source?: string;
+  /** Версия лекции; страница приходит только в адресной рекомендации. */
+  lecture_version?: string;
+  page?: string;
   due?: string;
+  /** До какого момента открыта повторная работа. */
+  window_until?: string;
   practice_until?: string;
   opened?: boolean;
 };

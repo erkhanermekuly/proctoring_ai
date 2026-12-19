@@ -26,6 +26,18 @@ PAIRS = (("A01", "A02"), ("T01", "T02"), ("P01", "F01"))
 # Version of the item texts shipped with the code. A methodologist reviews and approves the
 # set before recruitment: the protocol freezes the bank, two reviewers sign it.
 DRAFT_VERSION = "sql-join-draft-1"
+# What a recommendation points at: the weakest criterion E, A or T, or R when none is weak.
+FOCI = ("E", "A", "T", "R")
+PAGE = re.compile(r"[0-9]{1,4}(?:[–-][0-9]{1,4})?")
+
+
+def source_digest(bank):
+    """Version of the approved lecture a recommendation may quote."""
+    parts = [bank["source"], bank["section"], bank["lesson"]]
+    if "lecture_version" in bank:
+        # A protocol saved before lecture references keeps the digest it was approved with.
+        parts += [bank["lecture_version"], bank.get("references")]
+    return digest(parts)
 
 
 def purpose(code):
@@ -166,6 +178,15 @@ def template():
         "level": "Apply",
         "source": "SQL Lab · JOIN",
         "section": "§ 2.1",
+        # A draft like the items: the methodologist enters the approved lecture version and
+        # the page and section that answer each kind of error.
+        "lecture_version": "draft-1",
+        "references": {
+            "E": {"section": "§ 2.1 LEFT JOIN", "page": "1"},
+            "A": {"section": "§ 2.2 COUNT и NULL", "page": "2"},
+            "T": {"section": "§ 2.3 ON и WHERE", "page": "3"},
+            "R": {"section": "§ 2.4 Закрепление", "page": "4"},
+        },
         "outcome": pair(
             "Сохранить все строки слева и объяснить кратность совпадений",
             "Сол жақтағы барлық жолды сақтап, сәйкестік санын түсіндіру",
@@ -401,6 +422,16 @@ def coverage(d):
     walk(reference, d, "")
     if isinstance(d, dict) and d.get("code") != "SQL.JOIN.01":
         missing.append("code")
+    if isinstance(d, dict):
+        version = d.get("lecture_version")
+        if isinstance(version, str) and len(version.strip()) > 64:
+            missing.append("lecture_version")
+        references = d.get("references")
+        for focus in FOCI:
+            row = references.get(focus) if isinstance(references, dict) else None
+            page = row.get("page") if isinstance(row, dict) else None
+            if isinstance(page, str) and norm(page) and not PAGE.fullmatch(page.strip()):
+                missing.append(f"references.{focus}.page")
     if not missing or isinstance(d, dict) and isinstance(d.get("items"), dict):
         for k in reference["items"]:
             row = d["items"].get(k)
