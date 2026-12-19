@@ -86,6 +86,14 @@ def test_a_protocol_needs_an_approved_knowledge_set(study, teacher_tokens, sessi
     assert record["knowledge"] == dict(
         total=10, valid=2, families={"join-type": 1, "null-fill": 1}, difficulty={"1": 2}
     )
+    # The allocation rule is part of the approved settings.
+    assert record["allocation"] == dict(
+        arms=["A", "B", "C"],
+        strata=["language", "level"],
+        level_source="REPORTED_BY_PARTICIPANT",
+        recommendation=["GENERAL", "TARGET"],
+        recommendation_strata=["arm"],
+    )
 
 
 def test_a_group_is_assigned_once(study, client, monkeypatch, admin_tokens, student_tokens):
@@ -223,3 +231,58 @@ def test_settings_of_an_earlier_version_are_saved_again_before_recruitment(
     assert opened["state"] == "PILOT"
     # Current frozen settings stay frozen.
     assert study.send(admin_tokens, "reject", opened, 403)
+
+
+def test_groups_are_balanced_inside_every_language_and_entry_level(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.studies import api as module
+
+    enrolled = []
+
+    async def everyone(db, pr):
+        return enrolled
+
+    async def free(db, pr, uid):
+        return True
+
+    async def server_assisted(db, org):
+        return "SERVER_ASSISTED"
+
+    monkeypatch.setattr(module, "people", everyone)
+    monkeypatch.setattr(module, "eligible", free)
+    monkeypatch.setattr(module, "organization_profile", server_assisted)
+    protocol = SimpleNamespace(
+        id="protocol", state="PILOT", version=1, manifest=dict(bank=template(), minutes=15)
+    )
+    strata = [("ru", "L1"), ("kk", "L2"), ("ru", "L2"), ("kk", "L1")]
+    # Participants of the four strata arrive interleaved, nine in each.
+    for index in range(36):
+        language, level = strata[(index * 7) % 4]
+        command = SimpleNamespace(
+            expected_version=1,
+            consent=True,
+            session_id=None,
+            language=language,
+            level=level,
+            voice_consent=False,
+        )
+        person = SimpleNamespace(user=SimpleNamespace(id=f"u{index}"), organization_id="org")
+        asyncio.run(module.enroll(SimpleNamespace(add=enrolled.append), protocol, command, person))
+    assert len(enrolled) == 36
+    for language, level in strata:
+        arms = [
+            row.data["arm"]
+            for row in sorted(
+                (
+                    row
+                    for row in enrolled
+                    if (row.data["language"], row.data["level"]) == (language, level)
+                ),
+                key=lambda row: row.data["position"],
+            )
+        ]
+        assert len(arms) == 9
+        # Every block of three inside a stratum holds each group once.
+        assert all(sorted(arms[i : i + 3]) == ["A", "B", "C"] for i in range(0, 9, 3)), arms
