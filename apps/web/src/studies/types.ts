@@ -20,6 +20,7 @@ export type Ref = { id: string; version: number; state: string };
 type Issue = { agent: string; code: string; item: string; fragment: string };
 export type Protocol = Ref & {
   voice_trial?: boolean;
+  voice_seconds?: number;
   session_required?: boolean;
   agent_issues?: Issue[];
   dictionary_version?: string;
@@ -37,11 +38,16 @@ export type Protocol = Ref & {
   threshold: number;
   minutes: number;
 };
-export type BranchLabel = "FULL" | "PARTIAL" | "MULTIPLICITY_ERROR" | "MATCHES_ONLY" | "UNCERTAIN";
 export type Task = Ref & {
+  /** Версия и сумма графа переходов, по которому сервер ведёт диалог. */
   graph_version?: string;
-  routes?: Record<BranchLabel, string | null>;
+  graph_digest?: string;
+  /** Открытое положение в диалоге: этап и вид шага. Задание и группа не раскрываются. */
+  step?: { stage: "E" | "A" | "T"; kind: "MAIN" | "CLARIFICATION" };
+  progress?: { mandatory: string[]; clarifications: Record<string, number> };
   voice_trial?: boolean;
+  /** Предел записи устного ответа, секунды (настройка попытки, 5–30). */
+  voice_seconds?: number;
   turn_id?: string;
   prompt?: string;
   language?: "ru" | "kk";
@@ -95,7 +101,7 @@ export interface Home {
   originals?: { target: string; work: number; revision: number }[];
   diagnostics?: {
     target: string;
-    reason: "CAMERA_DENIED" | "CAMERA_UNAVAILABLE" | "STORAGE_UNAVAILABLE";
+    reason: "CAMERA_DENIED" | "CAMERA_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "VOICE_UNAVAILABLE";
     at: string;
   }[];
 }

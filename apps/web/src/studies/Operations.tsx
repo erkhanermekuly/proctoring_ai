@@ -111,6 +111,11 @@ export function Operations({ home }: { home: Home }) {
       "Жергілікті сақтау қолжетімсіз",
       "Local storage unavailable",
     ),
+    VOICE_UNAVAILABLE: t(
+      "Голосовой ввод недоступен на устройстве",
+      "Құрылғыда дауыспен енгізу қолжетімсіз",
+      "Voice input unavailable on the device",
+    ),
   };
   return (
     <>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { OralAnswer } from "../components/results/OralAnswer";
-import { classifyAnswer } from "./classifyAnswer";
+import { OralAnswer, type VoiceProblem } from "../components/results/OralAnswer";
+import { buildAnswer, nextCommand, type AnswerMethod } from "./answerCommand";
+import { graphCurrent } from "./classifyAnswer";
 import { api, ApiError } from "../api";
 import { uuid } from "../lib/uuid";
 import { Findings, Comparison, Monitoring, Interpretation } from "./Assistants";
@@ -23,8 +24,12 @@ function Enrollment({ r, send }: { r: Protocol; send: Send }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        const fields = Object.fromEntries(new FormData(e.currentTarget));
-        void send("join", r, { ...fields, consent: true });
+        const { voice_consent, ...fields } = Object.fromEntries(new FormData(e.currentTarget));
+        void send("join", r, {
+          ...fields,
+          consent: true,
+          ...(r.voice_trial && { voice_consent: voice_consent === "on" }),
+        });
       }}
     >
       <h3>
@@ -37,7 +42,16 @@ function Enrollment({ r, send }: { r: Protocol; send: Send }) {
       {r.session_required && <label>{t("Идентификатор завершённой попытки", "Аяқталған әрекет идентификаторы", "Completed exam session ID")}
         <input name="session_id" required maxLength={36} />
       </label>}
-      {r.voice_trial && <p>{t("В этом пилоте можно подтвердить устный ответ или ввести текст.", "Бұл пилотта ауызша жауапты растауға немесе мәтін енгізуге болады.", "In this trial, confirm a spoken answer or type it.")}</p>}
+      {r.voice_trial && (
+        <label>
+          <input type="checkbox" name="voice_consent" />{" "}
+          {t(
+            "Согласен отвечать голосом. Речь распознаётся на моём устройстве, запись не сохраняется и не передаётся; я проверяю текст перед отправкой. Без согласия ответы вводятся текстом.",
+            "Дауыспен жауап беруге келісемін. Сөйлеу менің құрылғымда танылады, жазба сақталмайды және жіберілмейді; жіберер алдында мәтінді тексеремін. Келісімсіз жауаптар мәтінмен енгізіледі.",
+            "I agree to answer by voice. Speech is recognized on my device, the recording is neither stored nor sent, and I check the text before sending. Without consent answers are typed.",
+          )}
+        </label>
+      )}
       <div className="pilot-grid">
         <label>
           {t("Язык", "Тіл", "Language")}
@@ -80,7 +94,15 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
     [now, tick] = useState(Date.now());
   const [broken, fail] = useState(false);
   const [inFlight, hold] = useState("");
+  const [voiceProblem, noVoice] = useState<VoiceProblem | null>(null);
   const warn = () => fail(true);
+  // Отказ проверки устройства виден организаторам; замеры и звук не передаются.
+  const checkFailed = voiceProblem === "CHECK_FAILED";
+  useEffect(() => {
+    if (checkFailed) void notify(task, "VOICE_UNAVAILABLE").catch(() => undefined);
+  }, [checkFailed, task]);
+  const dialogue = task.state === "DIALOGUE" && !!task.graph_version;
+  const outdated = dialogue && !graphCurrent(task);
   useEffect(() => {
     if (!broken) return;
     void notify(task, "STORAGE_UNAVAILABLE").catch(() => undefined);
@@ -101,43 +123,35 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
   }, [key]);
   const remaining = Math.max(0, Math.ceil((Date.parse(task.deadline_at!) - now - clock) / 1000));
   const local = t("Сохранено на устройстве", "Құрылғыда сақталды", "Saved locally");
-  const respond = async (confirmed = text, method: "TEXT" | "VOICE_CONFIRMED" = "TEXT") => {
-    if (!ready || !remaining || !confirmed.trim()) return;
-    const text = confirmed;
-    const label = classifyAnswer(text);
-    const action = ["PRACTICE", "REPEAT"].includes(task.state) ? "submit" : "answer";
-    const token = inFlight || uuid(),
-      fields = { text, turn_id: task.turn_id, ...(task.routes && {
-        answer_method: method, branch: { version: task.graph_version, label, next_item: task.routes[label] },
-      }) };
-    const body = JSON.stringify({
-      action,
-      target: task.id,
-      expected_version: task.version,
-      idempotency_key: token,
-      ...fields,
-    });
+  const respond = async (confirmed = text, chosen?: AnswerMethod) => {
+    if (!ready || !remaining || !confirmed.trim() || outdated) return;
+    // В голосовом пилоте текст после отказа голоса помечается отдельно.
+    const method = chosen ?? (task.voice_trial && voiceProblem ? "TEXT_FALLBACK" : "TEXT");
+    const fresh = buildAnswer(task, confirmed, method, inFlight || uuid());
+    let command = fresh;
     enable(false);
     try {
-      const existing = await stage({ key, text, body });
-      if (existing.body && existing.body !== body) {
-        hold(JSON.parse(existing.body).idempotency_key);
-        set(existing.text);
-        enable(true);
-        return;
-      }
+      // Поставленная команда без квитанции неизменна: повторяется она, а не новая.
+      const existing = await stage({ key, text: confirmed, body: fresh.body });
+      command = nextCommand(fresh, existing.body);
+      if (command !== fresh) set(existing.text);
     } catch {
       warn();
     }
-    hold(token);
-    const status = await send(action, task, fields, token);
+    hold(command.idempotency_key);
+    const status = await send(
+      command.action,
+      { id: command.target, version: command.expected_version, state: task.state },
+      command.fields,
+      command.idempotency_key,
+    );
     if (status === "ok") {
       await queue((store) => store.delete(key)).catch(warn);
       return;
     }
     if (status === "rejected") {
       hold("");
-      await queue((store) => store.put({ key, text, conflict: true })).catch(warn);
+      await queue((store) => store.put({ key, text: confirmed, conflict: true })).catch(warn);
     }
     enable(true);
   };
@@ -150,22 +164,39 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
         </strong>
       </div>
       <CameraCheck task={task} />
+      {task.progress && (
+        <p className="pilot-note">
+          {t("Обязательные шаги", "Міндетті қадамдар", "Mandatory steps")} · {task.progress.mandatory.length}/3 ·{" "}
+          {t("уточнений", "нақтылау", "clarifications")} ·{" "}
+          {Object.values(task.progress.clarifications).reduce((sum, value) => sum + value, 0)}
+        </p>
+      )}
+      {outdated && (
+        <p role="alert">
+          {t(
+            "Версия диалога обновилась. Обновите страницу, чтобы продолжить; введённый текст сохранён на устройстве.",
+            "Диалог нұсқасы жаңартылды. Жалғастыру үшін бетті жаңартыңыз; енгізілген мәтін құрылғыда сақталды.",
+            "The dialogue version has changed. Reload the page to continue; your text is saved on this device.",
+          )}
+        </p>
+      )}
       {task.voice_trial && task.state === "DIALOGUE" && (
         <OralAnswer
           key={task.turn_id}
           language={task.language ?? "ru"}
           text={task.prompt}
           number={1}
-          options={{ seconds: 30, total: 1, speed: 100, handsFree: false }}
+          options={{ seconds: task.voice_seconds ?? 30, total: 1, speed: 100, handsFree: false }}
           auto={false}
           handsFree={false}
           setAuto={() => undefined}
           setHandsFree={() => undefined}
           busy={!ready || !remaining || Boolean(inFlight)}
           textFallback={false}
-          send={(value) => {
+          onVoiceProblem={noVoice}
+          send={(value, method) => {
             set(value);
-            void respond(value, "VOICE_CONFIRMED");
+            void respond(value, method);
           }}
         />
       )}
@@ -214,7 +245,7 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
       )}
       <button
         className="primary"
-        disabled={!ready || !text.trim() || remaining === 0}
+        disabled={!ready || !text.trim() || remaining === 0 || outdated}
         onClick={() => void respond()}
       >
         {remaining

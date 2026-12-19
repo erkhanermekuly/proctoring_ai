@@ -26,6 +26,7 @@ export function Method({
   const [minutes, time] = useState(source?.minutes ?? 15);
   const [mode, setMode] = useState(source?.mode ?? "PILOT");
   const [voice, setVoice] = useState(source?.voice_trial ?? false);
+  const [voiceSeconds, setVoiceSeconds] = useState(source?.voice_seconds ?? 30);
   const [days, setDays] = useState(source?.practice_window_days ?? 7);
   const item = bank.items[slot];
   const update = (fn: (next: Bank) => void) => {
@@ -69,12 +70,13 @@ export function Method({
       (threshold !== record.threshold ||
         minutes !== record.minutes ||
         days !== record.practice_window_days || voice !== Boolean(record.voice_trial) ||
+        voiceSeconds !== (record.voice_seconds ?? 30) ||
         mode !== record.mode));
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void send("save", record, { bank, minutes, threshold, mode, voice_trial: mode === "PILOT" && voice, practice_window_days: days });
+        void send("save", record, { bank, minutes, threshold, mode, voice_trial: mode === "PILOT" && voice, voice_seconds: voiceSeconds, practice_window_days: days });
       }}
     >
       <fieldset disabled={!editable}>
@@ -85,6 +87,20 @@ export function Method({
           onChange={e => setVoice(e.target.checked)} />
           {t("Голосовой пилот с добровольцами", "Еріктілермен дауыстық пилот", "Volunteer voice trial")}
         </label>}
+        {mode === "PILOT" && voice && (
+          <label>
+            {t("Предел записи ответа, с (5–30)", "Жауап жазбасының шегі, с (5–30)", "Answer recording limit, s (5–30)")}
+            <input
+              type="number"
+              min={5}
+              max={30}
+              step={1}
+              required
+              value={voiceSeconds}
+              onChange={(e) => setVoiceSeconds(Number(e.target.value))}
+            />
+          </label>
+        )}
         <div className="pilot-grid">
           <label>
             {t("Этап исследования", "Зерттеу кезеңі", "Study phase")}
