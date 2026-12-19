@@ -150,12 +150,25 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
         </strong>
       </div>
       <CameraCheck task={task} />
-      {task.voice_trial && task.state === "DIALOGUE" && <OralAnswer key={task.turn_id}
-        language={task.language ?? "ru"} number={1}
-        options={{seconds: 30, total: 1, speed: 100, handsFree: false}}
-        auto={false} handsFree={false} setAuto={() => undefined} setHandsFree={() => undefined}
-        busy={!ready || !remaining || Boolean(inFlight)}
-        send={value => { set(value); void respond(value, "VOICE_CONFIRMED"); }} />}
+      {task.voice_trial && task.state === "DIALOGUE" && (
+        <OralAnswer
+          key={task.turn_id}
+          language={task.language ?? "ru"}
+          text={task.prompt}
+          number={1}
+          options={{ seconds: 30, total: 1, speed: 100, handsFree: false }}
+          auto={false}
+          handsFree={false}
+          setAuto={() => undefined}
+          setHandsFree={() => undefined}
+          busy={!ready || !remaining || Boolean(inFlight)}
+          textFallback={false}
+          send={(value) => {
+            set(value);
+            void respond(value, "VOICE_CONFIRMED");
+          }}
+        />
+      )}
 
       <label>
         {task.prompt}
