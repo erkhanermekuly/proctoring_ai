@@ -9,7 +9,9 @@ import { describeError } from "../lib/errors";
 import type { ExamDefaults } from "../components/authoring/exam/ExamWorkspace";
 import "../styles/controls.css";
 
+type Profile = "SERVER_ASSISTED" | "LOCAL_ONLY";
 type Values = {
+  processing: { profile: Profile };
   monitoring: NonNullable<ProctoringSettings["monitoring"]>;
   exam: ExamDefaults;
   generation: boolean;
@@ -28,6 +30,8 @@ type Snapshot = {
   revision: number;
   defaults: Values;
   ceiling: number;
+  /** What this origin allows: its own profile is a floor; `conflicts` block LOCAL_ONLY. */
+  processing: { deployment: Profile; conflicts: string[] };
 };
 const url = "/organization-settings";
 
@@ -98,7 +102,10 @@ export default function OrganizationSettings({
   const rules = v.monitoring;
   const monitor = (patch: Partial<Values["monitoring"]>) =>
     change({ monitoring: { ...rules, ...patch } });
-  const conflict = error instanceof ApiError && error.status === 409;
+  const conflict = error instanceof ApiError && error.code === "SETTINGS_CHANGED";
+  const origin = snapshot.processing;
+  const profiles: Profile[] =
+    origin.deployment === "LOCAL_ONLY" ? ["LOCAL_ONLY"] : ["SERVER_ASSISTED", "LOCAL_ONLY"];
   return (
     <div className="org-controls">
       <header>
@@ -130,6 +137,36 @@ export default function OrganizationSettings({
           }
         }}
       >
+        <fieldset disabled={busy}>
+          <legend>{t("controls.processing.title")}</legend>
+          <label>
+            {t("controls.processing.profile")}
+            <select
+              value={v.processing.profile}
+              onChange={(e) => change({ processing: { profile: e.target.value as Profile } })}
+            >
+              {profiles.map((profile) => (
+                <option
+                  key={profile}
+                  value={profile}
+                  disabled={profile === "LOCAL_ONLY" && origin.conflicts.length > 0 && v.processing.profile !== profile}
+                >
+                  {t("controls.processing." + profile)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hint">
+            {t(
+              origin.deployment === "LOCAL_ONLY"
+                ? "controls.processing.fixed"
+                : origin.conflicts.length > 0
+                  ? "controls.processing.blocked"
+                  : "controls.processing.hint",
+              { settings: origin.conflicts.join(", ") },
+            )}
+          </p>
+        </fieldset>
         <fieldset disabled={busy}>
           <legend>{t("controls.exam")}</legend>
           <div className="org-grid">

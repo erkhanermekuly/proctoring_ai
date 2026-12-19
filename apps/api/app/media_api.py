@@ -18,7 +18,7 @@ from app.media import (
     content_disposition,
     decode_media_token,
 )
-from app.processing_policy import require_server_media
+from app.processing_policy import TEACHING_MEDIA_KINDS, require_server_media
 from app.redis_client import get_redis
 
 router = APIRouter(tags=["media"])
@@ -92,11 +92,14 @@ async def get_media(
     download: bool = False,
     storage: EvidenceStorage = Depends(get_evidence_storage),
 ) -> Response:
-    require_server_media()
     try:
         grant = decode_media_token(token)
     except MediaTokenError:
         raise not_found() from None
+    # Вложения вопросов — учебный материал; медиа студента (evidence, снимки личности, эталон,
+    # файлы ответов) на origin с LOCAL_ONLY не выдаются даже по ранее выпущенной ссылке.
+    if grant.kind not in TEACHING_MEDIA_KINDS:
+        require_server_media()
     try:
         size = await run_in_threadpool(storage.stat, grant.object_key)
     except ObjectNotFoundError:

@@ -99,6 +99,9 @@ x-api-environment: &api-environment
   FACE_ANALYSIS_CONCURRENCY: ${FACE_ANALYSIS_CONCURRENCY:-2}
   FACE_CAPTURE_RATE_LIMIT_PER_MINUTE: ${FACE_CAPTURE_RATE_LIMIT_PER_MINUTE:-10}
   IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE: ${IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE:-120}
+  # LOCAL_ONLY keeps camera, microphone, screen and biometrics on the student's device (the
+  # dissertation pilot). The API refuses to start with it while recording or Live View is on.
+  PROCESSING_PROFILE: ${PROCESSING_PROFILE:-SERVER_ASSISTED}
   LIVE_VIEW_ENABLED: ${LIVE_VIEW_ENABLED:-true}
   LIVE_ICE_SERVERS: ${LIVE_ICE_SERVERS:-}
   ANSWER_VALUE_MAX_BYTES: ${ANSWER_VALUE_MAX_BYTES:-65536}

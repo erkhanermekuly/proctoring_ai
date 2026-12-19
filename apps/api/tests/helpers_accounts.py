@@ -22,7 +22,7 @@ def mfa_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         dependencies,
         "mfa_required_role_codes",
-        lambda: frozenset({"ADMINISTRATOR", "EXAM_COMMITTEE"}),
+        lambda profile=None: frozenset({"ADMINISTRATOR", "EXAM_COMMITTEE"}),
     )
 
 

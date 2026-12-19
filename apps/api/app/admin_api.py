@@ -187,7 +187,13 @@ async def list_users(
     groups = await groups_by_user(db, [user.id for user in users]) if detailed else {}
     return UserListResponse(
         items=[
-            user_response(user, groups=groups.get(user.id), detailed=detailed) for user in users
+            user_response(
+                user,
+                groups=groups.get(user.id),
+                detailed=detailed,
+                profile=principal.processing_profile,
+            )
+            for user in users
         ],
         total=int(total or 0),
         limit=limit,
@@ -246,7 +252,7 @@ async def create_user(
     )
     await db.commit()
     groups = await groups_by_user(db, [user_id])
-    return user_response(user, groups=groups[user_id])
+    return user_response(user, groups=groups[user_id], profile=principal.processing_profile)
 
 
 router.include_router(user_admin_router)

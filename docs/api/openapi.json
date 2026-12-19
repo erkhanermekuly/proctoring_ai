@@ -1686,6 +1686,9 @@
           },
           "oral": {
             "$ref": "#/components/schemas/Oral"
+          },
+          "processing": {
+            "$ref": "#/components/schemas/Processing"
           }
         },
         "title": "Controls",
@@ -6302,6 +6305,17 @@
       },
       "LifecycleResponse": {
         "properties": {
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "identity_decision": {
             "anyOf": [
               {
@@ -6317,6 +6331,28 @@
               }
             ],
             "title": "Identity Decision"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "server_deadline": {
             "anyOf": [
@@ -7176,6 +7212,84 @@
           "full_name"
         ],
         "title": "LmsUserIn",
+        "type": "object"
+      },
+      "LocalEventInput": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 14,
+            "pattern": "^evt-[1-9][0-9]{0,9}$",
+            "title": "Client Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "event_type": {
+            "enum": [
+              "FACE_MISSING",
+              "MULTIPLE_FACES",
+              "IDENTITY_MISMATCH",
+              "HEAD_AWAY",
+              "TAB_HIDDEN",
+              "WINDOW_BLUR",
+              "FULLSCREEN_EXIT",
+              "SCREEN_SHARE_STOP",
+              "SCREEN_TRACK_ENDED",
+              "CAMERA_LOST",
+              "MIC_LOST",
+              "COPY_PASTE",
+              "NETWORK_LOST",
+              "PHONE_DETECTED",
+              "BOOK_PAPER_DETECTED",
+              "VOICE_ACTIVITY",
+              "MULTIPLE_SPEAKERS"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "model_version": {
+            "enum": [
+              "browser-1",
+              "obj-1",
+              "face-1",
+              "audio-1"
+            ],
+            "title": "Model Version",
+            "type": "string"
+          },
+          "offset_ms": {
+            "maximum": 604800000.0,
+            "minimum": 0.0,
+            "title": "Offset Ms",
+            "type": "integer"
+          },
+          "policy_version": {
+            "const": "local-1",
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "seq": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client_id",
+          "seq",
+          "event_type",
+          "offset_ms",
+          "duration_ms",
+          "model_version",
+          "policy_version"
+        ],
+        "title": "LocalEventInput",
         "type": "object"
       },
       "LoginRequest": {
@@ -8053,6 +8167,41 @@
         "title": "PolicyResponse",
         "type": "object"
       },
+      "Processing": {
+        "additionalProperties": false,
+        "description": "Where proctoring signals are processed. LOCAL_ONLY: on the student's device only.",
+        "properties": {
+          "profile": {
+            "enum": [
+              "SERVER_ASSISTED",
+              "LOCAL_ONLY"
+            ],
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "title": "Processing",
+        "type": "object"
+      },
+      "ProcessingPolicyResponse": {
+        "description": "Профиль обработки этого origin. Браузер читает его до входа и до любых разрешений.",
+        "properties": {
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "policy_version"
+        ],
+        "title": "ProcessingPolicyResponse",
+        "type": "object"
+      },
       "ProctorLiveResponse": {
         "properties": {
           "exams": {
@@ -8230,6 +8379,10 @@
             ],
             "title": "Offline Terminate Minutes"
           },
+          "processing_profile": {
+            "title": "Processing Profile",
+            "type": "string"
+          },
           "recording_video_bps": {
             "anyOf": [
               {
@@ -8248,6 +8401,7 @@
         },
         "required": [
           "mode",
+          "processing_profile",
           "detectors",
           "require_fullscreen",
           "allow_copy_paste"
@@ -10231,6 +10385,17 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10262,6 +10427,28 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "proctoring": {
             "$ref": "#/components/schemas/ProctoringBlockResponse"
@@ -10970,6 +11157,17 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10993,6 +11191,28 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "score_earned": {
             "anyOf": [
@@ -11158,9 +11378,42 @@
             "title": "Answer Versions",
             "type": "object"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "last_confirmed_event_sequence": {
             "title": "Last Confirmed Event Sequence",
             "type": "integer"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "server_deadline": {
             "anyOf": [
@@ -12569,6 +12822,17 @@
             },
             "title": "Permissions",
             "type": "array"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "relaxed_dev_password": {
             "default": false,
@@ -18900,6 +19164,27 @@
         ]
       }
     },
+    "/api/v1/processing-policy": {
+      "get": {
+        "operationId": "processing_policy_api_v1_processing_policy_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Processing Policy",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/proctor/live": {
       "get": {
         "operationId": "proctor_live_api_v1_proctor_live_get",
@@ -21230,7 +21515,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EventBatchRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LocalEventInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EventBatchRequest"
+                  }
+                ],
+                "title": "Payload"
               }
             }
           },

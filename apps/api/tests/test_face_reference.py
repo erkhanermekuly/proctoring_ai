@@ -58,7 +58,9 @@ def capture(client: TestClient, tokens: dict[str, str], session_id: str, image: 
 @pytest.fixture
 def face_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
     """Эталон обязателен для студентов (как в production)."""
-    monkeypatch.setattr(dependencies, "face_required_role_codes", lambda: frozenset({"STUDENT"}))
+    monkeypatch.setattr(
+        dependencies, "face_required_role_codes", lambda profile=None: frozenset({"STUDENT"})
+    )
 
 
 def test_first_login_requires_reference_photo(

@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.errors import api_error
 from app.models import Organization, Role, User, UserStatus
+from app.processing_policy import SERVER_ASSISTED, effective_profile
 from app.security import TokenError, decode_token
 from app.token_denylist import is_access_token_revoked
 
@@ -28,17 +29,24 @@ def _role_codes(raw: str) -> frozenset[str]:
     return frozenset(item.strip().upper() for item in raw.split(",") if item.strip())
 
 
-def mfa_required_role_codes() -> frozenset[str]:
+def mfa_required_role_codes(profile: str | None = None) -> frozenset[str]:
+    """Roles with mandatory MFA. LOCAL_ONLY adds students: the university account with MFA
+    replaces the reference photo upload (it proves access to the account, not the person)."""
     settings = get_settings()
     roles = _role_codes(settings.mfa_required_roles)
-    return roles | {"STUDENT"} if settings.processing_profile == "LOCAL_ONLY" else roles
+    return roles | {"STUDENT"} if _local_only(profile) else roles
 
 
-def face_required_role_codes() -> frozenset[str]:
-    settings = get_settings()
-    if settings.processing_profile == "LOCAL_ONLY":
+def face_required_role_codes(profile: str | None = None) -> frozenset[str]:
+    """Roles that must upload a reference photo at first login; nobody under LOCAL_ONLY."""
+    if _local_only(profile):
         return frozenset()
-    return _role_codes(settings.face_enrollment_required_roles)
+    return _role_codes(get_settings().face_enrollment_required_roles)
+
+
+def _local_only(profile: str | None) -> bool:
+    """``profile`` is the organization's effective profile; None — the deployment's."""
+    return (profile or get_settings().processing_profile) != SERVER_ASSISTED
 
 
 @dataclass(frozen=True)
@@ -52,6 +60,8 @@ class Principal:
     email_verified: bool = False
     face_required: bool = False
     face_enrolled: bool = False
+    # Effective processing profile of the user's organization (app.processing_policy).
+    processing_profile: str = SERVER_ASSISTED
 
     @property
     def setup_required(self) -> str | None:
@@ -82,23 +92,27 @@ def account_setup_error(code: str) -> HTTPException:
     return api_error(status.HTTP_403_FORBIDDEN, code, messages.get(code, code))
 
 
-def user_requires_mfa(user: User) -> bool:
-    required = mfa_required_role_codes()
+def user_requires_mfa(user: User, profile: str | None = None) -> bool:
+    required = mfa_required_role_codes(profile)
     return any(role.code in required for role in user.roles)
 
 
-def user_requires_face(user: User) -> bool:
-    required = face_required_role_codes()
+def user_requires_face(user: User, profile: str | None = None) -> bool:
+    required = face_required_role_codes(profile)
     return any(role.code in required for role in user.roles)
 
 
-def account_setup_code(user: User, *, email_verified: bool = False) -> str | None:
-    """Код незавершённой настройки учётной записи пользователя или None."""
+def account_setup_code(
+    user: User, *, email_verified: bool = False, profile: str | None = None
+) -> str | None:
+    """Код незавершённой настройки учётной записи пользователя или None.
+
+    ``profile`` — профиль обработки организации: он действует уже при первом входе."""
     if user.must_change_password:
         return PASSWORD_CHANGE_REQUIRED
-    if not email_verified and user.mfa_enabled_at is None and user_requires_mfa(user):
+    if not email_verified and user.mfa_enabled_at is None and user_requires_mfa(user, profile):
         return MFA_ENROLLMENT_REQUIRED
-    if user.face_enrolled_at is None and user_requires_face(user):
+    if user.face_enrolled_at is None and user_requires_face(user, profile):
         return FACE_ENROLLMENT_REQUIRED
     return None
 
@@ -114,7 +128,7 @@ async def load_principal_from_claims(
     только с /auth/* и /account/*; HTTP-зависимость проверяет путь сама и отвечает кодом ошибки.
     """
     result = await db.execute(
-        select(User, Organization.is_active)
+        select(User, Organization.is_active, Organization.controls)
         .join(Organization, Organization.id == User.organization_id)
         .options(joinedload(User.roles).joinedload(Role.permissions))
         .where(User.id == claims.get("sub"))
@@ -122,7 +136,8 @@ async def load_principal_from_claims(
     row = result.unique().first()
     if row is None:
         return None
-    user, organization_active = row
+    user, organization_active, controls = row
+    profile = effective_profile(controls)
     if (
         not organization_active
         or user.status != UserStatus.ACTIVE
@@ -141,11 +156,12 @@ async def load_principal_from_claims(
         organization_id=user.organization_id,
         permissions=permissions,
         must_change_password=bool(user.must_change_password),
-        mfa_required=user_requires_mfa(user),
+        mfa_required=user_requires_mfa(user, profile),
         mfa_enabled=user.mfa_enabled_at is not None or email_verified,
         email_verified=email_verified,
-        face_required=user_requires_face(user),
+        face_required=user_requires_face(user, profile),
         face_enrolled=user.face_enrolled_at is not None,
+        processing_profile=profile,
     )
     if enforce_account_setup and principal.setup_required is not None:
         return None

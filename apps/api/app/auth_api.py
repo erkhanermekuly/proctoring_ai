@@ -37,6 +37,7 @@ from app.dependencies import Principal, current_principal
 from app.errors import api_error
 from app.mfa import consume_code
 from app.models import AuditLog, Organization, RefreshToken, User, UserStatus
+from app.processing_policy import organization_profile
 from app.rate_limit import RateLimiter, get_rate_limiter, rate_limited_error
 from app.schemas import LoginRequest, RefreshRequest, TokenResponse, UserResponse
 from app.schemas_accounts import EmailChallengeRequest, MfaChallengeResponse, MfaVerifyRequest
@@ -737,7 +738,12 @@ async def refresh(
     )
     await db.commit()
     set_session_cookies(response, pair)
-    return token_response(pair, user, email_verified=claims.get("email_verified") is True)
+    return token_response(
+        pair,
+        user,
+        email_verified=claims.get("email_verified") is True,
+        profile=await organization_profile(db, organization_id),
+    )
 
 
 async def revoke_presented_access_token(request: Request) -> tuple[bool, str | None]:
@@ -804,7 +810,11 @@ async def me(
 ) -> UserResponse:
     groups = await groups_by_user(db, [principal.user.id])
     profile = user_response(
-        principal.user, groups=groups[principal.user.id], permissions=principal.permissions
+        principal.user,
+        groups=groups[principal.user.id],
+        permissions=principal.permissions,
+        profile=principal.processing_profile,
     )
     profile.relaxed_dev_password = relaxed_dev_password(principal.user)
+    profile.processing_profile = principal.processing_profile
     return profile

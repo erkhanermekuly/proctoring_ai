@@ -30,6 +30,7 @@ from app.monitoring_api import router as monitoring_router
 from app.observability import setup_observability
 from app.policies_api import router as policies_router
 from app.post_test import router as post_test_router
+from app.processing_policy import ensure_deployment_compatible
 from app.proctor_live_api import router as proctor_live_router
 from app.proctoring_api import router as proctoring_router
 from app.question_api import router as question_router
@@ -44,6 +45,8 @@ from app.session_runtime_api import router as session_runtime_router
 from app.studies.api import router as studies_router
 
 settings = get_settings()
+# A LOCAL_ONLY origin with recording or Live View enabled must not serve a single request.
+ensure_deployment_compatible(settings)
 
 
 @asynccontextmanager

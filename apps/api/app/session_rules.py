@@ -555,7 +555,19 @@ def select_question_ids(
     return [qid for qid in question_ids if qid in chosen]
 
 
+def frozen_policy(session: ExamSession) -> dict[str, str | None]:
+    """Processing policy frozen at attempt creation (attempts before it are SERVER_ASSISTED)."""
+    return {
+        "processing_profile": session.processing_profile or "SERVER_ASSISTED",
+        "policy_version": session.policy_version,
+        "config_hash": session.config_hash,
+    }
+
+
 def lifecycle(session: ExamSession) -> LifecycleResponse:
     return LifecycleResponse(
-        status=session.status, server_time=utc_now(), server_deadline=session.server_deadline
+        status=session.status,
+        server_time=utc_now(),
+        server_deadline=session.server_deadline,
+        **frozen_policy(session),
     )

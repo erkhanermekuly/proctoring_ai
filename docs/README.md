@@ -95,6 +95,9 @@
 - [operations/tls.md](operations/tls.md) — сертификаты и TLS на шлюзе.
 - [operations/monitoring.md](operations/monitoring.md) — метрики, дашборды и алерты (профиль
   compose `monitoring`).
+- [operations/local-only-pilot.md](operations/local-only-pilot.md) — режим `LOCAL_ONLY`: профили
+  обработки, заморозка политики попытки, совместимость с записью и Live View, закрытые
+  маршруты, откат.
 - Инфраструктура: `infra/docker/compose.yml`, `infra/docker/compose.ha.yml`, `infra/backup/`,
   `infra/tls/`, мониторинг — `infra/monitoring/` (профиль compose `monitoring`).
 

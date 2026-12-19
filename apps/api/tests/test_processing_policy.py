@@ -1,16 +1,55 @@
 import pytest
 from fastapi import HTTPException
 
-from app.config import get_settings
-from app.models import ExamSession
-from app.processing_policy import require_server_media
+from app.config import Settings, get_settings
+from app.media import issue_media_url
+from app.models import ExamSession, Organization, User
+from app.processing_policy import ensure_deployment_compatible, require_server_media
+from app.timeutils import utc_now
 from tests.conftest import bearer
+from tests.helpers import assign, create_published_exam, start_session
+from tests.helpers_proctoring import create_clip, run
+
+SETTINGS_URL = "/api/v1/organization-settings"
+
+
+def error_code(response) -> str:  # noqa: ANN001
+    return response.json()["detail"]["code"]
+
+
+@pytest.fixture
+def media_off(monkeypatch):
+    """A deployment where recording and Live View are switched off (LOCAL_ONLY is allowed)."""
+    monkeypatch.setattr(get_settings(), "session_recording_enabled", False)
+    monkeypatch.setattr(get_settings(), "live_view_enabled", False)
+
+
+def enroll_mfa(session_factory, user_id: str = "student-a") -> None:  # noqa: ANN001
+    """LOCAL_ONLY makes MFA mandatory for students; the fixture student gets it enrolled."""
+
+    async def enroll():
+        async with session_factory() as db:
+            (await db.get(User, user_id)).mfa_enabled_at = utc_now()
+            await db.commit()
+
+    run(enroll())
+
+
+def choose_profile(client, admin_tokens, profile):  # noqa: ANN001, ANN201
+    admin = bearer(admin_tokens)
+    current = client.get(SETTINGS_URL, headers=admin).json()
+    current["values"]["processing"]["profile"] = profile
+    return client.put(
+        SETTINGS_URL,
+        headers=admin,
+        json={"revision": current["revision"], "values": current["values"]},
+    )
 
 
 def test_local_origin_rejects_reference_at_first_login(client, student_tokens, monkeypatch):
     monkeypatch.setattr(get_settings(), "processing_profile", "LOCAL_ONLY")
     policy = client.get("/api/v1/processing-policy")
-    assert policy.json() == {"profile": "LOCAL_ONLY"}
+    assert policy.json() == {"profile": "LOCAL_ONLY", "policy_version": "local-1"}
     assert policy.headers["cache-control"] == "no-store"
     response = client.put(
         "/api/v1/account/face-reference",
@@ -33,7 +72,7 @@ def test_frozen_profile_blocks_media_after_server_setting_changes(profile, monke
 def test_local_event_replay_and_closed_schema(
     client, student_tokens, teacher_tokens, session_factory
 ):
-    from tests.helpers_proctoring import run, running_session
+    from tests.helpers_proctoring import running_session
 
     sid = running_session(client, teacher_tokens, student_tokens)["session_id"]
 
@@ -72,3 +111,182 @@ def test_local_event_replay_and_closed_schema(
         ).status_code
         == 422
     )
+
+
+def test_startup_rejects_incompatible_deployment():
+    base = dict(processing_profile="LOCAL_ONLY", session_recording_enabled=False)
+    with pytest.raises(RuntimeError, match="LIVE_VIEW_ENABLED"):
+        ensure_deployment_compatible(Settings(**base, live_view_enabled=True))
+    with pytest.raises(RuntimeError, match="SESSION_RECORDING_ENABLED"):
+        ensure_deployment_compatible(
+            Settings(**{**base, "session_recording_enabled": True}, live_view_enabled=False)
+        )
+    ensure_deployment_compatible(Settings(**base, live_view_enabled=False))
+    # SERVER_ASSISTED keeps both features.
+    ensure_deployment_compatible(Settings(session_recording_enabled=True, live_view_enabled=True))
+
+
+def test_organization_profile_conflicts_with_recording_and_live_view(
+    client, admin_tokens, monkeypatch
+):
+    described = client.get(SETTINGS_URL, headers=bearer(admin_tokens)).json()
+    assert described["values"]["processing"] == {"profile": "SERVER_ASSISTED"}
+    assert described["processing"] == {
+        "deployment": "SERVER_ASSISTED",
+        "conflicts": ["LIVE_VIEW_ENABLED"],
+    }
+    refused = choose_profile(client, admin_tokens, "LOCAL_ONLY")
+    assert refused.status_code == 409 and error_code(refused) == "POLICY_CONFLICT"
+    assert refused.json()["detail"]["conflicts"] == ["LIVE_VIEW_ENABLED"]
+    monkeypatch.setattr(get_settings(), "live_view_enabled", False)
+    monkeypatch.setattr(get_settings(), "session_recording_enabled", True)
+    refused = choose_profile(client, admin_tokens, "LOCAL_ONLY")
+    assert refused.json()["detail"]["conflicts"] == ["SESSION_RECORDING_ENABLED"]
+    assert choose_profile(client, admin_tokens, "FUTURE").status_code == 422
+
+
+def test_local_origin_is_a_floor_for_the_organization(client, admin_tokens, media_off, monkeypatch):
+    monkeypatch.setattr(get_settings(), "processing_profile", "LOCAL_ONLY")
+    described = client.get(SETTINGS_URL, headers=bearer(admin_tokens)).json()
+    assert described["values"]["processing"] == {"profile": "LOCAL_ONLY"}
+    assert described["defaults"]["processing"] == {"profile": "LOCAL_ONLY"}
+    refused = choose_profile(client, admin_tokens, "SERVER_ASSISTED")
+    assert refused.status_code == 409 and error_code(refused) == "POLICY_CONFLICT"
+    assert refused.json()["detail"]["conflicts"] == ["PROCESSING_PROFILE"]
+    assert choose_profile(client, admin_tokens, "LOCAL_ONLY").status_code == 200
+
+
+def test_attempt_freezes_the_organization_profile(
+    client, admin_tokens, teacher_tokens, student_tokens, media_off, session_factory
+):
+    student = bearer(student_tokens)
+    assert client.get("/api/v1/auth/me", headers=student).json()["processing_profile"] == (
+        "SERVER_ASSISTED"
+    )
+    assert choose_profile(client, admin_tokens, "LOCAL_ONLY").status_code == 200
+    # The profile applies from the first request after the change, before any attempt exists.
+    me = client.get("/api/v1/auth/me", headers=student).json()
+    assert me["processing_profile"] == "LOCAL_ONLY"
+    assert me["mfa_required"] is True and me["face_required"] is False
+    reference = client.put("/api/v1/account/face-reference", headers=student, content=b"synthetic")
+    assert reference.status_code == 403 and error_code(reference) == "MEDIA_DISABLED"
+
+    exam = create_published_exam(client, teacher_tokens, with_essay=False)
+    assignment = assign(client, teacher_tokens, exam["exam_id"], "student-a")
+    # The university account with MFA replaces the reference photo: no attempt without it.
+    blocked = client.post("/api/v1/sessions", headers=student, json={"assignment_id": assignment})
+    assert blocked.status_code == 403 and error_code(blocked) == "MFA_ENROLLMENT_REQUIRED"
+    enroll_mfa(session_factory)
+    created = client.post("/api/v1/sessions", headers=student, json={"assignment_id": assignment})
+    assert created.status_code == 201, created.text
+    frozen = {
+        key: created.json()[key] for key in ("processing_profile", "policy_version", "config_hash")
+    }
+    assert frozen["processing_profile"] == "LOCAL_ONLY"
+    assert frozen["policy_version"] == "local-1"
+    assert len(frozen["config_hash"]) == 64
+    sid = created.json()["id"]
+
+    # The organization returns to SERVER_ASSISTED: the started attempt keeps its frozen policy.
+    assert choose_profile(client, admin_tokens, "SERVER_ASSISTED").status_code == 200
+    detail = client.get(f"/api/v1/sessions/{sid}", headers=student).json()
+    assert {key: detail[key] for key in frozen} == frozen
+    assert detail["proctoring"]["processing_profile"] == "LOCAL_ONLY"
+    assert detail["proctoring"]["full_recording"] is False
+    sync = client.get(f"/api/v1/sessions/{sid}/sync-state", headers=student).json()
+    assert {key: sync[key] for key in frozen} == frozen
+    snapshot = client.put(
+        f"/api/v1/sessions/{sid}/identity-check",
+        headers={**student, "Content-Type": "image/jpeg"},
+        content=b"synthetic",
+    )
+    assert snapshot.status_code == 403 and error_code(snapshot) == "MEDIA_DISABLED"
+    clip = create_clip(client, student_tokens, sid, key="synthetic-clip", triggers=["1"])
+    assert clip.status_code == 403 and error_code(clip) == "MEDIA_DISABLED"
+
+
+def test_start_and_resume_return_the_frozen_policy(
+    client, admin_tokens, teacher_tokens, student_tokens, media_off, session_factory
+):
+    assert choose_profile(client, admin_tokens, "LOCAL_ONLY").status_code == 200
+    enroll_mfa(session_factory)
+    exam = create_published_exam(client, teacher_tokens, with_essay=False)
+    assignment = assign(client, teacher_tokens, exam["exam_id"], "student-a")
+    started = start_session(client, student_tokens, assignment)
+    assert started["status"] == "IN_PROGRESS"
+    assert started["processing_profile"] == "LOCAL_ONLY"
+    assert started["policy_version"] == "local-1"
+    repeated = client.post(
+        f"/api/v1/sessions/{started['session_id']}/start", headers=bearer(student_tokens)
+    ).json()
+    assert repeated["config_hash"] == started["config_hash"]
+
+
+def test_unknown_profile_stops_the_launch_and_closes_media(
+    client, teacher_tokens, student_tokens, session_factory
+):
+    exam = create_published_exam(client, teacher_tokens, with_essay=False)
+    assignment = assign(client, teacher_tokens, exam["exam_id"], "student-a")
+
+    async def corrupt():
+        async with session_factory() as db:
+            organization = await db.get(Organization, "org-a")
+            organization.controls = {"processing": {"profile": "FUTURE"}}
+            await db.commit()
+
+    run(corrupt())
+    enroll_mfa(session_factory)
+    student = bearer(student_tokens)
+    refused = client.post("/api/v1/sessions", headers=student, json={"assignment_id": assignment})
+    assert refused.status_code == 409 and error_code(refused) == "POLICY_UNKNOWN"
+    reference = client.put("/api/v1/account/face-reference", headers=student, content=b"synthetic")
+    assert reference.status_code == 403 and error_code(reference) == "MEDIA_DISABLED"
+
+
+def test_recorded_review_conflicts_with_local_processing(
+    client, admin_tokens, teacher_tokens, student_tokens, media_off, session_factory
+):
+    enroll_mfa(session_factory)
+    created = client.post(
+        "/api/v1/policies",
+        headers=bearer(admin_tokens),
+        json={"name": "Recordings", "mode": "RECORDED_REVIEW"},
+    )
+    assert created.status_code == 201, created.text
+    activated = client.post(
+        f"/api/v1/policies/{created.json()['id']}/activate", headers=bearer(admin_tokens)
+    )
+    assert activated.status_code == 200, activated.text
+    assert choose_profile(client, admin_tokens, "LOCAL_ONLY").status_code == 200
+    exam = create_published_exam(client, teacher_tokens, with_essay=False)
+    assignment = assign(client, teacher_tokens, exam["exam_id"], "student-a")
+    refused = client.post(
+        "/api/v1/sessions", headers=bearer(student_tokens), json={"assignment_id": assignment}
+    )
+    assert refused.status_code == 409 and error_code(refused) == "POLICY_CONFLICT"
+    assert refused.json()["detail"]["conflicts"] == ["PROCTORING_MODE"]
+
+
+def test_local_origin_serves_teaching_media_but_no_student_media(client, storage, monkeypatch):
+    storage.objects["tenant/org-a/question/q.png"] = b"question"
+    storage.objects["tenant/org-a/evidence/clip.webm"] = b"clip"
+
+    def link(kind: str, key: str) -> str:
+        url, _ = issue_media_url(
+            object_key=key,
+            media_type="image/png",
+            filename=None,
+            organization_id="org-a",
+            user_id="student-a",
+            kind=kind,
+            ref_id="synthetic",
+        )
+        return url
+
+    question = link("question", "tenant/org-a/question/q.png")
+    assert client.get(link("evidence", "tenant/org-a/evidence/clip.webm")).status_code == 200
+    monkeypatch.setattr(get_settings(), "processing_profile", "LOCAL_ONLY")
+    assert client.get(question).content == b"question"
+    for kind in ("evidence", "identity", "face_reference", "answer"):
+        refused = client.get(link(kind, "tenant/org-a/evidence/clip.webm"))
+        assert refused.status_code == 403 and error_code(refused) == "MEDIA_DISABLED", kind
