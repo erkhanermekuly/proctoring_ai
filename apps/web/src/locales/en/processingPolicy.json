@@ -1,7 +1,8 @@
 {
   "processingPolicy": {
-    "pilotPaused": "The local exam is paused pending equipment checks and pilot approval.",
     "unavailable": "Could not confirm the processing policy. Check your connection.",
+    "lostTitle": "The data processing policy is not confirmed.",
+    "lost": "The camera and microphone are closed and nothing is being sent. Check the connection and retry: the attempt continues in the mode it was started in.",
     "retry": "Retry"
   },
   "errors": {

@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from app.config import get_settings
+from app.event_catalog import LOCAL_MODEL_VERSIONS
 from app.models import ExamStatus, QuestionType, SessionStatus
 from app.schemas_delivery import (
     DeliveryExamResponse,
@@ -653,13 +654,15 @@ class LocalEventInput(BaseModel):
     ]
     offset_ms: int = Field(ge=0, le=604800000)
     duration_ms: int = Field(ge=0, le=86400000)
-    model_version: Literal["browser-1", "obj-1", "face-1", "audio-1"]
+    model_version: Literal["browser-1", "face-1", "identity-1", "obj-1", "audio-1"]
     policy_version: Literal["local-1"]
 
     @model_validator(mode="after")
     def check_client_id(self) -> "LocalEventInput":
         if self.client_id != f"evt-{self.seq}":
             raise ValueError("client_id must identify the submitted sequence")
+        if LOCAL_MODEL_VERSIONS[self.event_type] != self.model_version:
+            raise ValueError("model_version does not belong to this event type")
         return self
 
 
@@ -1074,6 +1077,8 @@ class SessionSyncStateResponse(BaseModel):
     status: SessionStatus
     server_time: datetime
     server_deadline: datetime | None
+    # Старт попытки: клиент LOCAL_ONLY считает от него смещение события (offset_ms).
+    started_at: datetime | None = None
     processing_profile: str | None = None
     policy_version: str | None = None
     config_hash: str | None = None

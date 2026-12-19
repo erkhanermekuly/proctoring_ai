@@ -42,6 +42,30 @@ AI_EVENT_DETECTORS = {
     "MULTIPLE_SPEAKERS": "audio",
 }
 
+# Политика `local-1` (LOCAL_ONLY): событие описывается типом и версией детектора из этого
+# справочника. Другая версия для типа — не «новая модель», а нарушение закрытой схемы (422).
+# Расшифровка версий: docs/ai/model-cards.md; тот же справочник у клиента —
+# apps/web/src/proctoring/localEventOutbox.ts.
+LOCAL_MODEL_VERSIONS: dict[str, str] = {
+    "TAB_HIDDEN": "browser-1",
+    "WINDOW_BLUR": "browser-1",
+    "FULLSCREEN_EXIT": "browser-1",
+    "SCREEN_SHARE_STOP": "browser-1",
+    "SCREEN_TRACK_ENDED": "browser-1",
+    "CAMERA_LOST": "browser-1",
+    "MIC_LOST": "browser-1",
+    "COPY_PASTE": "browser-1",
+    "NETWORK_LOST": "browser-1",
+    "FACE_MISSING": "face-1",
+    "MULTIPLE_FACES": "face-1",
+    "HEAD_AWAY": "face-1",
+    "IDENTITY_MISMATCH": "identity-1",
+    "PHONE_DETECTED": "obj-1",
+    "BOOK_PAPER_DETECTED": "obj-1",
+    "VOICE_ACTIVITY": "audio-1",
+    "MULTIPLE_SPEAKERS": "audio-1",
+}
+
 EVENT_TYPES = frozenset(EVENT_SEVERITY)
 # PROCTOR_MANUAL создаёт только проктор (POST /sessions/{id}/incidents), не браузер студента.
 SERVER_ONLY_EVENT_TYPES = frozenset({"PROCTOR_MANUAL"})

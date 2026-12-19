@@ -28,6 +28,8 @@ export function normalizeSettings(raw: Partial<ProctoringSettings> | null | unde
   const manual = raw?.mode === "MANUAL";
   return {
     processing_profile: raw?.processing_profile,
+    policy_version: raw?.policy_version ?? null,
+    config_hash: raw?.config_hash ?? null,
     monitoring: raw?.monitoring,
     mode: raw?.mode ?? DEFAULT_PROCTORING_SETTINGS.mode,
     // MANUAL: AI-детекторы выключены, события браузера остаются.

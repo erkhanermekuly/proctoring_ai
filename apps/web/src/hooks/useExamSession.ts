@@ -3,6 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import { ApiError, api, isAbortError } from "../api";
 import { installReconnectSync, reconcileEvents, startHeartbeat } from "../lib/proctoringCore";
 import type { SocketMessage, SocketStatus } from "../lib/sessionSocket";
+import {
+  attemptPolicy,
+  confirmAttemptPolicy,
+  rememberAttemptPolicy,
+  watchAttemptPolicy,
+  type AttemptPolicy,
+} from "../proctoring/sessionPolicy";
 import { ServerClock, crossedThreshold, timeoutSignal } from "../lib/time";
 import type { LifecycleResponse, Session, SessionDetail } from "../lib/types";
 import { useOnline } from "./useOnline";
@@ -54,6 +61,11 @@ export interface ExamSessionApi {
   socketStatus: SocketStatus;
   online: boolean;
   reconnected: boolean;
+  /**
+   * Замороженная политика обработки попытки; null — неизвестна или потеряна (ответ сервера
+   * разошёлся с запомненным): устройства не открываются, интерфейс предлагает восстановление.
+   */
+  policy: AttemptPolicy | null;
   /** `answer_versions` from the latest sync-state after a reconnect. */
   lastReconcile: ReconcileSnapshot | null;
   reload: () => Promise<void>;
@@ -78,6 +90,7 @@ export function useExamSession(sessionId: string, options: ExamSessionOptions = 
   const [submitting, setSubmitting] = useState(false);
   const [reconnected, setReconnected] = useState(false);
   const [lastReconcile, setLastReconcile] = useState<ReconcileSnapshot | null>(null);
+  const [policy, setPolicy] = useState<AttemptPolicy | null>(() => attemptPolicy(sessionId));
   const online = useOnline();
   const lifetime = useRef<AbortController | null>(null);
   const deadlineFired = useRef(false);
@@ -94,13 +107,21 @@ export function useExamSession(sessionId: string, options: ExamSessionOptions = 
     };
   }, []);
 
+  useEffect(() => {
+    setPolicy(attemptPolicy(sessionId));
+    return watchAttemptPolicy(sessionId, setPolicy);
+  }, [sessionId]);
+
   const applyLifecycle = useCallback(
     (patch: LifecyclePatch) => {
+      // Старт, heartbeat и восстановление возвращают замороженную политику: расхождение с
+      // запомненной стирает её (потеря политики), а не переключает режим обработки.
+      if (patch.processing_profile !== undefined && attemptPolicy(sessionId)) confirmAttemptPolicy(sessionId, patch);
       if (patch.server_time) clock.sync(patch.server_time);
       if (patch.status) setStatus(patch.status);
       if (patch.server_deadline !== undefined) setServerDeadline(patch.server_deadline);
     },
-    [clock],
+    [clock, sessionId],
   );
 
   const reload = useCallback(async () => {
@@ -110,6 +131,7 @@ export function useExamSession(sessionId: string, options: ExamSessionOptions = 
     try {
       const data = await api<SessionDetail>(`/sessions/${sessionId}`, { signal: timeoutSignal(undefined, owner) });
       if (gone()) return;
+      rememberAttemptPolicy(sessionId, data.proctoring);
       setDetail(data);
       setError(null);
       applyLifecycle({ status: data.status, server_time: data.server_time, server_deadline: data.server_deadline });
@@ -305,6 +327,7 @@ export function useExamSession(sessionId: string, options: ExamSessionOptions = 
     socketStatus,
     online,
     reconnected,
+    policy,
     lastReconcile,
     reload,
     pulse,

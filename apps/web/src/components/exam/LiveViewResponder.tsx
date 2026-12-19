@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { SESSION_MESSAGE_EVENT } from "../../hooks/useExamSession";
 import { LiveResponder, parseLiveSignal, type LiveStreams } from "../../lib/liveView";
 import type { SocketMessage } from "../../lib/sessionSocket";
+import { isServerAssisted, watchAttemptPolicy } from "../../proctoring/sessionPolicy";
 import { Icon } from "../Icon";
 
 interface LiveViewResponderProps {
@@ -29,7 +30,19 @@ export function LiveViewResponder({ sessionId, getStreams, onViewers, cameraStat
   const viewersRef = useRef(onViewers);
   viewersRef.current = onViewers;
 
+  const [allowed, setAllowed] = useState(() => isServerAssisted(sessionId));
   useEffect(() => {
+    setAllowed(isServerAssisted(sessionId));
+    return watchAttemptPolicy(sessionId, () => setAllowed(isServerAssisted(sessionId)));
+  }, [sessionId]);
+
+  useEffect(() => {
+    // LOCAL_ONLY: запросы просмотра не слушаются, соединение WebRTC не создаётся.
+    if (!allowed) {
+      setViewers([]);
+      viewersRef.current?.([]);
+      return;
+    }
     const responder = new LiveResponder(sessionId, () => streamsRef.current(), (names) => {
       setViewers(names);
       viewersRef.current?.(names);
@@ -47,7 +60,7 @@ export function LiveViewResponder({ sessionId, getStreams, onViewers, cameraStat
       active.current = null;
       responder.closeAll();
     };
-  }, [sessionId]);
+  }, [sessionId, allowed]);
 
   useEffect(() => {
     active.current?.refreshStreams();

@@ -25,7 +25,11 @@ from app.live_view_api import router as live_view_router
 from app.lms_api import router as lms_router
 from app.media_api import router as media_router
 from app.media_presign_api import router as media_presign_router
-from app.middleware import CorrelationIdMiddleware, LargeBodyAuthMiddleware
+from app.middleware import (
+    CorrelationIdMiddleware,
+    LargeBodyAuthMiddleware,
+    LocalOnlyMediaMiddleware,
+)
 from app.monitoring_api import router as monitoring_router
 from app.observability import setup_observability
 from app.policies_api import router as policies_router
@@ -80,6 +84,7 @@ if settings.post_test_enabled:
 if settings.studies_active:
     app.include_router(studies_router, prefix=settings.api_prefix)
 app.add_middleware(LargeBodyAuthMiddleware)
+app.add_middleware(LocalOnlyMediaMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
 for api_router in (
     router,

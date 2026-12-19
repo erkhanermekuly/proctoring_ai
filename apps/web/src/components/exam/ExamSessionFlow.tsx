@@ -5,6 +5,7 @@ import { attemptLimits } from "../../exam/attemptRules";
 import { FINISHED_STATUSES, RUNNING_STATUSES, useExamSession } from "../../hooks/useExamSession";
 import { useProctoring, type SensorSnapshot } from "../../hooks/useProctoring";
 import { clearLocalAnswers, type SystemCheckResult } from "../../lib/examCore";
+import { clearLocalSession } from "../../lib/proctoringCore";
 import { useExamModeWhile } from "../../lib/examModeContext";
 import { describeError } from "../../lib/errors";
 import type { IdentityDecision, LifecycleResponse } from "../../lib/types";
@@ -52,7 +53,8 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
   const session = useExamSession(sessionId, { sensorsRef });
   const running = RUNNING_STATUSES.has(session.status);
   const finished = FINISHED_STATUSES.has(session.status);
-  const serverAssisted = session.detail?.proctoring?.processing_profile === "SERVER_ASSISTED";
+  // Устройства открываются только при известной замороженной политике попытки.
+  const policyKnown = session.policy !== null;
   const proctoring = useProctoring(
     sessionId,
     {
@@ -60,7 +62,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
       requiresMicrophone: exam.requires_microphone,
       requiresScreenShare: exam.requires_screen_share,
     },
-    serverAssisted && (session.status === "READY" || running),
+    policyKnown && (session.status === "READY" || running),
     running,
     session.detail?.proctoring,
   );
@@ -77,7 +79,10 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
   // The attempt is closed (by the student, the worker or a proctor): local answers of this
   // attempt are no longer needed on this (possibly shared) computer.
   useEffect(() => {
-    if (finished) void clearLocalAnswers(sessionId).catch(() => undefined);
+    if (!finished) return;
+    void clearLocalAnswers(sessionId).catch(() => undefined);
+    // Журнал событий LOCAL_ONLY хранит только неподтверждённое: после завершения он не нужен.
+    void clearLocalSession(sessionId).catch(() => undefined);
   }, [finished, sessionId]);
 
   const steps: ExamStep[] = [
@@ -106,13 +111,22 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
   const extraMinutes = detail?.extra_time_minutes ?? assignment.extra_time_minutes ?? 0;
   const subtitle = examSubtitle(t, i18n.language, exam, extraMinutes, detail?.exam.question_count);
 
-  if (detail && !serverAssisted) {
-    return <main className="student-flow">
-      <StudentHeader title={exam.title} onBack={onExit} />
-      <Alert tone="warning">{t(detail.proctoring?.processing_profile === "LOCAL_ONLY"
-        ? "processingPolicy.pilotPaused" : "processingPolicy.unavailable")}</Alert>
-      <button type="button" onClick={() => void session.reload()}>{t("processingPolicy.retry")}</button>
-    </main>;
+  // Политика неизвестна или потеряна: устройства закрыты, студенту предлагается восстановление.
+  // Итог завершённой попытки виден и без неё.
+  if (detail && !policyKnown && !finished) {
+    return (
+      <main className="student-flow">
+        <StudentHeader title={exam.title} onBack={running ? undefined : onExit} />
+        <div className="student-status-layout">
+          <Alert tone="warning">
+            <b>{t("processingPolicy.lostTitle")}</b> {t("processingPolicy.lost")}
+          </Alert>
+          <button type="button" className="primary" onClick={() => void session.reload()}>
+            {t("processingPolicy.retry")}
+          </button>
+        </div>
+      </main>
+    );
   }
 
   if (detail && step === "inProgress") {

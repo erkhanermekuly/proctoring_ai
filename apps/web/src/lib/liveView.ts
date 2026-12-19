@@ -12,6 +12,7 @@
  * the camera and which the screen.
  */
 import { api } from "../api";
+import { isServerAssisted } from "../proctoring/sessionPolicy";
 
 export type LiveKind = "request" | "answer" | "candidate" | "stop" | "offer" | "unavailable";
 
@@ -120,6 +121,11 @@ export class LiveResponder {
   ) {}
 
   async handle(signal: LiveSignal): Promise<void> {
+    // LOCAL_ONLY или неизвестная политика: WebRTC не запускается и сигналы не отправляются.
+    if (!isServerAssisted(this.sessionId)) {
+      this.closeAll(false);
+      return;
+    }
     const peer = this.peers.get(signal.viewer_id);
     if (signal.kind === "request") await this.start(signal.viewer_id, signal.viewer_name ?? "", parseQuality(signal.data));
     else if (signal.kind === "answer" && peer && signal.data) {
@@ -135,14 +141,18 @@ export class LiveResponder {
 
   // Only existing, authorized viewers receive a replacement offer.
   refreshStreams(): void {
+    if (!isServerAssisted(this.sessionId)) {
+      this.closeAll(false);
+      return;
+    }
     for (const [id, peer] of [...this.peers]) {
       void this.start(id, peer.name, peer.quality).catch(() => this.close(id, true));
     }
   }
 
-  closeAll(): void {
+  closeAll(notifyViewers = true): void {
     this.requests.clear();
-    for (const viewer of [...this.peers.keys()]) this.close(viewer, true);
+    for (const viewer of [...this.peers.keys()]) this.close(viewer, notifyViewers);
   }
 
   private send(body: Omit<LiveSignal, "viewer_name">): Promise<unknown> {
@@ -153,7 +163,7 @@ export class LiveResponder {
     const request = Symbol();
     this.requests.set(viewerId, request);
     const config = await liveConfig().catch(() => ({ enabled: true, ice_servers: [] as RTCIceServer[] }));
-    if (this.requests.get(viewerId) !== request) return;
+    if (this.requests.get(viewerId) !== request || !isServerAssisted(this.sessionId)) return;
     this.close(viewerId);
     const { camera, screen } = this.getStreams();
     const cameraTracks = camera?.getVideoTracks().filter((track) => track.readyState === "live") ?? [];

@@ -118,6 +118,7 @@ async def sync_state(
         status=session.status,
         server_time=utc_now(),
         server_deadline=session.server_deadline,
+        started_at=session.started_at,
         last_confirmed_event_sequence=await last_confirmed_sequence(db, session.id),
         answer_versions={str(question_id): int(version) for question_id, version in versions},
         **frozen_policy(session),

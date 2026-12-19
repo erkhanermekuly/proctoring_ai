@@ -4,11 +4,17 @@ import { api } from "../api";
 vi.mock("../api", () => ({ api: vi.fn() }));
 
 import type { ClientEvent } from "../proctoring/events";
+import { resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
 import type { DevicePolicy } from "./examCore";
 import { ProctoringController } from "./proctoringController";
 import type { ProctoringSettings } from "./types";
 
-const mocks = vi.hoisted(() => ({ queued: [] as ClientEvent[] }));
+const mocks = vi.hoisted(() => ({
+  queued: [] as ClientEvent[],
+  local: [] as ClientEvent[],
+  evidenceSessions: 0,
+  fullRecordings: 0,
+}));
 
 vi.mock("./proctoringCore", async () => {
   const events = await vi.importActual<typeof import("../proctoring/events")>("../proctoring/events");
@@ -24,12 +30,22 @@ vi.mock("./proctoringCore", async () => {
       mocks.queued.push(event);
       return { client_id: `c-${mocks.queued.length}` };
     }),
+    queueLocalEvent: vi.fn(async (_sessionId: string, event: ClientEvent) => {
+      mocks.local.push(event);
+      return { seq: mocks.local.length };
+    }),
     startAudioMonitor: vi.fn(() => ({ stop: vi.fn(), resume: vi.fn(async () => undefined) })),
   };
 });
 
 vi.mock("./evidenceSession", () => ({
   EvidenceSession: class {
+    constructor() {
+      mocks.evidenceSessions += 1;
+    }
+    enableFullRecording = vi.fn(() => {
+      mocks.fullRecordings += 1;
+    });
     attach = vi.fn(async () => undefined);
     detach = vi.fn(async () => undefined);
     trigger = vi.fn();
@@ -96,6 +112,11 @@ function cameraStream(track: FakeTrack): MediaStream {
 beforeEach(() => {
   vi.useFakeTimers();
   mocks.queued.length = 0;
+  mocks.local.length = 0;
+  mocks.evidenceSessions = 0;
+  mocks.fullRecordings = 0;
+  resetAttemptPolicies();
+  setDeploymentProfile("SERVER_ASSISTED");
   fakeDocument = new FakeDocument();
   fakeDocument.fullscreenElement = {};
   fakeWindow = new EventTarget();
@@ -221,16 +242,78 @@ describe("policy loading failures", () => {
   });
 });
 
-it.each(["LOCAL_ONLY", "unknown", undefined])("keeps devices closed for profile %s", async (profile) => {
-  const controller = new ProctoringController("protected", {
-    requiresCamera: true, requiresMicrophone: true, requiresScreenShare: true,
-  }, vi.fn(), settings(true, { processing_profile: profile }));
-  await controller.start();
-  controller.setArmed(true);
-  expect(await controller.acquireScreen()).toBe(false);
-  expect(await controller.retryDevices()).toBe(false);
-  expect(await controller.reconnectCamera()).toBe(false);
-  expect(getUserMedia).not.toHaveBeenCalled();
-  expect(mocks.queued).toHaveLength(0);
-  controller.stop();
+const LOCAL = { processing_profile: "LOCAL_ONLY", policy_version: "local-1", config_hash: "c".repeat(64) };
+
+describe("processing policy (plan P0-01, P0-02)", () => {
+  it.each([
+    ["an unknown profile", { processing_profile: "unknown" }],
+    ["a missing profile", { processing_profile: undefined }],
+    ["a local profile of an unknown version", { ...LOCAL, policy_version: "local-2" }],
+    ["a local profile without a version", { processing_profile: "LOCAL_ONLY" }],
+  ])("keeps devices closed for %s", async (_name, policy) => {
+    const controller = new ProctoringController("protected", {
+      requiresCamera: true, requiresMicrophone: true, requiresScreenShare: true,
+    }, vi.fn(), settings(true, policy));
+    await controller.start();
+    controller.setArmed(true);
+    expect(controller.state.aiReason).toBe("POLICY_UNKNOWN");
+    expect(await controller.acquireScreen()).toBe(false);
+    expect(await controller.retryDevices()).toBe(false);
+    expect(await controller.reconnectCamera()).toBe(false);
+    studentLeavesAndCopies();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(mocks.queued).toHaveLength(0);
+    expect(mocks.local).toHaveLength(0);
+    expect(mocks.evidenceSessions).toBe(0);
+    controller.stop();
+  });
+
+  it("does not run a server-assisted attempt on a local-only origin", async () => {
+    setDeploymentProfile("LOCAL_ONLY");
+    const controller = new ProctoringController("old-attempt", { ...NO_DEVICES, requiresCamera: true }, vi.fn(), settings(true));
+    await controller.start();
+    controller.setArmed(true);
+    studentLeavesAndCopies();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(mocks.queued).toHaveLength(0);
+    expect(mocks.evidenceSessions).toBe(0);
+    controller.stop();
+  });
+
+  it("processes a local-only attempt on the device and sends nothing but closed events", async () => {
+    const { startAiPipeline } = await import("./aiPipeline");
+    const pipelines = vi.mocked(startAiPipeline).mock.calls.length;
+    const track = new FakeTrack();
+    getUserMedia.mockImplementation(async (constraints: MediaStreamConstraints) =>
+      constraints.video ? cameraStream(track) : ({ getAudioTracks: () => [], getTracks: () => [] } as unknown as MediaStream),
+    );
+    const controller = new ProctoringController(
+      "local-attempt",
+      { requiresCamera: true, requiresMicrophone: true, requiresScreenShare: false },
+      vi.fn(),
+      // A stale snapshot asking for the full recording must not enable it.
+      settings(true, { ...LOCAL, full_recording: true, recording_video_bps: 150_000 }),
+    );
+    await controller.start();
+    controller.setArmed(true);
+    // The camera, the microphone and the local models run as usual.
+    expect(controller.state.camera).toBe("active");
+    expect(controller.state.microphone).toBe("active");
+    expect(vi.mocked(startAiPipeline).mock.calls).toHaveLength(pipelines + 1);
+    studentLeavesAndCopies();
+    track.dispatchEvent(new Event("ended"));
+    expect(mocks.local.map((event) => event.event_type)).toEqual([
+      "TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "COPY_PASTE", "NETWORK_LOST", "CAMERA_LOST",
+    ]);
+    // No evidence session at all: no ring buffer, clips, recording, upload queue or retry.
+    expect(mocks.queued).toHaveLength(0);
+    expect(mocks.evidenceSessions).toBe(0);
+    expect(mocks.fullRecordings).toBe(0);
+    expect(controller.liveStreams()).toEqual({ camera: null, screen: null });
+    // No frame is sent for a server-side face comparison.
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+    await controller.flush();
+    controller.stop();
+    expect(track.stop).toHaveBeenCalled();
+  });
 });

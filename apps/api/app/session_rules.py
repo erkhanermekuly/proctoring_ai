@@ -480,6 +480,8 @@ def proctoring_block(session: ExamSession) -> dict[str, Any]:
         detectors.update({key: bool(raw[key]) for key in detectors if key in raw})
     return {
         "processing_profile": session.processing_profile or "SERVER_ASSISTED",
+        "policy_version": session.policy_version,
+        "config_hash": session.config_hash,
         "monitoring": snapshot.get("monitoring"),
         "mode": snapshot.get("mode", "HYBRID"),
         "detectors": detectors,
