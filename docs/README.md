@@ -97,7 +97,10 @@
   compose `monitoring`).
 - [operations/local-only-pilot.md](operations/local-only-pilot.md) — режим `LOCAL_ONLY`: профили
   обработки, заморозка политики попытки, совместимость с записью и Live View, закрытые
-  маршруты, откат.
+  маршруты, пауза при критическом отказе, откат, приёмочные проверки.
+- [operations/local-only-network.md](operations/local-only-network.md) — сетевой протокол
+  `LOCAL_ONLY` без сырых данных: разрешённые запросы, что остаётся на сервере и в браузере,
+  проверка трафика в тестах и на стенде.
 - Инфраструктура: `infra/docker/compose.yml`, `infra/docker/compose.ha.yml`, `infra/backup/`,
   `infra/tls/`, мониторинг — `infra/monitoring/` (профиль compose `monitoring`).
 
@@ -115,7 +118,9 @@
   проверка личности, сообщения, завершение попытки;
 - [user/administrator.md](user/administrator.md) — администратор: первый вход, пользователи, роли и
   права, группы, импорт CSV, аудит, политики прокторинга, интеграции, безопасность;
-- [user/committee.md](user/committee.md) — экзаменационная комиссия: апелляции и спорные случаи.
+- [user/committee.md](user/committee.md) — экзаменационная комиссия: апелляции и спорные случаи;
+- [user/pilot-ru.md](user/pilot-ru.md), [user/pilot-kk.md](user/pilot-kk.md) — пилот `LOCAL_ONLY`:
+  инструкция участнику, сотруднику в аудитории и организатору на русском и казахском.
 
 Журнал изменений и известные ограничения выпуска (ТЗ §32 «Release notes/changelog») —
 [../CHANGELOG.md](../CHANGELOG.md).
