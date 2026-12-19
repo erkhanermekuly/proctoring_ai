@@ -533,6 +533,15 @@ async def edit(db, pr, c, p, who, uid):
             bank=c.bank,
             # The number and the comparability of the knowledge items the reviewers approve.
             knowledge=knowledge,
+            # Groups are drawn in blocks inside a language and an entry level; the level is
+            # the one the participant reports from the preliminary assessment.
+            allocation=dict(
+                arms=list("ABC"),
+                strata=["language", "level"],
+                level_source="REPORTED_BY_PARTICIPANT",
+                recommendation=["GENERAL", "TARGET"],
+                recommendation_strata=["arm"],
+            ),
             exercises=EXERCISES,
             threshold=c.threshold,
             minutes=c.minutes,
