@@ -42,7 +42,7 @@ from app.models import (
     uuid_str,
 )
 from app.organization_settings import read_controls
-from app.processing_policy import freeze_attempt_policy
+from app.processing_policy import ensure_pilot_running, freeze_attempt_policy
 from app.schemas import (
     ActiveSessionSummary,
     AnswerResponse,
@@ -210,6 +210,8 @@ async def create_session(
     # The profile is frozen here, before the equipment check: later changes of the organization
     # settings never touch this attempt. An unknown profile or a conflict stops the launch.
     profile = principal.processing_profile
+    # A paused pilot starts no new attempt and never falls back to another profile.
+    await ensure_pilot_running(db, principal.organization_id, profile)
     version = freeze_attempt_policy(profile, snapshot)
     session = ExamSession(
         id=session_id,

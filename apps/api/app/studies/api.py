@@ -15,7 +15,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, current_principal
 from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
-from app.processing_policy import organization_profile
+from app.processing_policy import ensure_pilot_running, organization_profile, pilot_paused
 from app.studies import agents as ai
 from app.studies import assistant_views, graph, monitor, observations, runtime
 from app.studies.analysis import report
@@ -389,6 +389,9 @@ async def home(db: DB, p: Auth, response: Response):
     uid = p.user.id
     base = dict(role=who, server_time=utc_now(), protocols=[], tasks=[])
     local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
+    paused = pilot_paused(
+        await db.scalar(select(Organization.controls).where(Organization.id == p.organization_id))
+    )
     if who in (OPERATOR, ADMIN):
         base["diagnostics"] = await diagnostics(db, p.organization_id)
         if "proctoring.review" in p.permissions:
@@ -435,6 +438,7 @@ async def home(db: DB, p: Auth, response: Response):
                         mode=pr.manifest["mode"],
                         voice_trial=pr.manifest.get("voice_trial", False),
                         session_required=local,
+                        paused=local and paused,
                     )
                 )
             continue
@@ -657,13 +661,16 @@ async def enroll(db, pr, c, p):
     ensure(await eligible(db, pr, p.user.id), "PILOT_PARTICIPANT")
     version(c, pr.version)
     ensure(c.consent, "CONSENT_REQUIRED", 422)
-    local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
+    profile = await organization_profile(db, p.organization_id)
+    local = profile == "LOCAL_ONLY"
     ensure(not local or c.session_id, "EXAM_SESSION_REQUIRED", 422)
     rows = await people(db, pr)
     for a in rows:
         if a.student == p.user.id:
             # The group is assigned once: a repeated request returns the same attempt.
             return a
+    # A paused pilot recruits nobody; the attempts already started go on.
+    await ensure_pilot_running(db, p.organization_id, profile)
     if c.session_id:
         session = await owned_session(db, c.session_id, p)
         ensure(not local or session.processing_profile == "LOCAL_ONLY", "POLICY_CONFLICT", 409)

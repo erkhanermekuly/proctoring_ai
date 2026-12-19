@@ -20,6 +20,16 @@ function Status({ value }: { value: string }) {
 
 function Enrollment({ r, send }: { r: Protocol; send: Send }) {
   const t = useCopy();
+  if (r.paused)
+    return (
+      <p role="status">
+        {t(
+          "Пилот приостановлен: новые участники временно не принимаются. Начатые попытки продолжаются. Загляните позже.",
+          "Пилот тоқтатылды: жаңа қатысушылар уақытша қабылданбайды. Басталған әрекеттер жалғасады. Кейінірек қайта кіріңіз.",
+          "The pilot is paused: new participants are not accepted for now. Attempts in progress continue. Please come back later.",
+        )}
+      </p>
+    );
   return (
     <form
       onSubmit={(e) => {

@@ -34,6 +34,8 @@ export type Protocol = Ref & {
   voice_trial?: boolean;
   voice_seconds?: number;
   session_required?: boolean;
+  /** Пилот приостановлен: запись новых участников закрыта, начатые попытки продолжаются. */
+  paused?: boolean;
   agent_issues?: Issue[];
   dictionary_version?: string;
   check?: { unconfirmed?: number; status: string; failure?: string; model?: string; issues: Issue[] };

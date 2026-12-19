@@ -11,6 +11,11 @@ The profile is resolved in this order:
 3. an attempt freezes the profile at creation, so later changes never touch a started attempt.
 
 Anything that is not exactly ``SERVER_ASSISTED`` (including an unknown stored value) closes media.
+
+A pilot can be paused after a critical failure (``PILOT_PAUSED`` on the origin or
+``processing.paused`` of the organization): no new ``LOCAL_ONLY`` attempt starts, running
+attempts keep their answers and their frozen profile, and the profile cannot be relaxed to
+``SERVER_ASSISTED`` while the pause lasts. A pause never moves a participant to recording.
 """
 
 from typing import Any
@@ -49,6 +54,42 @@ async def organization_profile(db: AsyncSession, organization_id: str) -> str:
     return effective_profile(
         await db.scalar(select(Organization.controls).where(Organization.id == organization_id))
     )
+
+
+def stored_pause(controls: dict[str, Any] | None) -> bool:
+    raw = (controls or {}).get("processing")
+    return isinstance(raw, dict) and raw.get("paused") is True
+
+
+def pilot_paused(controls: dict[str, Any] | None) -> bool:
+    """Whether new LOCAL_ONLY attempts are stopped, by the origin or by the organization."""
+    return get_settings().pilot_paused or stored_pause(controls)
+
+
+async def ensure_pilot_running(db: AsyncSession, organization_id: str, profile: str) -> None:
+    """Refuse to start a LOCAL_ONLY attempt while the pilot is paused."""
+    if profile == SERVER_ASSISTED:
+        return
+    controls = await db.scalar(
+        select(Organization.controls).where(Organization.id == organization_id)
+    )
+    if pilot_paused(controls):
+        raise api_error(409, "PILOT_PAUSED", "The pilot is paused: new attempts are not started")
+
+
+def ensure_pause_allowed(
+    previous_profile: str, previous_pause: bool, profile: str, paused: bool
+) -> None:
+    """Organization settings: a pause belongs to LOCAL_ONLY and locks the profile."""
+    if paused and profile != LOCAL_ONLY:
+        raise policy_conflict(["PILOT_PAUSE"])
+    locked = previous_pause or get_settings().pilot_paused
+    if locked and previous_profile == LOCAL_ONLY and profile != LOCAL_ONLY:
+        # Lifting the pause and changing the profile are two separate, audited decisions; a
+        # pause of the origin locks the profile of every organization on it.
+        raise api_error(
+            409, "PILOT_PAUSED", "The profile cannot be changed while the pilot is paused"
+        )
 
 
 def deployment_conflicts(settings: Settings | None = None) -> list[str]:

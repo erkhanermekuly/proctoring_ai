@@ -8481,6 +8481,11 @@
         "additionalProperties": false,
         "description": "Where proctoring signals are processed. LOCAL_ONLY: on the student's device only.",
         "properties": {
+          "paused": {
+            "default": false,
+            "title": "Paused",
+            "type": "boolean"
+          },
           "profile": {
             "enum": [
               "SERVER_ASSISTED",

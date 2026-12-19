@@ -17,7 +17,9 @@ from app.processing_policy import (
     LOCAL_ONLY,
     deployment_conflicts,
     effective_profile,
+    ensure_pause_allowed,
     ensure_profile_allowed,
+    stored_pause,
 )
 
 router = APIRouter(tags=["organization-settings"])
@@ -92,6 +94,8 @@ class Processing(Strict):
     profile: Literal["SERVER_ASSISTED", "LOCAL_ONLY"] = Field(
         default_factory=lambda: get_settings().processing_profile
     )
+    # Pilot pause after a critical failure: no new LOCAL_ONLY attempts, the profile stays.
+    paused: bool = False
 
 
 class Controls(Strict):
@@ -116,7 +120,10 @@ def unpack(org):
     unknown stored profile is shown as LOCAL_ONLY (media stays closed until it is corrected)."""
     stored = dict(org.controls or {})
     profile = effective_profile(stored)
-    stored["processing"] = {"profile": profile if profile == "SERVER_ASSISTED" else LOCAL_ONLY}
+    stored["processing"] = {
+        "profile": profile if profile == "SERVER_ASSISTED" else LOCAL_ONLY,
+        "paused": stored_pause(stored),
+    }
     return Controls.model_validate(stored)
 
 
@@ -145,6 +152,8 @@ def output(org, response):
         processing=dict(
             deployment=settings.processing_profile,
             conflicts=deployment_conflicts(settings),
+            # The origin itself is paused (PILOT_PAUSED): it cannot be lifted here.
+            paused=settings.pilot_paused,
         ),
     )
 
@@ -167,6 +176,12 @@ async def update(body: Update, db: DB, p: Admin, request: Request, response: Res
     if org.controls_revision != body.revision:
         raise api_error(409, "SETTINGS_CHANGED", "Reload settings")
     previous = unpack(org).model_dump()
+    ensure_pause_allowed(
+        previous["processing"]["profile"],
+        previous["processing"]["paused"],
+        body.values.processing.profile,
+        body.values.processing.paused,
+    )
     org.controls = body.values.model_dump()
     org.controls_revision += 1
     org.follow_up = body.values.followUp
