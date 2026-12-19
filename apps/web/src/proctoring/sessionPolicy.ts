@@ -63,6 +63,20 @@ export function deploymentProfile(): ProcessingProfile | null {
 }
 
 /**
+ * Другая вкладка этого origin узнала, что развёртывание работает в режиме LOCAL_ONLY (план,
+ * P0-03: старая вкладка осталась открытой после смены режима). Профиль только ужесточается;
+ * запомненные серверные политики стираются — фоновые отправки этой вкладки прекращаются, а
+ * интерфейс попытки предлагает восстановление.
+ */
+export function restrictDeploymentToLocal(): void {
+  if (deployment === "LOCAL_ONLY") return;
+  deployment = "LOCAL_ONLY";
+  for (const [sessionId, policy] of [...policies]) {
+    if (policy.profile === "SERVER_ASSISTED") store(sessionId, null);
+  }
+}
+
+/**
  * Разрешена ли этому origin серверная обработка медиа вообще. На развёртывании LOCAL_ONLY и при
  * неизвестном профиле — нет: старые очереди, клипы и запись не отправляются и не возобновляются.
  */

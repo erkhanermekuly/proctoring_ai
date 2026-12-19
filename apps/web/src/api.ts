@@ -34,6 +34,7 @@ import {
   withTimeout,
   type ErrorBody,
 } from "./lib/apiCore";
+import { isolateLocalOrigin } from "./proctoring/storageScope";
 
 export { ApiError, DEFAULT_TIMEOUT_MS, isAbortError, requestTimeoutMs, toApiError } from "./lib/apiCore";
 
@@ -383,6 +384,8 @@ async function postAuth(path: string, body: unknown): Promise<Response> {
 function acceptTokens(tokens: TokenResponse, response?: Response): LoginResult {
   clearPendingLogout();
   setAccess(tokens, response);
+  // План, P0-03: при входе на origin LOCAL_ONLY фоновые операции прежних версий исключаются.
+  void isolateLocalOrigin();
   broadcastAuth({ type: "login", sub: accessSubject });
   return { status: "authenticated", setupRequired };
 }
