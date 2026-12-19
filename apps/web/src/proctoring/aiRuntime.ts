@@ -106,6 +106,9 @@ export class ClientAiPipeline {
   private readonly minIntervalMs: number;
   private readonly maxIntervalMs: number;
   private readyInfo: PipelineReadyInfo | null = null;
+  /** Ожидающие выровненного лица для локальной сверки (LOCAL_ONLY). */
+  private cropWaiters: Array<(crop: ArrayBuffer | null) => void> = [];
+  private cropPending = false;
 
   constructor(private readonly options: ClientAiPipelineOptions) {
     this.minIntervalMs = 1_000 / (options.maxFps ?? DEFAULT_MAX_FPS);
@@ -177,7 +180,25 @@ export class ClientAiPipeline {
     this.headPose = null;
     this.objects = null;
     this.frameSentAt = null;
+    this.settleCrops(null);
     this.setStatus("stopped");
+  }
+
+  /**
+   * Выровненное лицо 112×112 (RGBA) из следующего кадра — для локальной сверки личности.
+   * null — в кадре нет единственного пригодного лица либо конвейер остановлен.
+   */
+  requestFaceCrop(): Promise<ArrayBuffer | null> {
+    if (this.currentStatus !== "ready" || !this.worker) return Promise.resolve(null);
+    return new Promise((resolve) => this.cropWaiters.push(resolve));
+  }
+
+  private settleCrops(crop: ArrayBuffer | null): void {
+    const waiters = this.cropWaiters;
+    this.cropWaiters = [];
+    this.cropPending = false;
+    // Фрагмент получает один ожидающий; остальным придёт следующий кадр или null.
+    waiters.forEach((resolve, index) => resolve(index === 0 ? crop : null));
   }
 
   /** Метод, а не сравнение поля: TypeScript не сбрасывает сужение `this.currentStatus` после await. */
@@ -260,6 +281,7 @@ export class ClientAiPipeline {
         if (message.objectsChecked) {
           this.objects?.observe(message.objects ?? [], message.timestampMs, message.quality);
         }
+        if (message.faceCrop !== undefined) this.settleCrops(message.faceCrop);
         this.options.onObservation?.({
           faceCount: message.faceCount,
           face: message.face ?? null,
@@ -282,6 +304,7 @@ export class ClientAiPipeline {
       case "error":
         // Кадр потерян — следующий уйдёт по расписанию.
         this.frameSentAt = null;
+        if (this.cropPending) this.settleCrops(null);
         break;
     }
   };
@@ -345,7 +368,9 @@ export class ClientAiPipeline {
           return;
         }
         this.frameSentAt = performance.now();
-        this.worker.postMessage({ type: "frame", bitmap, timestampMs: Date.now() } satisfies AiWorkerRequest, [bitmap]);
+        const crop = this.cropWaiters.length > 0;
+        if (crop) this.cropPending = true;
+        this.worker.postMessage({ type: "frame", bitmap, timestampMs: Date.now(), ...(crop ? { crop } : {}) } satisfies AiWorkerRequest, [bitmap]);
       } catch {
         this.frameSentAt = null;
       }

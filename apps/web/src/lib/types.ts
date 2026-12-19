@@ -291,6 +291,8 @@ export interface MonitoredSession {
   termination_reason?: string | null;
   /** Proctoring mode from the session's policy snapshot (MANUAL, HYBRID, FULL_AI, RECORDED_REVIEW). */
   proctoring_mode?: ProctoringMode | string | null;
+  /** Замороженный профиль обработки попытки: LOCAL_ONLY — фото и видео студента серверу не передаются. */
+  processing_profile?: string | null;
 }
 
 export interface IncidentEvent {

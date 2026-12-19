@@ -43,10 +43,46 @@ function mediapipeWasmAssets(): Plugin {
   };
 }
 
+/**
+ * WASM-рантайм onnxruntime-web для локальной сверки личности (`proctoring/identity`) отдаётся с
+ * нашего origin по пути `/ort/*`. Нужен только однопоточный WASM-вариант: без WebGPU, JSEP и
+ * потоков (SharedArrayBuffer потребовал бы cross-origin isolation всего приложения).
+ * JS-загрузчик рантайма встроен в бандл воркера (`onnxruntime-web/wasm`), отдельный `.mjs` не
+ * публикуется. Копию `.wasm`, которую Vite сам кладёт в `assets/` по ссылке из бандла, сборка
+ * убирает: воркер загружает рантайм только по фиксированному адресу `/ort/`.
+ */
+function onnxWasmAssets(): Plugin {
+  // `exports` пакета не публикует package.json — берём каталог основного модуля (dist).
+  const distDir = dirname(require.resolve("onnxruntime-web"));
+  const files = ["ort-wasm-simd-threaded.wasm"];
+  const publicPath = "/ort/";
+  return {
+    name: "proctoring:onnx-wasm-assets",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const name = (request.url?.split("?")[0] ?? "").slice(publicPath.length);
+        if (!request.url?.startsWith(publicPath) || !files.includes(name)) return next();
+        response.setHeader("Content-Type", name.endsWith(".wasm") ? "application/wasm" : "text/javascript; charset=utf-8");
+        response.setHeader("Cache-Control", "no-cache");
+        createReadStream(join(distDir, name)).pipe(response);
+      });
+    },
+    generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        if (/^assets\/ort-wasm-simd-threaded[^/]*\.wasm$/.test(fileName)) delete bundle[fileName];
+      }
+      for (const name of files) {
+        this.emitFile({ type: "asset", fileName: `ort/${name}`, source: readFileSync(join(distDir, name)) });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     mediapipeWasmAssets(),
+    onnxWasmAssets(),
     {
       name: "proctoring:no-demo-build",
       apply: "build",

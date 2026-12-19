@@ -75,6 +75,8 @@ export function useProctoring(
   enabled: boolean,
   armed: boolean,
   settings?: ProctoringSettings | null,
+  /** Учётная запись студента: владелец локального шаблона лица (LOCAL_ONLY). */
+  identityOwner?: string | null,
 ): ProctoringApi {
   const [state, setState] = useState<ProctoringState>(IDLE);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
@@ -101,6 +103,7 @@ export function useProctoring(
       { requiresCamera, requiresMicrophone, requiresScreenShare },
       onState,
       settingsRef.current,
+      identityOwner ?? null,
     );
     owner = instance;
     controller.current = instance;
@@ -112,7 +115,7 @@ export function useProctoring(
       setCameraStream(null);
       if (controller.current === instance) controller.current = null;
     };
-  }, [sessionId, enabled, requiresCamera, requiresMicrophone, requiresScreenShare]);
+  }, [sessionId, enabled, requiresCamera, requiresMicrophone, requiresScreenShare, identityOwner]);
 
   useEffect(() => {
     controller.current?.setArmed(armed && enabled);

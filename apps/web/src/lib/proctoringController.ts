@@ -1,5 +1,7 @@
 import { CameraAlertTracker, sameAlerts, type CameraAlert } from "../proctoring/cameraAlerts";
-import { IdentityMonitor, createFrameGrabber } from "../proctoring/identityMonitor";
+import { IDENTITY_MODEL_VERSION } from "../proctoring/identity/identityModel";
+import { LocalIdentity } from "../proctoring/identity/localIdentity";
+import { IdentityMonitor, createFrameGrabber, type IdentityFrame } from "../proctoring/identityMonitor";
 import { timeoutSignal } from "./time";
 import { aiEnabled, loadProctoringSettings, normalizeSettings } from "../proctoring/settings";
 import { API_BASE, apiFetch } from "../api";
@@ -56,6 +58,10 @@ const EVENT_FLUSH_MS = 3_000;
 const EVIDENCE_FLUSH_MS = 30_000;
 const FPS_POLL_MS = 5_000;
 const GESTURES = ["pointerdown", "keydown", "touchstart"] as const;
+/** LOCAL_ONLY: сверка на устройстве раз в несколько секунд; событие — после трёх несовпадений подряд. */
+const LOCAL_IDENTITY_INTERVAL_MS = 3_000;
+const LOCAL_IDENTITY_CONFIRMATIONS = 3;
+const LOCAL_IDENTITY_RETRY_MS = 30_000;
 
 const noop = () => undefined;
 
@@ -91,7 +97,8 @@ export class ProctoringController {
   private microphoneStream: MediaStream | null = null;
   private screenStream: MediaStream | null = null;
   private ai: AiPipelineHandle | null = null;
-  private identity: IdentityMonitor | null = null;
+  private identity: { observe(frame: IdentityFrame): void } | null = null;
+  private localIdentity: LocalIdentity | null = null;
   private frameGrabber: ReturnType<typeof createFrameGrabber> | null = null;
   private audio: AudioMonitorHandle | null = null;
   private alerts = new CameraAlertTracker();
@@ -104,6 +111,9 @@ export class ProctoringController {
     private readonly policy: DevicePolicy,
     private readonly onState: (state: ProctoringState) => void,
     settings?: ProctoringSettings | null,
+    /** Владелец локального шаблона лица (учётная запись студента) для сверки на устройстве. */
+    private readonly identityOwner: string | null = null,
+    private readonly createLocalIdentity: () => LocalIdentity = () => new LocalIdentity(),
   ) {
     this.settingsKnown = Boolean(settings);
     this.settings = normalizeSettings(settings ?? null);
@@ -316,6 +326,9 @@ export class ProctoringController {
     this.ai?.stop();
     this.ai = null;
     this.identity = null;
+    // Расшифрованный шаблон и временные признаки лица освобождаются вместе с воркером.
+    this.localIdentity?.stop();
+    this.localIdentity = null;
     this.frameGrabber?.close();
     this.frameGrabber = null;
     this.audio?.stop();
@@ -535,7 +548,10 @@ export class ProctoringController {
   private startIdentityMonitor(stream: MediaStream, faceDetectorOn: boolean): void {
     const [track] = stream.getVideoTracks();
     // LOCAL_ONLY: кадр на сервер не отправляется никогда; сверка идёт на устройстве.
-    if (this.local) return;
+    if (this.local) {
+      if (faceDetectorOn) this.startLocalIdentityMonitor();
+      return;
+    }
     if (!faceDetectorOn || !track || typeof document?.createElement !== "function") return;
     const grabber = createFrameGrabber(track);
     this.frameGrabber = grabber;
@@ -573,6 +589,44 @@ export class ProctoringController {
           similarity: body.similarity ?? null,
         };
       },
+    });
+    this.identity = monitor;
+  }
+
+  /**
+   * Сверка на устройстве (план, P0-05). Выровненное лицо берётся из того же кадра, по которому
+   * AI-воркер нашёл лицо, и сравнивается в отдельном воркере с защищённым шаблоном; если
+   * доверенного шаблона нет, первые пригодные кадры попытки образуют опорный снимок в памяти
+   * (только непрерывность присутствия). Событие фиксируется после нескольких несовпадений
+   * подряд; темнота, поворот головы, сбой камеры или модели несовпадением не считаются.
+   */
+  private startLocalIdentityMonitor(): void {
+    const owner = this.identityOwner;
+    if (!owner || typeof Worker === "undefined") return;
+    const identity = (this.localIdentity ??= this.createLocalIdentity());
+    const monitor = new IdentityMonitor<ArrayBuffer>({
+      emit: (event) => {
+        if (this.armed && this.identity === monitor) this.emit(event);
+      },
+      onMismatchChange: (active) => {
+        if (!this.armed || this.identity !== monitor) return;
+        if (this.settings.monitoring?.alerts.identity_mismatch === false) return;
+        this.alerts.setMismatch(active);
+        const others = this.state.cameraAlerts.filter((alert) => alert !== "identity_mismatch");
+        this.update({ cameraAlerts: active ? ["identity_mismatch", ...others] : others });
+      },
+      grabFrame: () => this.ai?.faceCrop() ?? Promise.resolve(null),
+      probe: async (crop) => {
+        const result = await identity.verify(owner, crop, true);
+        return {
+          decision: result.decision,
+          similarity: null,
+          retryAfterMs: result.decision === "UNAVAILABLE" ? LOCAL_IDENTITY_RETRY_MS : undefined,
+        };
+      },
+      confirmations: LOCAL_IDENTITY_CONFIRMATIONS,
+      intervalMs: LOCAL_IDENTITY_INTERVAL_MS,
+      modelVersion: IDENTITY_MODEL_VERSION,
     });
     this.identity = monitor;
   }

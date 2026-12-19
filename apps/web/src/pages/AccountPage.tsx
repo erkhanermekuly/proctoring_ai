@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import { api, type User } from "../api";
 import { Alert } from "../components/Alert";
 import { PageHeader } from "../components/PageHeader";
+import { DeviceEnrollment } from "../components/account/DeviceEnrollment";
 import { MfaManagement } from "../components/account/MfaManagement";
 import { PasswordChangeForm } from "../components/account/PasswordChangeForm";
 import { ProfileCard } from "../components/account/ProfileCard";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { describeError } from "../lib/errors";
+import { can } from "../lib/permissions";
 import { timeoutSignal } from "../lib/time";
 import "../styles/accounts.css";
 
@@ -36,6 +38,8 @@ export function AccountPage() {
           </div>
           <div>
             <MfaManagement email={me.data.email} />
+            {/* LOCAL_ONLY: студент регистрирует устройство, сотрудник подтверждает его очно. */}
+            {can(me.data, "sessions.self") && me.data.processing_profile === "LOCAL_ONLY" && <DeviceEnrollment owner={me.data.id} />}
           </div>
         </div>
       )}

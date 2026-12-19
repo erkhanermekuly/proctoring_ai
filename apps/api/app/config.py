@@ -109,6 +109,10 @@ class Settings(BaseSettings):
     face_capture_rate_limit_per_minute: int = 10
     # Сверка кадра с эталоном во время экзамена: раз в ~10 с, чаще — при смене человека в кадре.
     identity_probe_rate_limit_per_minute: int = Field(default=120, ge=1, le=120)
+    # LOCAL_ONLY: срок действия очно подтверждённой регистрации устройства (и локального
+    # шаблона лица на нём) и время жизни одноразового кода подтверждения.
+    device_enrollment_ttl_days: int = Field(default=180, ge=1, le=366)
+    device_enrollment_code_minutes: int = Field(default=15, ge=1, le=60)
     # Живой просмотр камеры/экрана студента проктором (WebRTC, peer-to-peer; сервер только
     # пересылает сигналы). ICE-серверы — JSON-массив RTCIceServer, например
     # [{"urls": "turn:turn.university.kz:3478", "username": "...", "credential": "..."}];

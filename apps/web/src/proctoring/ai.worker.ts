@@ -16,6 +16,8 @@
  */
 import { FaceDetector, FaceLandmarker, FilesetResolver, ObjectDetector } from "@mediapipe/tasks-vision";
 
+import { alignedFace } from "./identity/align";
+import { usableForIdentity } from "./identity/usable";
 import { screenPose, type ScreenPose } from "./screenAttention";
 import { LANDMARK_MODEL, FACE_MODEL, OBJECT_MODEL, SHAPE_DETECTION_VERSION, WASM_BASE_PATH } from "./aiModels";
 import {
@@ -56,7 +58,7 @@ interface ShapeFaceDetectorConstructor {
 interface WorkerScope {
   FaceDetector?: ShapeFaceDetectorConstructor;
   addEventListener(type: "message", listener: (event: MessageEvent<AiWorkerRequest>) => void): void;
-  postMessage(message: AiWorkerResponse): void;
+  postMessage(message: AiWorkerResponse, transfer?: Transferable[]): void;
 }
 
 const scope = self as unknown as WorkerScope;
@@ -81,8 +83,8 @@ let backend: AiBackend = "cpu";
 let sampler: OffscreenCanvasRenderingContext2D | null | undefined;
 let initializing: Promise<void> | null = null;
 
-function respond(message: AiWorkerResponse): void {
-  scope.postMessage(message);
+function respond(message: AiWorkerResponse, transfer: Transferable[] = []): void {
+  scope.postMessage(message, transfer);
 }
 
 function describe(error: unknown): string {
@@ -276,7 +278,7 @@ async function handleInit(requested: AiBackend, withObjects: boolean, headPose: 
   });
 }
 
-async function handleFrame(bitmap: ImageBitmap, timestampMs: number): Promise<void> {
+async function handleFrame(bitmap: ImageBitmap, timestampMs: number, crop = false): Promise<void> {
   try {
     if (initializing) await initializing;
     if (!engine) {
@@ -286,6 +288,11 @@ async function handleFrame(bitmap: ImageBitmap, timestampMs: number): Promise<vo
     const started = performance.now();
     const quality = measureQuality(bitmap);
     const result = await engine.detect(bitmap, timestampMs, quality);
+    // Локальная сверка личности: лицо вырезается из этого же кадра и остаётся на устройстве.
+    // Непригодный кадр (поворот головы, темнота, лицо у края) не вырезается вовсе.
+    const usable = crop && usableForIdentity({ faceCount: result.faceCount, face: result.face, screenPose: result.screenPose, quality });
+    const pixels = usable ? alignedFace(bitmap, result.face) : null;
+    const faceCrop = pixels ? (pixels.buffer as ArrayBuffer) : null;
     respond({
       type: "observation",
       faceCount: result.faceCount,
@@ -299,7 +306,8 @@ async function handleFrame(bitmap: ImageBitmap, timestampMs: number): Promise<vo
       modelVersion: engine.models.face,
       models: engine.models,
       inferenceMs: Math.round(performance.now() - started),
-    });
+      ...(crop ? { faceCrop } : {}),
+    }, faceCrop ? [faceCrop] : []);
   } catch (error) {
     respond({ type: "error", message: describe(error), timestampMs });
   } finally {
@@ -315,7 +323,7 @@ if (typeof self !== "undefined" && typeof scope.addEventListener === "function")
         initializing = null;
       });
     } else if (message.type === "frame") {
-      void handleFrame(message.bitmap, message.timestampMs);
+      void handleFrame(message.bitmap, message.timestampMs, message.crop === true);
     }
   });
 }

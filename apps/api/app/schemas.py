@@ -482,6 +482,8 @@ class SessionMonitorRow(BaseModel):
     # Режим из снимка политики сессии (ТЗ §5); RECORDED_REVIEW — без живого наблюдения,
     # инциденты рассматриваются после завершения попытки.
     proctoring_mode: Literal["MANUAL", "HYBRID", "FULL_AI", "RECORDED_REVIEW"] = "HYBRID"
+    # Замороженный профиль обработки попытки: при LOCAL_ONLY личность подтверждается очно.
+    processing_profile: str = "SERVER_ASSISTED"
     # Учебные группы студента (мониторинг показывает участников по группам).
     groups: list[UserGroupRef] = Field(default_factory=list)
     # Прогресс попытки: вопросов с ответом и всего вопросов (None — попытка не начата).

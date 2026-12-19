@@ -317,3 +317,77 @@ describe("processing policy (plan P0-01, P0-02)", () => {
     expect(track.stop).toHaveBeenCalled();
   });
 });
+
+describe("on-device identity during a local-only attempt (plan P0-05)", () => {
+  const observation = (timestampMs: number) => ({
+    faceCount: 1,
+    face: null,
+    confidence: 0.9,
+    quality: 0.9,
+    objects: [],
+    objectsChecked: false,
+    timestampMs,
+    modelVersion: "face",
+    models: { face: "face", objects: null },
+    inferenceMs: 5,
+  });
+
+  async function localAttempt(decision: "MATCH" | "MISMATCH" | "UNUSABLE" | "UNAVAILABLE") {
+    const { startAiPipeline } = await import("./aiPipeline");
+    vi.stubGlobal("Worker", class {});
+    const track = new FakeTrack();
+    getUserMedia.mockResolvedValue(cameraStream(track));
+    const faceCrop = vi.fn(async () => new ArrayBuffer(112 * 112 * 4));
+    let options: Parameters<typeof startAiPipeline>[0] | null = null;
+    vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
+      options = given;
+      return { stop: vi.fn(), fps: () => null, faceCrop };
+    });
+    const identity = { verify: vi.fn(async () => ({ decision })), stop: vi.fn() };
+    const controller = new ProctoringController(
+      "local-identity",
+      { requiresCamera: true, requiresMicrophone: false, requiresScreenShare: false },
+      vi.fn(),
+      settings(true, LOCAL),
+      "student-1",
+      () => identity as never,
+    );
+    await controller.start();
+    controller.setArmed(true);
+    const frame = async (at: number) => {
+      options!.onObservation?.(observation(at));
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return { controller, identity, faceCrop, frame };
+  }
+
+  it("compares the face in a local worker and records a mismatch after repeated frames", async () => {
+    const { controller, identity, faceCrop, frame } = await localAttempt("MISMATCH");
+    await frame(1_000);
+    await frame(1_200);
+    expect(mocks.local).toHaveLength(0);
+    await frame(1_400);
+    expect(faceCrop).toHaveBeenCalledTimes(3);
+    // The owner's template or the start-of-attempt baseline: continuity of presence.
+    expect(identity.verify).toHaveBeenLastCalledWith("student-1", expect.any(ArrayBuffer), true);
+    expect(mocks.local.map((event) => event.event_type)).toEqual(["IDENTITY_MISMATCH"]);
+    expect(mocks.local[0]).toMatchObject({ model_version: "identity-1", payload: { similarity: null } });
+    expect(controller.state.cameraAlerts).toContain("identity_mismatch");
+    // Nothing is sent for a server-side comparison and nothing is recorded.
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+    expect(mocks.queued).toHaveLength(0);
+    expect(mocks.evidenceSessions).toBe(0);
+    controller.stop();
+    // The decrypted template and temporary features are released with the worker.
+    expect(identity.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(["MATCH", "UNUSABLE", "UNAVAILABLE"] as const)("records nothing when the local decision is %s", async (decision) => {
+    const { controller, identity, frame } = await localAttempt(decision);
+    for (let at = 1_000; at <= 40_000; at += 3_100) await frame(at);
+    expect(identity.verify).toHaveBeenCalled();
+    expect(mocks.local).toHaveLength(0);
+    expect(controller.state.cameraAlerts).not.toContain("identity_mismatch");
+    controller.stop();
+  });
+});
