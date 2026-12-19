@@ -1,9 +1,18 @@
-/* global AudioWorkletProcessor, registerProcessor */
+/* global AudioWorkletProcessor, registerProcessor, sampleRate */
+import { Downsampler } from "./downsample";
+
+// Моно-захват ограниченной длины: отсчёты 16 кГц копятся в памяти и отдаются одним буфером.
 class MonoCapture extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.samples = new Int16Array(options.processorOptions.limit);
     this.count = 0;
+    this.resampler = new Downsampler(sampleRate, options.processorOptions.rate);
+    this.store = (value) => {
+      if (this.samples && this.count < this.samples.length) {
+        this.samples[this.count++] = Math.round(32767 * Math.max(-1, Math.min(1, value)));
+      }
+    };
     this.port.onmessage = () => this.finish();
   }
   finish() {
@@ -17,10 +26,7 @@ class MonoCapture extends AudioWorkletProcessor {
     if (!this.samples) return false;
     const channel = inputs[0]?.[0];
     if (channel) {
-      const length = Math.min(channel.length, this.samples.length - this.count);
-      for (let i = 0; i < length; i++) {
-        this.samples[this.count++] = Math.round(32767 * Math.max(-1, Math.min(1, channel[i])));
-      }
+      this.resampler.push(channel, this.store);
       if (this.count === this.samples.length) this.finish();
     }
     return this.samples !== null;
