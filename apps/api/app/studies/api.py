@@ -19,8 +19,15 @@ from app.processing_policy import organization_profile
 from app.studies import agents as ai
 from app.studies import assistant_views, graph, monitor, observations, runtime
 from app.studies.analysis import report
-from app.studies.bank import EXERCISES, coverage, digest, knowledge_summary, template
-from app.studies.followup import practice_until
+from app.studies.bank import (
+    EXERCISES,
+    coverage,
+    digest,
+    knowledge_summary,
+    source_digest,
+    template,
+)
+from app.studies.followup import practice_until, repeat_until
 from app.studies.models import AgentRun, CommandRecord, Participation, Protocol
 from app.studies.rules import (
     block,
@@ -43,7 +50,7 @@ STUDENT = "STUDENT"
 OPERATOR = "PROCTOR"
 OPEN = ("PILOT", "MAIN")
 # Version of the protocol settings. An older draft is saved again before review.
-ALGORITHM = "sql-v3"
+ALGORITHM = "sql-v4"
 # One item is not a set; the number itself is approved with the protocol.
 MIN_KNOWLEDGE = 2
 NOTICES = {
@@ -239,9 +246,16 @@ def student_view(a, p):
         view.update(
             **ai.tutor(p.manifest, d["feedback"], d["focus"], d["language"]),
             due=d["due"],
+            window_until=repeat_until(d).isoformat(),
             opened=bool(d.get("opened")) or p.state == "CLOSED",
         )
     return view
+
+
+def days_between(start, end):
+    if not start or not end:
+        return None
+    return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).days
 
 
 def dataset(p, people):
@@ -285,6 +299,10 @@ def dataset(p, people):
                 second=ratings[1]["decision"] if len(ratings) >= 2 else None,
                 feedback=d.get("feedback"),
                 used=bool(d.get("opened")),
+                repeat_opened=bool(d.get("repeat_started")),
+                repeat_day=days_between(d.get("released"), d["works"][1].get("at"))
+                if len(d["works"]) > 1
+                else None,
                 repeat=d["works"][1].get("total") if len(d["works"]) > 1 else None,
             )
         )
@@ -315,6 +333,9 @@ def dataset(p, people):
             "outcome": "after adjudication",
             "repeat": "day 30 score",
             "used": "material opened",
+            "feedback": "assigned recommendation: GENERAL or TARGET",
+            "repeat_opened": "the day 30 work was opened",
+            "repeat_day": "whole days from the recommendation to the submitted day 30 work",
             "missing": "prediction gap or planned omission",
             "practice_missing": "initial practice gap",
             "followup_missing": "day 30 gap",
@@ -523,7 +544,7 @@ async def edit(db, pr, c, p, who, uid):
             practice_window_days=c.practice_window_days,
             algorithm=ALGORITHM,
             agents=ai.VERSION,
-            source_hash=digest([c.bank["source"], c.bank["section"], c.bank["lesson"]]),
+            source_hash=source_digest(c.bank),
             window_days=7,
             delay_days=30,
         )
@@ -835,17 +856,14 @@ async def practice(db, pr, a, d, c, rid):
     if c.action == "start":
         ensure(a.state in ("PREDICTED", "FOLLOWUP") and "locked" in d, "NOT_PREDICTED", 409)
         repeat = a.state == "FOLLOWUP"
-        if repeat:
-            ensure(utc_now() < datetime.fromisoformat(d["due"]) + timedelta(days=7), "EXPIRED", 409)
-        else:
-            ensure(utc_now() < practice_until(d), "EXPIRED", 409)
+        ensure(utc_now() < (repeat_until(d) if repeat else practice_until(d)), "EXPIRED", 409)
         a.state = "REPEAT" if repeat else "PRACTICE"
         turn(d, "F01" if repeat else "P01")
         stamp(d, pr.manifest["minutes"])
+        # When the work was opened: the practice, and the new work on day 30.
+        d["repeat_started" if repeat else "practice_started"] = utc_now().isoformat()
         if repeat:
-            d["deadline"] = min(
-                d["deadline"], (datetime.fromisoformat(d["due"]) + timedelta(days=7)).isoformat()
-            )
+            d["deadline"] = min(d["deadline"], repeat_until(d).isoformat())
         return
     ensure(a.state in ("PRACTICE", "REPEAT") and c.turn_id == d["turn"], "STEP_CHANGED", 409)
     cleaned = clean_sql(c.text)
@@ -857,6 +875,7 @@ async def practice(db, pr, a, d, c, rid):
             clean=cleaned,
             code=uuid_str(),
             receipt=rid,
+            at=utc_now().isoformat(),
             ratings=[],
             experts=[],
             expert_versions={},
@@ -910,7 +929,8 @@ async def release(db, pr, a, d):
         feedback=mode,
         feedback_pos=len(previous) + 1,
         released=now.isoformat(),
-        due=(now + timedelta(days=30)).isoformat(),
+        due=(now + timedelta(days=pr.manifest.get("delay_days", 30))).isoformat(),
+        window_days=pr.manifest.get("window_days", 7),
         focus="R"
         if min(totals) == 2 * len(d["works"][0]["ratings"])
         else "EAT"[totals.index(min(totals))],

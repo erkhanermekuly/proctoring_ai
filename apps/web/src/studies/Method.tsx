@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AuthorAssistant } from "./Assistants";
 import { useCopy } from "./copy";
 import {
+  FOCI,
   MIN_KNOWLEDGE,
   addKnowledgeItem,
   duplicateTexts,
@@ -10,6 +11,7 @@ import {
   knowledgeSummary,
   missingFields,
   normalizeBank,
+  reference,
   removeKnowledgeItem,
 } from "./knowledgeSet";
 import type { Bank, Protocol, Send, Pair } from "./types";
@@ -178,6 +180,46 @@ export function Method({
             />
           </label>
         </div>
+        <label>
+          {t("Версия утверждённой лекции", "Бекітілген дәріс нұсқасы", "Approved lecture version")}
+          <input
+            required
+            maxLength={64}
+            value={bank.lecture_version ?? ""}
+            onChange={(e) => update((d) => (d.lecture_version = e.target.value))}
+          />
+        </label>
+        {FOCI.map((focus) => (
+          <div className="pilot-grid" key={focus}>
+            <label>
+              {t("Раздел лекции по ошибке", "Қате бойынша дәріс бөлімі", "Lecture section for error")} ·{" "}
+              {focus}
+              <input
+                required
+                maxLength={200}
+                value={bank.references?.[focus]?.section ?? ""}
+                onChange={(e) => update((d) => (reference(d, focus).section = e.target.value))}
+              />
+            </label>
+            <label>
+              {t("Страница", "Бет", "Page")} · {focus}
+              <input
+                required
+                pattern="[0-9]{1,4}([–\-][0-9]{1,4})?"
+                maxLength={9}
+                value={bank.references?.[focus]?.page ?? ""}
+                onChange={(e) => update((d) => (reference(d, focus).page = e.target.value))}
+              />
+            </label>
+          </div>
+        ))}
+        <p className="pilot-note">
+          {t(
+            "Адресная рекомендация (TARGET) показывает версию лекции, раздел, страницу и упражнение по самой слабой части ответа: E — объяснение, A — применение, T — перенос, R — закрепление.",
+            "Мекенжайлы ұсыныс (TARGET) дәріс нұсқасын, бөлімін, бетін және жауаптың ең әлсіз бөлігі бойынша жаттығуды көрсетеді: E — түсіндіру, A — қолдану, T — тасымалдау, R — бекіту.",
+            "A targeted recommendation shows the lecture version, section, page and the exercise for the weakest part: E explanation, A application, T transfer, R consolidation.",
+          )}
+        </p>
         {pair(t("Результат обучения", "Оқу нәтижесі", "Learning outcome"), (d) => d.outcome)}
         {pair(t("Материал", "Материал", "Lesson"), (d) => d.lesson)}
         {["E", "A", "T"].map((s) => (

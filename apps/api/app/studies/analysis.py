@@ -1,9 +1,50 @@
-"""Individual SQL pilot only. A participant has one primary observation."""
+"""Individual SQL pilot only. A participant has one primary observation.
 
+`python -m app.studies.analysis export.json` recomputes the report of a saved export and
+compares it with the stored one: the same rows must give the same figures and hashes.
+"""
+
+import json
 import math
+import sys
 from fractions import Fraction
 
 import numpy as np
+
+from app.studies.bank import digest
+
+# The closed list of export columns: codes, groups, scores and gaps. No names, accounts,
+# session identifiers, answer texts, timestamps or media.
+EXPORT_COLUMNS = (
+    "code",
+    "arm",
+    "language",
+    "level",
+    "status",
+    "prediction",
+    "missing",
+    "practice_missing",
+    "followup_missing",
+    "K",
+    "correct",
+    "valid",
+    "session",
+    "D",
+    "practical",
+    "dialogue_seconds",
+    "clarifications",
+    "voice",
+    "input_deviations",
+    "disagreements",
+    "outcome",
+    "first",
+    "second",
+    "feedback",
+    "used",
+    "repeat_opened",
+    "repeat_day",
+    "repeat",
+)
 
 
 def wilson(x, n):
@@ -140,3 +181,66 @@ def report(rows):
             float(100 * (extreme("C", True) - extreme("B", False))),
         ]
     return result
+
+
+def same(left, right):
+    """Equal figures; floats may differ in the last digits between numeric libraries."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(same(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(same, left, right))
+    if isinstance(left, bool) or isinstance(right, bool) or left is None or right is None:
+        return left is right
+    if isinstance(left, int | float) and isinstance(right, int | float):
+        return math.isclose(left, right, rel_tol=1e-9, abs_tol=1e-9)
+    return left == right
+
+
+def verify(export):
+    """Recompute a saved export. Returns the checks that failed; an empty list reproduces it."""
+    rows = export["rows"]
+    failed = []
+    extra = sorted({key for row in rows for key in row} - set(EXPORT_COLUMNS))
+    if extra:
+        failed.append("columns:" + ",".join(extra))
+    # The file is the one that was exported: rows, then rows with the stored figures.
+    if digest(rows) != export["hash"]:
+        failed.append("hash")
+    if digest([export["protocol"], rows, export["stats"]]) != export["report_hash"]:
+        failed.append("report_hash")
+    # The same rows give the same figures.
+    if not same(json.loads(json.dumps(report(rows))), export["stats"]):
+        failed.append("stats")
+    return failed
+
+
+def main(argv=None):
+    paths = sys.argv[1:] if argv is None else argv
+    if len(paths) != 1:
+        print("usage: python -m app.studies.analysis export.json", file=sys.stderr)
+        return 2
+    with open(paths[0], encoding="utf-8") as source:
+        export = json.load(source)
+    # The export command answers with the dataset inside its receipt.
+    export = export.get("dataset", export)
+    failed = verify(export)
+    stats = export["stats"]
+    print(
+        json.dumps(
+            dict(
+                reproduced=not failed,
+                failed=failed,
+                rows=len(export["rows"]),
+                delta_pp=stats.get("delta_pp"),
+                ci95=stats.get("ci95"),
+                recommendation=stats.get("recommendation"),
+            ),
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

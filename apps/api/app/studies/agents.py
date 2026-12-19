@@ -4,7 +4,15 @@ import re
 import unicodedata
 from collections import Counter
 
-from app.studies.bank import EXERCISES, PAIRS, control_leaks, digest, norm, template
+from app.studies.bank import (
+    EXERCISES,
+    PAIRS,
+    control_leaks,
+    digest,
+    norm,
+    source_digest,
+    template,
+)
 from app.studies.rules import label, matches_key, route
 
 DICTIONARY = "join-ru-kk-1"
@@ -233,8 +241,16 @@ def inspect_bank(bank):
     def add(agent, code, item, fragment):
         findings.append(dict(agent=agent, code=code, item=item, fragment=fragment[:180]))
 
-    for key in ("source", "section", "lesson", "outcome", "rubric"):
-        if unsafe(str(bank[key])):
+    for key in (
+        "source",
+        "section",
+        "lesson",
+        "outcome",
+        "rubric",
+        "lecture_version",
+        "references",
+    ):
+        if unsafe(str(bank.get(key, ""))):
             add("A03", "UNTRUSTED", key, key)
     for item, row in bank["items"].items():
         if unsafe(str([row["key"], row.get("choices", [])])):
@@ -357,9 +373,9 @@ def tutor(manifest, mode, focus, lang):
     def safe(value):
         return bool(value and future and future not in norm(value) and not unsafe(value))
 
-    valid = manifest.get("source_hash") == digest(
-        [bank["source"], bank["section"], bank["lesson"]]
-    ) and all(safe(s) for s in [bank["source"], bank["lesson"][lang], bank["section"]])
+    valid = manifest.get("source_hash") == source_digest(bank) and all(
+        safe(s) for s in [bank["source"], bank["lesson"][lang], bank["section"]]
+    )
     exercises = {
         k: pair[lang]
         for k, pair in EXERCISES.items()
@@ -378,8 +394,15 @@ def tutor(manifest, mode, focus, lang):
         exercises=list(exercises.values()),
         deviation=deviation,
     )
+    version = bank.get("lecture_version")
+    if safe(version):
+        out["lecture_version"] = version
     if mode == "TARGET" and not deviation:
         out["example"] = exercises[focus]
+        # The targeted recommendation names the page and the section for this error.
+        reference = bank.get("references", {}).get(focus, {})
+        if safe(reference.get("section")) and safe(reference.get("page")):
+            out.update(section=reference["section"], page=reference["page"])
     return out
 
 
