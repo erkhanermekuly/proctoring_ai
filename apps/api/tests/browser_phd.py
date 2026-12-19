@@ -113,7 +113,11 @@ async def test_browser(
         assert child.wait(timeout=30) == 0
     async with session_factory() as db:
         row = (await db.scalars(select(Participation))).one()
-        assert len(row.data["answers"]) == 5
+        # Ten knowledge items, each counted once despite the repeated command, then the dialogue.
+        items = [entry["item"] for entry in row.data["answers"]]
+        assert items[:10] == [f"K{n:02d}" for n in range(1, 11)]
+        assert len(items) == 14
+        assert (row.data["correct"], row.data["valid"]) == (10, 10)
         assert row.data["prediction"]["K"] == 100
         assert row.data["prediction"]["missing"] == "TECHNICAL_T"
         assert len(row.data["works"][0]["ratings"]) == 2
