@@ -13,11 +13,13 @@ import "./lib/appearance";
 
 import { installPreloadReload } from "./lib/preloadReload";
 import { parseProfile, setDeploymentProfile } from "./proctoring/sessionPolicy";
+import { isolateLocalOrigin, shareDeploymentProfile } from "./proctoring/storageScope";
 
 // Открытая до выката вкладка перезагружается сама, когда чанков прежней сборки уже нет.
 installPreloadReload();
 
 const root = createRoot(document.getElementById("root")!);
+let stopSharing: (() => void) | null = null;
 
 async function boot() {
   await i18nReady;
@@ -31,6 +33,11 @@ async function boot() {
     const profile = parseProfile((await response.json()).profile);
     if (!profile) throw new Error();
     setDeploymentProfile(profile);
+    // План, P0-03: до загрузки приложения снимаются service worker'ы прежних версий, а вкладки,
+    // открытые до перехода на LOCAL_ONLY, узнают о нём и прекращают свои отправки.
+    await isolateLocalOrigin();
+    stopSharing?.();
+    stopSharing = shareDeploymentProfile();
     const { App } = await import("./App");
     root.render(<StrictMode><App /></StrictMode>);
   } catch {

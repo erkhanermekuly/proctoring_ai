@@ -29,6 +29,29 @@ beforeEach(() => {
 });
 
 describe("evidence upload queue", () => {
+  it("leaves jobs the processing policy does not accept exactly as they are (plan P0-03)", async () => {
+    const queue = new EvidenceUploadQueue();
+    await queue.enqueue({ id: "old", sessionId: "old-attempt", payload: new Blob(["old-media"], { type: "video/webm" }) });
+    await queue.enqueue({ id: "new", sessionId: "current", payload: new Blob(["clip"], { type: "video/webm" }) });
+    const before = (await queue.list()).find((job) => job.id === "old");
+    const decrypt = vi.spyOn(crypto.subtle, "decrypt");
+    const upload = vi.fn(async () => undefined);
+
+    expect(await queue.flush(upload, 10_000, (job) => job.sessionId === "current")).toBe(1);
+
+    // The refused job is neither decrypted nor sent, and its record is not changed.
+    expect(upload).toHaveBeenCalledOnce();
+    expect(decrypt).toHaveBeenCalledOnce();
+    expect(await queue.list()).toEqual([before]);
+    expect(before).toMatchObject({ attempts: 0, nextAttemptAt: 0 });
+
+    // Nothing is accepted (a local-only origin): the queue stays on the device untouched.
+    expect(await queue.flush(upload, 20_000, () => false)).toBe(0);
+    expect(upload).toHaveBeenCalledOnce();
+    expect(await queue.list()).toEqual([before]);
+    decrypt.mockRestore();
+  });
+
   it("persists backoff after an async failure and removes the job after an async success", async () => {
     const queue = new EvidenceUploadQueue();
     await queue.enqueue({ id: "e1", sessionId: "s1", payload: new Blob(["evidence-bytes"], { type: "video/webm" }) });

@@ -8,7 +8,7 @@ import { toServerIso } from "../proctoring/clock";
 import type { EvidenceWindow } from "../proctoring/evidenceBuffer";
 import { EvidenceCapture } from "../proctoring/evidenceCapture";
 import { settleWithin } from "../proctoring/net";
-import { drainEvidence, uploadEvidence } from "./evidenceUploader";
+import { drainEvidence, uploadAccepted, uploadEvidence } from "./evidenceUploader";
 import {
   EncryptedEvidenceRingBuffer,
   EvidenceUploadQueue,
@@ -110,7 +110,7 @@ export class EvidenceSession {
       await this.capture.finalize(true);
       await this.fullRecorder?.flush();
       await flushEvents(this.sessionId).catch(() => undefined);
-      await settleWithin(this.uploads.flush(uploadEvidence), FLUSH_UPLOAD_MS);
+      await settleWithin(this.uploads.flush(uploadEvidence, undefined, uploadAccepted), FLUSH_UPLOAD_MS);
     })();
     await settleWithin(work, FLUSH_BUDGET_MS);
   }
@@ -118,7 +118,7 @@ export class EvidenceSession {
   async flushUploads(): Promise<void> {
     if (this.stopped || !navigator.onLine) return;
     try {
-      await this.uploads.flush(uploadEvidence);
+      await this.uploads.flush(uploadEvidence, undefined, uploadAccepted);
     } catch {
       /* retried by the next timer tick */
     }

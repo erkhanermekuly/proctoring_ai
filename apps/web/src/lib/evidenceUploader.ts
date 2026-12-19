@@ -1,7 +1,7 @@
 import { API_BASE, ApiError, api, apiFetch, toApiError } from "../api";
 import { resolveConfirmedEvents } from "../proctoring/eventOutbox";
 import { requestSignal } from "../proctoring/net";
-import { attemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
+import { isServerAssisted } from "../proctoring/sessionPolicy";
 import {
   EvidenceUploadQueue,
   clearSessionEvents,
@@ -38,9 +38,18 @@ export class MediaDisabledError extends Error {
   }
 }
 
-/** Медиа уходит на сервер только с origin серверной обработки и не для попытки LOCAL_ONLY. */
+/**
+ * Медиа уходит на сервер только с origin серверной обработки и только для попытки, чья
+ * замороженная политика известна этой вкладке и равна SERVER_ASSISTED. Неизвестная политика
+ * (старая очередь другой попытки, потеря политики) закрывает отправку так же, как LOCAL_ONLY.
+ */
 export function mediaUploadAllowed(sessionId: string): boolean {
-  return serverMediaAllowed() && attemptPolicy(sessionId)?.profile !== "LOCAL_ONLY";
+  return isServerAssisted(sessionId);
+}
+
+/** Отбор заданий очереди до расшифровки: чужие и запрещённые политикой не трогаются. */
+export function uploadAccepted(job: { sessionId: string }): boolean {
+  return mediaUploadAllowed(job.sessionId);
 }
 
 /** Событие-триггер ещё не подтверждено сервером: повторить позже (не ошибка клипа). */
@@ -189,7 +198,7 @@ export function drainEvidence(sessionId: string, queue: EvidenceUploadQueue = ne
     try {
       if (typeof navigator === "undefined" || navigator.onLine !== false) {
         await flushEvents(sessionId).catch(() => undefined);
-        await queue.flush(uploadEvidence);
+        await queue.flush(uploadEvidence, undefined, uploadAccepted);
       }
       const remaining = await queue.count(sessionId);
       if (remaining === 0 && !(await hasPendingEvents(sessionId))) {

@@ -21,7 +21,7 @@ vi.mock("./proctoringCore", () => ({
 }));
 
 import { rememberAttemptPolicy, resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
-import { EvidenceNotReadyError, MediaDisabledError, mediaUploadAllowed, resolveTriggerIds, uploadEvidence } from "./evidenceUploader";
+import { EvidenceNotReadyError, MediaDisabledError, mediaUploadAllowed, resolveTriggerIds, uploadAccepted, uploadEvidence } from "./evidenceUploader";
 
 beforeEach(() => {
   confirmed.clear();
@@ -81,6 +81,13 @@ describe("media uploads follow the processing policy (plan P0-02)", () => {
     setDeploymentProfile(null);
     await expect(uploadEvidence({ ...job, sessionId: "old-attempt" })).rejects.toBeInstanceOf(MediaDisabledError);
     setDeploymentProfile("SERVER_ASSISTED");
+    // A queue left by an attempt this tab knows nothing about is not sent either: only a
+    // remembered server-assisted policy opens the upload.
+    expect(mediaUploadAllowed("old-attempt")).toBe(false);
+    await expect(uploadEvidence({ ...job, sessionId: "old-attempt" })).rejects.toBeInstanceOf(MediaDisabledError);
+    rememberAttemptPolicy("old-attempt", { processing_profile: "SERVER_ASSISTED", policy_version: "server-1", config_hash: "c".repeat(64) });
     expect(mediaUploadAllowed("old-attempt")).toBe(true);
+    expect(uploadAccepted({ sessionId: "old-attempt" })).toBe(true);
+    expect(uploadAccepted({ sessionId: "another-attempt" })).toBe(false);
   });
 });
