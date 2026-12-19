@@ -7255,8 +7255,9 @@
           "model_version": {
             "enum": [
               "browser-1",
-              "obj-1",
               "face-1",
+              "identity-1",
+              "obj-1",
               "audio-1"
             ],
             "title": "Model Version",
@@ -8317,6 +8318,17 @@
             "title": "Allow Copy Paste",
             "type": "boolean"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "detectors": {
             "$ref": "#/components/schemas/DetectorFlagsResponse"
           },
@@ -8378,6 +8390,17 @@
               }
             ],
             "title": "Offline Terminate Minutes"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
           },
           "processing_profile": {
             "title": "Processing Profile",
@@ -11431,6 +11454,18 @@
             "format": "date-time",
             "title": "Server Time",
             "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "$ref": "#/components/schemas/SessionStatus"

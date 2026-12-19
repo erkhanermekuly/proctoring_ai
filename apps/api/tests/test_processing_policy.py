@@ -1,14 +1,22 @@
+import inspect
+import re
+from pathlib import Path
+
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.config import Settings, get_settings
+from app.event_catalog import CLIENT_EVENT_TYPES, LOCAL_MODEL_VERSIONS
 from app.media import issue_media_url
-from app.models import ExamSession, Organization, User
+from app.middleware import MEDIA_ROUTES
+from app.models import ExamSession, Organization, ProctoringEvent, User
 from app.processing_policy import ensure_deployment_compatible, require_server_media
 from app.timeutils import utc_now
 from tests.conftest import bearer
 from tests.helpers import assign, create_published_exam, start_session
 from tests.helpers_proctoring import create_clip, run
+from tests.test_route_security import PREFIX, api_routes
 
 SETTINGS_URL = "/api/v1/organization-settings"
 
@@ -111,6 +119,58 @@ def test_local_event_replay_and_closed_schema(
         ).status_code
         == 422
     )
+    # The detector version comes from the catalog: a phone is never reported by "browser-1".
+    phone = {**payload, "client_id": "evt-2", "seq": 2, "event_type": "PHONE_DETECTED"}
+    assert client.post(path, headers=headers, json=phone).status_code == 422
+    assert (
+        client.post(path, headers=headers, json={**phone, "model_version": "obj-1"}).status_code
+        == 200
+    )
+    mismatch = dict(
+        client_id="evt-3",
+        seq=3,
+        event_type="IDENTITY_MISMATCH",
+        offset_ms=1500,
+        duration_ms=0,
+        model_version="identity-1",
+        policy_version="local-1",
+    )
+    assert client.post(path, headers=headers, json=mismatch).status_code == 200
+    state = client.get(f"/api/v1/sessions/{sid}/sync-state", headers=headers).json()
+    assert state["last_confirmed_event_sequence"] == 3
+    assert state["started_at"] and state["policy_version"] == "local-1"
+
+    async def stored():
+        async with session_factory() as db:
+            rows = await db.execute(
+                select(ProctoringEvent)
+                .where(ProctoringEvent.session_id == sid)
+                .order_by(ProctoringEvent.sequence_number)
+            )
+            return [
+                (row.event_type, row.source, sorted(row.payload_json), row.created_at)
+                for row in rows.scalars()
+            ]
+
+    events = run(stored())
+    assert [(kind, source) for kind, source, _, _ in events] == [
+        ("TAB_HIDDEN", "browser"),
+        ("PHONE_DETECTED", "client_ai"),
+        ("IDENTITY_MISMATCH", "client_ai"),
+    ]
+    # Only the closed schema is stored; the receive time is the server's own.
+    assert all(keys == sorted(payload) for _, _, keys, _ in events)
+    assert all(received is not None for *_, received in events)
+
+
+def test_client_and_server_share_the_local_model_catalog():
+    """The browser derives model_version from the same table the server validates against."""
+    source = (
+        Path(__file__).resolve().parents[3] / "apps/web/src/proctoring/localEventOutbox.ts"
+    ).read_text(encoding="utf-8")
+    block = source.split("LOCAL_MODEL_VERSIONS:", 1)[1].split("};", 1)[0]
+    assert dict(re.findall(r'^\s+([A-Z_]+): "([a-z]+-\d+)",$', block, re.M)) == LOCAL_MODEL_VERSIONS
+    assert set(LOCAL_MODEL_VERSIONS) == CLIENT_EVENT_TYPES
 
 
 def test_startup_rejects_incompatible_deployment():
@@ -290,3 +350,32 @@ def test_local_origin_serves_teaching_media_but_no_student_media(client, storage
     for kind in ("evidence", "identity", "face_reference", "answer"):
         refused = client.get(link(kind, "tenant/org-a/evidence/clip.webm"))
         assert refused.status_code == 403 and error_code(refused) == "MEDIA_DISABLED", kind
+
+
+def test_local_origin_refuses_media_routes_before_the_body_is_read(client, monkeypatch):
+    """An old tab, a direct API call or another role: no media route even parses the request."""
+    monkeypatch.setattr(get_settings(), "processing_profile", "LOCAL_ONLY")
+    for method, path in MEDIA_ROUTES:
+        url = PREFIX + re.sub(r"\{[a-z_]+\}", "any", path)
+        # No token and a body that is neither JSON nor an image: 403, not 401 or 422.
+        refused = client.request(method, url, content=b"\xff\xd8 raw camera frame")
+        assert refused.status_code == 403, (method, path, refused.text)
+        assert error_code(refused) == "MEDIA_DISABLED"
+        assert refused.headers["cache-control"] == "no-store"
+    assert client.get(f"{PREFIX}/processing-policy").status_code == 200
+    # The same routes are untouched on a server-assisted origin (here: authentication first).
+    monkeypatch.setattr(get_settings(), "processing_profile", "SERVER_ASSISTED")
+    assert client.post(f"{PREFIX}/media/presign", json={}).status_code == 401
+
+
+def test_media_route_table_covers_every_guarded_handler():
+    """A new handler guarded by require_server_media must also be closed at the origin level."""
+    guarded = {
+        (method, path.removeprefix(PREFIX))
+        for method, path, route in api_routes()
+        if method != "WS" and "require_server_media(" in inspect.getsource(route.endpoint)
+    }
+    # Question attachments stay available: the handler checks the kind of the link itself.
+    guarded.discard(("GET", "/media/{token}"))
+    assert guarded <= set(MEDIA_ROUTES), guarded - set(MEDIA_ROUTES)
+    assert len(guarded) >= len(MEDIA_ROUTES) - 1, set(MEDIA_ROUTES) - guarded

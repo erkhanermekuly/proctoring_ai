@@ -24,7 +24,10 @@ class ProctoringBlockResponse(BaseModel):
     """Итоговые настройки клиентского прокторинга попытки (из снимка политики)."""
 
     mode: str
+    # Замороженная политика обработки попытки: клиент выбирает по ней канал событий.
     processing_profile: str
+    policy_version: str | None = None
+    config_hash: str | None = None
     monitoring: dict | None = None
     detectors: DetectorFlagsResponse
     require_fullscreen: bool

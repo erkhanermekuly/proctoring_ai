@@ -1,6 +1,7 @@
 import { API_BASE, ApiError, api, apiFetch, toApiError } from "../api";
 import { resolveConfirmedEvents } from "../proctoring/eventOutbox";
 import { requestSignal } from "../proctoring/net";
+import { attemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
 import {
   EvidenceUploadQueue,
   clearSessionEvents,
@@ -28,6 +29,19 @@ const DROP_CODES = new Set([
   "EVIDENCE_SIZE_MISMATCH",
   "RECORDING_DISABLED",
 ]);
+
+/** Клип или сегмент записи не отправляется: origin или попытка работают в режиме LOCAL_ONLY. */
+export class MediaDisabledError extends Error {
+  constructor() {
+    super("Media upload is disabled by the processing policy");
+    this.name = "MediaDisabledError";
+  }
+}
+
+/** Медиа уходит на сервер только с origin серверной обработки и не для попытки LOCAL_ONLY. */
+export function mediaUploadAllowed(sessionId: string): boolean {
+  return serverMediaAllowed() && attemptPolicy(sessionId)?.profile !== "LOCAL_ONLY";
+}
 
 /** Событие-триггер ещё не подтверждено сервером: повторить позже (не ошибка клипа). */
 export class EvidenceNotReadyError extends Error {
@@ -69,6 +83,8 @@ export async function resolveTriggerIds(sessionId: string, references: string[])
  * `PUT /sessions/{id}/evidence/{evidence_id}/content`.
  */
 export async function uploadEvidence(job: EvidenceUploadJob): Promise<void> {
+  // Старое задание очереди (другая сборка, другой режим) остаётся на устройстве как есть.
+  if (!mediaUploadAllowed(job.sessionId)) throw new MediaDisabledError();
   if (job.metadata?.kind === "RECORDING") return uploadSegment(job);
   const triggers = await resolveTriggerIds(job.sessionId, job.triggerIds ?? []);
   if (!triggers.length) return; // все триггеры в карантине: ссылаться не на что — клип не нужен
@@ -166,7 +182,7 @@ const drains = new Set<string>();
  * локальные данные прокторинга сессии удаляются (общие компьютеры).
  */
 export function drainEvidence(sessionId: string, queue: EvidenceUploadQueue = new EvidenceUploadQueue()): void {
-  if (drains.has(sessionId)) return;
+  if (drains.has(sessionId) || !mediaUploadAllowed(sessionId)) return;
   drains.add(sessionId);
   const until = Date.now() + DRAIN_WINDOW_MS;
   const tick = async (): Promise<void> => {

@@ -18,7 +18,12 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
-from app.event_catalog import CLIENT_EVENT_TYPES, EVENT_SEVERITY, TECHNICAL_EVENT_TYPES
+from app.event_catalog import (
+    AI_EVENT_DETECTORS,
+    CLIENT_EVENT_TYPES,
+    EVENT_SEVERITY,
+    TECHNICAL_EVENT_TYPES,
+)
 from app.evidence_api import router as evidence_router
 from app.incident_api import router as incident_router
 from app.incidents import group_events_into_incidents
@@ -206,7 +211,10 @@ async def ingest_events(
                 ProctoringEventInput(
                     sequence_number=local_event.seq,
                     event_type=local_event.event_type,
-                    source="browser",
+                    # Источник определяет сервер по типу события, а не клиент.
+                    source="client_ai"
+                    if local_event.event_type in AI_EVENT_DETECTORS
+                    else "browser",
                     started_at=started,
                     ended_at=started + timedelta(milliseconds=local_event.duration_ms),
                     model_version=local_event.model_version,

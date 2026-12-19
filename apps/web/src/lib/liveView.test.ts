@@ -12,7 +12,11 @@ vi.mock("../api", () => ({
   }),
 }));
 
+import { rememberAttemptPolicy, resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
 import { LiveResponder, LiveViewer, parseLiveSignal, type LiveSignal, type ViewerState } from "./liveView";
+
+const SERVER = { processing_profile: "SERVER_ASSISTED", policy_version: "server-1", config_hash: "a".repeat(64) };
+const LOCAL = { processing_profile: "LOCAL_ONLY", policy_version: "local-1", config_hash: "b".repeat(64) };
 
 class FakePeer {
   static instances: FakePeer[] = [];
@@ -65,6 +69,9 @@ beforeEach(() => {
   FakePeer.instances = [];
   vi.stubGlobal("RTCPeerConnection", FakePeer);
   vi.stubGlobal("crypto", webcrypto);
+  resetAttemptPolicies();
+  setDeploymentProfile("SERVER_ASSISTED");
+  rememberAttemptPolicy("s1", SERVER);
 });
 
 afterEach(() => {
@@ -146,6 +153,36 @@ describe("live view signalling", () => {
     expect(states.at(-1)).toBe("connecting");
     await viewer.handle(reply);
     expect(states.at(-1)).toBe("unavailable");
+  });
+
+  it.each([
+    ["a local-only attempt", () => void rememberAttemptPolicy("local", LOCAL)],
+    ["an attempt with an unknown policy", () => undefined],
+    ["a local-only origin", () => setDeploymentProfile("LOCAL_ONLY")],
+  ])("never opens a peer connection or signals for %s", async (_name, arrange) => {
+    arrange();
+    const viewers: string[][] = [];
+    const responder = new LiveResponder("local", () => ({ camera: stream("cam"), screen: stream("screen") }), (names) => viewers.push(names));
+    await responder.handle({ viewer_id: "v-1", kind: "request", data: null, viewer_name: "Проктор А" });
+    responder.refreshStreams();
+    await responder.handle({ viewer_id: "v-1", kind: "candidate", data: { candidate: "x" } });
+    expect(FakePeer.instances).toHaveLength(0);
+    expect(posts).toEqual([]);
+    expect(viewers).toEqual([]);
+  });
+
+  it("drops the connection without signalling when the policy is lost during a view", async () => {
+    const responder = new LiveResponder("s1", () => ({ camera: stream("cam"), screen: null }), () => undefined);
+    await responder.handle({ viewer_id: "v-1", kind: "request", data: null, viewer_name: "Проктор А" });
+    const [peer] = FakePeer.instances;
+    expect(peer.closed).toBe(false);
+    // The server reports another configuration for the same attempt: the policy is lost.
+    rememberAttemptPolicy("s1", { ...SERVER, config_hash: "c".repeat(64) });
+    posts.length = 0;
+    responder.refreshStreams();
+    expect(peer.closed).toBe(true);
+    expect(FakePeer.instances).toHaveLength(1);
+    expect(posts).toEqual([]);
   });
 
   it("reports no response when the student's browser stays silent", async () => {

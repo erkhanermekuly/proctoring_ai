@@ -12,6 +12,7 @@ import "./styles/appearance.css";
 import "./lib/appearance";
 
 import { installPreloadReload } from "./lib/preloadReload";
+import { parseProfile, setDeploymentProfile } from "./proctoring/sessionPolicy";
 
 // Открытая до выката вкладка перезагружается сама, когда чанков прежней сборки уже нет.
 installPreloadReload();
@@ -25,12 +26,11 @@ async function boot() {
       cache: "no-store", signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) throw new Error();
-    const policy = await response.json();
-    if (policy.profile === "LOCAL_ONLY") {
-      root.render(<main role="status">{i18n.t("processingPolicy.pilotPaused")}</main>);
-      return;
-    }
-    if (policy.profile !== "SERVER_ASSISTED") throw new Error();
+    // Режим обработки известен до загрузки приложения и до любых разрешений на устройства;
+    // неизвестный профиль приложение не запускает.
+    const profile = parseProfile((await response.json()).profile);
+    if (!profile) throw new Error();
+    setDeploymentProfile(profile);
     const { App } = await import("./App");
     root.render(<StrictMode><App /></StrictMode>);
   } catch {
