@@ -81,7 +81,8 @@ const call = (msg) => {
           });
           if (response.status !== 200)
             console.error("API", body?.action, response.status, response.json.detail);
-          if (body?.action === "answer" && body.text === "LEFT OUTER JOIN") {
+          // The receipt of the first test answer is lost once: the retry repeats the same command.
+          if (body?.action === "answer" && body.text === "LEFT JOIN") {
             seen.push([body.idempotency_key, response.json.receipt_id]);
             if (!lost) {
               lost = true;
@@ -125,7 +126,7 @@ const call = (msg) => {
     await click("Предложить вариант");
     await click("Перенести в черновик");
     assert(await button("На рецензию").isDisabled());
-    const alternatives = box.getByLabel(/Варианты JOIN/);
+    const alternatives = box.getByLabel(/^Варианты ответа по одному на строке/);
     assert((await alternatives.inputValue()).includes("LEFT JOIN"));
     await alternatives.fill("LEFT JOIN\nLEFT OUTER JOIN\nINNER JOIN");
     await click("Сохранить черновик");
@@ -164,14 +165,28 @@ const call = (msg) => {
       const field = await box.locator("textarea").elementHandle();
       await box.locator("textarea").fill(value);
       await click("Отправить ответ");
-      if (value !== "LEFT OUTER JOIN") await field.waitForElementState("hidden");
+      await field.waitForElementState("hidden");
     };
-    await answer("LEFT OUTER JOIN");
+    // The knowledge set: closed questions in the approved order, one option each.
+    const question = (n) => box.getByText(new RegExp("Вопрос " + n + " из " + keys.length)).waitFor();
+    const choose = async (option) => {
+      await box.getByRole("radio", { name: option, exact: true }).check();
+      await click("Отправить ответ");
+    };
+    const keys = ["LEFT JOIN", "NULL", "3", "0", "COUNT(w.id)", "0", "1", "INNER JOIN", "ON", "4"];
+    await question(1);
+    assert.equal(await box.locator("textarea").count(), 0);
+    await choose(keys[0]);
     await box.getByRole("alert").waitFor();
     await click("Отправить ответ");
-    await wait("Диалог");
+    await question(2);
     assert.equal(seen.length, 2);
     assert.deepEqual(seen[0], seen[1]);
+    for (let n = 2; n <= keys.length; n++) {
+      await choose(keys[n - 1]);
+      if (n < keys.length) await question(n + 1);
+    }
+    await wait("Диалог");
     assert.equal(await box.locator("textarea").evaluate((el) => el.labels[0].textContent.trim()), prompt);
     await answer("потому что LEFT");
     await answer("всегда одна строка");
