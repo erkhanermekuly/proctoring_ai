@@ -42,6 +42,8 @@ export interface AiPipelineHandle {
   stop(): void;
   /** Текущая частота кадров инференса (адаптивная, 2–10). */
   fps(): number | null;
+  /** Выровненное лицо следующего кадра для локальной сверки личности; null — лицо непригодно. */
+  faceCrop(): Promise<ArrayBuffer | null>;
 }
 
 function normalizeStatus(status: PipelineStatus): AiStatus {
@@ -61,7 +63,7 @@ export function startAiPipeline(options: AiPipelineOptions): AiPipelineHandle {
   const [track] = options.stream.getVideoTracks();
   if (!track || typeof Worker === "undefined") {
     options.onStatus("unavailable", "NO_VIDEO_TRACK");
-    return { stop: () => undefined, fps: () => null };
+    return { stop: () => undefined, fps: () => null, faceCrop: async () => null };
   }
   const detectors = options.detectors ?? { face: true, objects: true, headPose: true };
 
@@ -112,6 +114,9 @@ export function startAiPipeline(options: AiPipelineOptions): AiPipelineHandle {
     },
     fps() {
       return stopped || pipeline.status !== "ready" ? null : Math.round(pipeline.fps * 10) / 10;
+    },
+    faceCrop() {
+      return stopped ? Promise.resolve(null) : pipeline.requestFaceCrop();
     },
   };
 }

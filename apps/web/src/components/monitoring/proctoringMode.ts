@@ -36,3 +36,8 @@ export function distinctModes(sessions: ReadonlyArray<Pick<MonitorSession, "proc
 export function modeLabel(t: TFunction, mode: string): string {
   return t(`policies.modes.${mode}`, { defaultValue: mode });
 }
+
+/** Попытки LOCAL_ONLY, которые ждут проверки личности перед стартом (очное подтверждение). */
+export function awaitingLocalIdentity<T extends Pick<MonitorSession, "status" | "processing_profile">>(sessions: readonly T[]): T[] {
+  return sessions.filter((session) => String(session.status) === "IDENTITY_CHECK" && session.processing_profile === "LOCAL_ONLY");
+}

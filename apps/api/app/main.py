@@ -11,6 +11,7 @@ from app.appeals_api import router as appeals_router
 from app.auth_api import router as auth_router
 from app.config import get_settings
 from app.db import engine
+from app.device_enrollment_api import router as device_enrollment_router
 from app.directory_api import router as directory_router
 from app.exam_api import router as exam_router
 from app.exam_retake_api import router as exam_retake_router
@@ -101,6 +102,7 @@ for api_router in (
     session_reopen_router,
     exam_retake_router,
     identity_router,
+    device_enrollment_router,
     face_router,
     grading_router,
     proctoring_router,

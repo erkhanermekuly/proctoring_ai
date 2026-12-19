@@ -73,6 +73,8 @@ export interface User {
   /** Reference face photo is saved / required for the user's roles. */
   face_enrolled?: boolean;
   face_required?: boolean;
+  /** Профиль обработки организации (только `/auth/me`): LOCAL_ONLY — медиа обрабатываются на устройстве. */
+  processing_profile?: string | null;
   groups?: UserGroupRef[];
   last_login_at?: string | null;
 }

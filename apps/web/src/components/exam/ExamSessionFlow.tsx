@@ -16,6 +16,7 @@ import { ExamRulesSummary } from "./ExamRulesSummary";
 import { ExamRunner } from "./ExamRunner";
 import { examSubtitle, recallSystemCheck, rememberSystemCheck, systemCheckSummary } from "./examSubtitle";
 import { IdentityCheckStep } from "./IdentityCheckStep";
+import { LocalIdentityStep } from "./LocalIdentityStep";
 import { ProctoringStatusBar } from "./ProctoringStatusBar";
 import { ReadyStep } from "./ReadyStep";
 import { ResultView } from "./ResultView";
@@ -65,6 +66,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
     policyKnown && (session.status === "READY" || running),
     running,
     session.detail?.proctoring,
+    session.detail?.student_id,
   );
   const [consented, setConsented] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -187,7 +189,15 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
             {step === "systemCheck" && (
               <SystemCheckStep sessionId={sessionId} exam={exam} onResult={onSystemCheck} onDone={(lifecycle) => void onLifecycle(lifecycle)} />
             )}
-            {step === "identity" && (
+            {step === "identity" && session.policy?.profile === "LOCAL_ONLY" && (
+              <LocalIdentityStep
+                sessionId={sessionId}
+                owner={detail.student_id}
+                onDone={(lifecycle) => void onLifecycle(lifecycle)}
+                onVerified={() => void session.reload()}
+              />
+            )}
+            {step === "identity" && session.policy?.profile !== "LOCAL_ONLY" && (
               <IdentityCheckStep
                 sessionId={sessionId}
                 maxBytes={attemptLimits(detail.exam).identity_check_max_bytes}

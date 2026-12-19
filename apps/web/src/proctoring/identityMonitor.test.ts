@@ -89,3 +89,81 @@ describe("identity monitor", () => {
     expect(emit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("on-device identity monitor (plan P0-05)", () => {
+  function local(decisions: IdentityProbeDecision[], crops: Array<ArrayBuffer | null> = []) {
+    const emit = vi.fn();
+    const onMismatchChange = vi.fn();
+    const probe = vi.fn(async () => ({ decision: decisions.shift() ?? "MATCH", similarity: null }));
+    const grabFrame = vi.fn(async () => (crops.length ? crops.shift()! : new ArrayBuffer(4)));
+    const monitor = new IdentityMonitor<ArrayBuffer>({
+      emit,
+      probe,
+      grabFrame,
+      onMismatchChange,
+      confirmations: 3,
+      intervalMs: 3_000,
+      modelVersion: "identity-1",
+    });
+    const frame = (at: number, extra: object = {}) => {
+      monitor.observe({ faceCount: 1, quality: 1, timestampMs: at, ...extra });
+      return new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    return { emit, probe, grabFrame, frame, onMismatchChange };
+  }
+
+  it("reports a mismatch only after several usable frames in a row differ", async () => {
+    const { emit, probe, frame, onMismatchChange } = local(["MISMATCH", "MISMATCH", "MISMATCH"]);
+    await frame(0);
+    await frame(200);
+    expect(emit).not.toHaveBeenCalled();
+    expect(onMismatchChange).not.toHaveBeenCalled();
+    await frame(400);
+    expect(probe).toHaveBeenCalledTimes(3);
+    expect(emit).toHaveBeenCalledOnce();
+    expect(emit.mock.calls[0][0]).toMatchObject({
+      event_type: "IDENTITY_MISMATCH",
+      model_version: "identity-1",
+      payload: { similarity: null, probes: 3 },
+    });
+    expect(onMismatchChange).toHaveBeenCalledWith(true);
+  });
+
+  it("a match between mismatches starts the count again", async () => {
+    const { emit, frame } = local(["MISMATCH", "MISMATCH", "MATCH", "MISMATCH", "MISMATCH"]);
+    await frame(0);
+    await frame(200);
+    await frame(400);
+    await frame(3_500);
+    await frame(3_700);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("does not turn darkness, a turned head or several faces into a mismatch", async () => {
+    const { emit, probe, frame } = local(["MISMATCH", "MISMATCH", "MISMATCH", "MISMATCH"]);
+    await frame(0);
+    await frame(200);
+    // The frame becomes unusable: the pending mismatches are discarded.
+    await frame(400, { quality: 0.05 });
+    await frame(600, { screenPose: { pitch: 0, yaw: 40, eyesAway: true } });
+    await frame(800, { faceCount: 2 });
+    await frame(1_000);
+    await frame(1_200);
+    expect(probe).toHaveBeenCalledTimes(4);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("an unusable crop or an unavailable model never counts as a mismatch", async () => {
+    const noCrop = local(["MISMATCH", "MISMATCH", "MISMATCH"], [null, null, null]);
+    await noCrop.frame(0);
+    await noCrop.frame(3_100);
+    await noCrop.frame(6_200);
+    expect(noCrop.probe).not.toHaveBeenCalled();
+    expect(noCrop.emit).not.toHaveBeenCalled();
+
+    const noModel = local(["UNAVAILABLE", "UNUSABLE", "UNUSABLE"]);
+    await noModel.frame(0);
+    await noModel.frame(3_100);
+    expect(noModel.emit).not.toHaveBeenCalled();
+  });
+});

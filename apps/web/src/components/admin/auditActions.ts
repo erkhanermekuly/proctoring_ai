@@ -153,7 +153,19 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
   {
     key: "identity",
     prefix: "identity.",
-    actions: ["identity.listed", "identity.download_url_issued", "identity.reference_url_issued", "identity.reviewed"],
+    actions: [
+      "identity.listed",
+      "identity.download_url_issued",
+      "identity.reference_url_issued",
+      "identity.reviewed",
+      "identity.confirmed_locally",
+      "identity.confirmed_in_person",
+    ],
+  },
+  {
+    key: "device_enrollment",
+    prefix: "device_enrollment.",
+    actions: ["device_enrollment.created", "device_enrollment.confirmed", "device_enrollment.revoked"],
   },
   { key: "evidence", prefix: "evidence.", actions: ["evidence.uploaded", "evidence.listed", "evidence.download_url_issued", "evidence.recording_listed"] },
   { key: "media", prefix: "media.", actions: ["media.accessed"] },
@@ -191,6 +203,7 @@ export const AUDIT_OBJECT_TYPES = [
   "appeal",
   "evidence",
   "identity_check",
+  "device_enrollment",
   "face_reference",
   "answer",
   "identity",

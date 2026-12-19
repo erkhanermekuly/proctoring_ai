@@ -51,6 +51,8 @@ class FakeWorker extends EventTarget {
         modelVersion: FACE_MODEL,
         models,
         inferenceMs: 12,
+        // The worker cuts the aligned face only on request and only for one usable face.
+        ...(message.crop ? { faceCrop: this.options.faceCount === 1 ? new ArrayBuffer(112 * 112 * 4) : null } : {}),
       });
     }
   }
@@ -205,5 +207,59 @@ describe("client AI pipeline", () => {
     await vi.advanceTimersByTimeAsync(46_000);
     expect(pipeline.status).toBe("unavailable");
     pipeline.stop();
+  });
+});
+
+describe("aligned face for the on-device identity check", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ close: vi.fn() })));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  async function started(faceCount: number) {
+    const worker = new FakeWorker({ faceCount });
+    const observations: unknown[] = [];
+    const pipeline = new ClientAiPipeline({
+      source: video,
+      emit: vi.fn(),
+      backend: "wasm",
+      createWorker: () => worker as unknown as Worker,
+      onObservation: (observation) => observations.push(observation),
+    });
+    await pipeline.start();
+    await vi.advanceTimersByTimeAsync(0);
+    return { worker, pipeline, observations };
+  }
+
+  it("asks the worker for a crop only on request and hands it to one caller", async () => {
+    const { worker, pipeline, observations } = await started(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const frames = () => worker.requests.filter((request) => request.type === "frame");
+    expect(frames().some((request) => request.type === "frame" && request.crop)).toBe(false);
+
+    const first = pipeline.requestFaceCrop();
+    const second = pipeline.requestFaceCrop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await first)?.byteLength).toBe(112 * 112 * 4);
+    expect(await second).toBeNull();
+    expect(frames().filter((request) => request.type === "frame" && request.crop)).toHaveLength(1);
+    // The crop is not part of the observation passed to the rest of the app.
+    expect(observations.every((observation) => !("faceCrop" in (observation as object)))).toBe(true);
+    pipeline.stop();
+  });
+
+  it("returns null for an unusable frame, after a stop and before the engine is ready", async () => {
+    const { pipeline } = await started(0);
+    const unusable = pipeline.requestFaceCrop();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await unusable).toBeNull();
+    const pending = pipeline.requestFaceCrop();
+    pipeline.stop();
+    expect(await pending).toBeNull();
+    expect(await pipeline.requestFaceCrop()).toBeNull();
   });
 });

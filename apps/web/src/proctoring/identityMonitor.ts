@@ -1,5 +1,5 @@
-import { yawProxy } from "./aiProtocol";
 import type { ClientEvent } from "./events";
+import { IDENTITY_MIN_QUALITY, usableForIdentity } from "./identity/usable";
 
 export type IdentityProbeDecision = "MATCH" | "MISMATCH" | "UNUSABLE" | "UNAVAILABLE";
 
@@ -17,12 +17,24 @@ export interface IdentityFrame {
   timestampMs: number;
 }
 
-export interface IdentityMonitorOptions {
+export interface IdentityMonitorOptions<Frame = Blob> {
   emit: (event: ClientEvent) => void;
-  /** Снимок текущего кадра камеры (JPEG) или null, если кадра нет. */
-  grabFrame: () => Promise<Blob | null>;
-  /** Сверка снимка с эталоном лица на сервере. */
-  probe: (frame: Blob) => Promise<IdentityProbeResult>;
+  /**
+   * Кадр для сверки или null, если пригодного кадра нет: JPEG для серверной сверки
+   * (SERVER_ASSISTED) либо выровненное лицо для сверки на устройстве (LOCAL_ONLY).
+   */
+  grabFrame: () => Promise<Frame | null>;
+  /** Сверка кадра с эталоном лица: на сервере или в локальном воркере. */
+  probe: (frame: Frame) => Promise<IdentityProbeResult>;
+  /**
+   * Сколько пригодных кадров подряд должны не совпасть, прежде чем фиксируется событие
+   * (по умолчанию 1). Непригодный кадр и недоступность модели не считаются несовпадением.
+   */
+  confirmations?: number;
+  /** Интервал между плановыми сверками, мс (по умолчанию 600). */
+  intervalMs?: number;
+  /** Версия модели для события (серверная сверка — `identity-server-v2`). */
+  modelVersion?: string;
   /** Несовпадение продолжается после отправки события: клип evidence продлевается. */
   onActive?: (timestampMs: number) => void;
   onMismatchChange?: (active: boolean) => void;
@@ -33,35 +45,33 @@ const MODEL_VERSION = "identity-server-v2";
 
 /** Один запрос в полёте. Возврат лица после пропажи или нескольких лиц
  * запускает сверку на первом пригодном кадре вне обычного ограничения частоты. */
-export class IdentityMonitor {
+export class IdentityMonitor<Frame = Blob> {
   private busy = false;
+  private mismatches = 0;
   private generation = 0;
   private retryAt = -Infinity;
   private lastProbeAt = -Infinity;
   private sawGap = false;
   private emitted = false;
 
-  constructor(private readonly options: IdentityMonitorOptions) {}
+  constructor(private readonly options: IdentityMonitorOptions<Frame>) {}
 
   observe(frame: IdentityFrame): void {
     // A clipped face or strong head rotation is unsuitable for identity comparison.
     // ScreenAttention still processes these frames independently.
-    const box = frame.face?.box;
-    const pose = frame.screenPose;
-    const cropped = box && (box.x <= 0.01 || box.y <= 0.01 || box.x + box.width >= 0.99 || box.y + box.height >= 0.99);
-    const turned = pose
-      ? Math.abs(pose.pitch) >= 17 || Math.abs(pose.yaw) >= 22
-      : Math.abs(yawProxy(frame.face) ?? 0) >= 0.25;
-    if (frame.faceCount !== 1 || frame.quality < (this.options.minQuality ?? 0.3) || cropped || turned) {
+    if (!usableForIdentity(frame, this.options.minQuality ?? IDENTITY_MIN_QUALITY)) {
       this.generation++;
       if (this.emitted) this.options.onMismatchChange?.(false);
       this.emitted = false;
+      this.mismatches = 0;
       this.sawGap = true;
       return;
     }
     if (this.busy || frame.timestampMs < this.retryAt) return;
     // Оставляем запас из 120 запросов в минуту для внеочередных сверок.
-    if (!this.sawGap && frame.timestampMs - this.lastProbeAt < 600) return;
+    // Пока несовпадение подтверждается, следующий пригодный кадр сверяется без ожидания.
+    const waiting = this.mismatches > 0 && !this.emitted;
+    if (!this.sawGap && !waiting && frame.timestampMs - this.lastProbeAt < (this.options.intervalMs ?? 600)) return;
     this.sawGap = false;
     this.lastProbeAt = frame.timestampMs;
     void this.run(frame.timestampMs, this.generation);
@@ -70,9 +80,9 @@ export class IdentityMonitor {
   private async run(now: number, generation: number): Promise<void> {
     this.busy = true;
     try {
-      const blob = await this.options.grabFrame();
-      if (!blob || generation !== this.generation) return;
-      const result = await this.options.probe(blob);
+      const grabbed = await this.options.grabFrame();
+      if (!grabbed || generation !== this.generation) return;
+      const result = await this.options.probe(grabbed);
       if (result.decision === "UNAVAILABLE") {
         this.retryAt = Date.now() + (result.retryAfterMs ?? 2_000);
         return;
@@ -89,9 +99,13 @@ export class IdentityMonitor {
     if (result.decision === "MATCH") {
       if (this.emitted) this.options.onMismatchChange?.(false);
       this.emitted = false;
+      this.mismatches = 0;
       return;
     }
+    // UNUSABLE (темно, лицо отвернуто, кадр смазан) не подтверждает и не отменяет несовпадение.
     if (result.decision !== "MISMATCH") return;
+    this.mismatches += 1;
+    if (this.mismatches < (this.options.confirmations ?? 1)) return;
     if (this.emitted) {
       this.options.onActive?.(now);
       return;
@@ -104,8 +118,8 @@ export class IdentityMonitor {
       started_at: new Date(now).toISOString(),
       ended_at: new Date(now).toISOString(),
       severity: "high",
-      model_version: MODEL_VERSION,
-      payload: { similarity: result.similarity, probes: 1, duration_ms: 0 },
+      model_version: this.options.modelVersion ?? MODEL_VERSION,
+      payload: { similarity: result.similarity, probes: this.mismatches, duration_ms: 0 },
     });
   }
 }

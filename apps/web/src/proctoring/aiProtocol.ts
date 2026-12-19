@@ -20,6 +20,11 @@ export interface AiFrameRequest {
   type: "frame";
   bitmap: ImageBitmap;
   timestampMs: number;
+  /**
+   * Вернуть выровненное лицо 112×112 для локальной сверки личности (LOCAL_ONLY): фрагмент
+   * вырезается из того же кадра, по которому найдены ключевые точки, и не покидает устройство.
+   */
+  crop?: boolean;
 }
 
 export type AiWorkerRequest = AiInitRequest | AiFrameRequest;
@@ -86,6 +91,8 @@ export interface AiObservationMessage {
   modelVersion: string;
   models: AiModelVersions;
   inferenceMs: number;
+  /** RGBA 112×112 единственного лица кадра (только по запросу `crop`); null — лицо непригодно. */
+  faceCrop?: ArrayBuffer | null;
 }
 
 export interface AiUnavailableMessage {
