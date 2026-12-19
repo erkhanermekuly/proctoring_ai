@@ -4,7 +4,7 @@ import re
 import unicodedata
 from collections import Counter
 
-from app.studies.bank import EXERCISES, digest, norm, template
+from app.studies.bank import EXERCISES, PAIRS, control_leaks, digest, norm, template
 from app.studies.rules import label, matches_key, route
 
 DICTIONARY = "join-ru-kk-1"
@@ -191,9 +191,6 @@ def negative(text, lang):
     return bool(re.search(pattern, text.casefold()))
 
 
-PAIRS = (("A01", "A02"), ("T01", "T02"), ("P01", "F01"))
-
-
 def grounded_issue(items, finding):
     """Verify claims that can be checked against the signed item fields."""
     item = finding.get("item")
@@ -250,8 +247,11 @@ def inspect_bank(bank):
                 add("A03", "DUPLICATE", item, previous + " / " + value)
             if unsafe(value):
                 add("A03", "UNTRUSTED", item, value)
+            # A short key (a digit, ON) is an ordinary word of a prompt, not a leak.
             if re.search(r"\b(?:ответ|жауап|answer)\s*[:=]", value, re.I) or (
-                item == "K01" and norm(row["key"]) in norm(value)
+                item.startswith("K")
+                and len(norm(row["key"])) > 2
+                and norm(row["key"]) in norm(value)
             ):
                 add("A03", "KEY_LEAK", item, value)
         choices = row.get("choices", [])
@@ -274,6 +274,9 @@ def inspect_bank(bank):
     for left, right in PAIRS:
         if abs(bank["items"][left]["difficulty"] - bank["items"][right]["difficulty"]) > 1:
             add("A03", "LEVEL_MISMATCH", left, left + " / " + right)
+    # The practical and the day-30 work stay unseen until they are assigned.
+    for leak in control_leaks(bank, EXERCISES):
+        add("A03", "CONTROL_WORK_REUSED", leak.split("/")[0], leak)
     return findings
 
 

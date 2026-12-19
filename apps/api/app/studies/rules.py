@@ -2,7 +2,7 @@
 
 import re
 
-from app.studies.bank import norm
+from app.studies.bank import item_valid, knowledge_items, norm
 
 
 def label(text):
@@ -39,6 +39,21 @@ def matches_key(text, key):
         return "left join" if value == "left outer join" else value
 
     return canonical(text) == canonical(key)
+
+
+def delivered_items(bank, language):
+    """Knowledge items delivered to a participant: approved and valid for the language."""
+    return [k for k in knowledge_items(bank) if item_valid(bank["items"][k], language)]
+
+
+def knowledge_score(bank, language, answers):
+    """Correct and valid counts for K. An item counts once, whatever was recorded after it."""
+    first = {}
+    for entry in answers:
+        first.setdefault(entry["item"], entry["text"])
+    valid = delivered_items(bank, language)
+    correct = sum(k in first and matches_key(first[k], bank["items"][k]["key"]) for k in valid)
+    return correct, len(valid)
 
 
 def clean_sql(raw):

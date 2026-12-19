@@ -19,10 +19,18 @@ from app.processing_policy import organization_profile
 from app.studies import agents as ai
 from app.studies import assistant_views, graph, monitor, observations, runtime
 from app.studies.analysis import report
-from app.studies.bank import EXERCISES, coverage, digest, knowledge_items, template
+from app.studies.bank import EXERCISES, coverage, digest, knowledge_summary, template
 from app.studies.followup import practice_until
 from app.studies.models import AgentRun, CommandRecord, Participation, Protocol
-from app.studies.rules import block, clean_sql, judge, matches_key, predict
+from app.studies.rules import (
+    block,
+    clean_sql,
+    delivered_items,
+    judge,
+    knowledge_score,
+    matches_key,
+    predict,
+)
 from app.timeutils import utc_now
 
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -34,6 +42,10 @@ EXPERT = "EXAM_COMMITTEE"
 STUDENT = "STUDENT"
 OPERATOR = "PROCTOR"
 OPEN = ("PILOT", "MAIN")
+# Version of the protocol settings. An older draft is saved again before review.
+ALGORITHM = "sql-v3"
+# One item is not a set; the number itself is approved with the protocol.
+MIN_KNOWLEDGE = 2
 NOTICES = {
     "STORAGE_UNAVAILABLE": "study.storage_unavailable",
     "CAMERA_DENIED": "study.camera_denied",
@@ -212,9 +224,12 @@ def student_view(a, p):
             deadline_at=d["deadline"],
         )
         if a.state == "TEST":
+            ordered = delivered_items(p.manifest["bank"], d["language"])
+            if d["item"] in ordered:
+                view["test"] = dict(position=ordered.index(d["item"]) + 1, total=len(ordered))
             choices = p.manifest["bank"]["items"][d["item"]].get("choices")
             if choices:
-                view["prompt"] += "\n" + " · ".join(choices)
+                view["choices"] = choices
     if (
         "feedback" in d
         and state in ("FEEDBACK", "FOLLOWUP", "REPEAT", "MISSING", "DONE")
@@ -251,6 +266,9 @@ def dataset(p, people):
                 if d.get("absence") in ("WINDOW_CLOSED", "TIMEOUT_REPEAT")
                 else None,
                 K=d.get("prediction", {}).get("K"),
+                correct=d.get("prediction", {}).get("correct"),
+                valid=d.get("prediction", {}).get("valid"),
+                session=a.session_id is not None,
                 D=d.get("prediction", {}).get("D"),
                 practical=w.get("total"),
                 dialogue_seconds=d.get("dialogue_seconds"),
@@ -287,7 +305,10 @@ def dataset(p, people):
         settings={k: v for k, v in p.manifest.items() if k not in {"bank", "exercises"}},
         dictionary={
             "arm": "A test / B fixed / C adaptive",
-            "K": "% valid correct",
+            "K": "100 × correct / valid; empty when no valid item or the test was not finished",
+            "correct": "correct answers to valid knowledge items",
+            "valid": "valid knowledge items of the approved set",
+            "session": "the attempt is linked to a completed exam session",
             "D": "E+A+T",
             "first": "blind 1",
             "second": "blind 2",
@@ -314,15 +335,15 @@ async def people(db, p):
 
 
 async def eligible(db, pr, uid):
-    if pr.manifest["mode"] != "MAIN":
-        return True
-    # A withdrawal or timeout is still a prior exposure to the pilot.
-    previous = await db.scalars(
-        select(Protocol.manifest)
-        .join(Participation, Participation.protocol == Protocol.id)
+    # A person is assigned to a group once. A withdrawal or a timeout in another protocol is
+    # still a prior exposure to the items, so a new protocol never assigns a group again.
+    previous = await db.scalar(
+        select(Participation.id)
+        .join(Protocol, Participation.protocol == Protocol.id)
         .where(Protocol.org == pr.org, Participation.student == uid, Protocol.id != pr.id)
+        .limit(1)
     )
-    return not any(m["mode"] == "PILOT" for m in previous)
+    return previous is None
 
 
 async def diagnostics(db, org):
@@ -364,6 +385,7 @@ async def home(db: DB, p: Auth, response: Response):
     )
     if who in (AUTHOR, ADMIN):
         base["template"] = template()
+        base["algorithm"] = ALGORITHM
         base["protocols"] = [
             dict(protocol_view(pr, uid), check=await assistant_views.checks(db, pr))
             for pr in protocols
@@ -484,8 +506,12 @@ async def edit(db, pr, c, p, who, uid):
         ensure(not c.voice_trial or c.mode == "PILOT", "VOICE_TRIAL_ONLY", 409)
         issues = coverage(c.bank)
         ensure(not issues["missing_slots"] and not issues["duplicate_items"], "BANK_INVALID", 422)
+        knowledge = knowledge_summary(c.bank)
+        ensure(knowledge["valid"] >= MIN_KNOWLEDGE, "KNOWLEDGE_SET_REQUIRED", 422)
         pr.manifest = dict(
             bank=c.bank,
+            # The number and the comparability of the knowledge items the reviewers approve.
+            knowledge=knowledge,
             exercises=EXERCISES,
             threshold=c.threshold,
             minutes=c.minutes,
@@ -495,7 +521,7 @@ async def edit(db, pr, c, p, who, uid):
             voice_seconds=c.voice_seconds,
             graph=graph.reference(),
             practice_window_days=c.practice_window_days,
-            algorithm="sql-v2",
+            algorithm=ALGORITHM,
             agents=ai.VERSION,
             source_hash=digest([c.bank["source"], c.bank["section"], c.bank["lesson"]]),
             window_days=7,
@@ -521,12 +547,21 @@ async def edit(db, pr, c, p, who, uid):
                 )
     elif c.action == "publish":
         ensure(pr.owner == uid and who == AUTHOR and pr.state == "DRAFT")
-        ensure(pr.manifest.get("algorithm") == "sql-v2", "RESAVE", 409)
         pr.state = "REVIEW"
     elif c.action in ("approve", "reject"):
-        ensure(who in (ADMIN, AUTHOR) and uid != pr.owner and pr.state == "REVIEW")
+        # Frozen settings of an earlier version cannot be opened; a reviewer returns them to
+        # the author, who saves the protocol again with an approved knowledge set.
+        outdated = pr.state == "FROZEN" and pr.manifest.get("algorithm") != ALGORITHM
         ensure(
-            len(pr.reviews) < 2 and not any(r["user"] == uid for r in pr.reviews), "REVIEWED", 409
+            who in (ADMIN, AUTHOR)
+            and uid != pr.owner
+            and (pr.state == "REVIEW" or (c.action == "reject" and outdated))
+        )
+        ensure(
+            c.action == "reject"
+            or (len(pr.reviews) < 2 and not any(r["user"] == uid for r in pr.reviews)),
+            "REVIEWED",
+            409,
         )
         if c.action == "reject":
             pr.state = "DRAFT"
@@ -575,6 +610,9 @@ async def edit(db, pr, c, p, who, uid):
         pr.state = "CLOSED"
     else:
         ensure(False)
+    if c.action in ("publish", "approve", "freeze", "open"):
+        # Settings saved by an earlier version carry no approved knowledge set.
+        ensure(pr.manifest.get("algorithm") == ALGORITHM, "RESAVE", 409)
     if c.action in ("publish", "approve", "freeze"):
         ensure(not ai.inspect_bank(pr.manifest["bank"]), "AGENT_ISSUES", 409)
         check = await assistant_views.checks(db, pr)
@@ -591,14 +629,25 @@ async def enroll(db, pr, c, p):
     ensure(c.consent, "CONSENT_REQUIRED", 422)
     local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
     ensure(not local or c.session_id, "EXAM_SESSION_REQUIRED", 422)
+    rows = await people(db, pr)
+    for a in rows:
+        if a.student == p.user.id:
+            # The group is assigned once: a repeated request returns the same attempt.
+            return a
     if c.session_id:
         session = await owned_session(db, c.session_id, p)
         ensure(not local or session.processing_profile == "LOCAL_ONLY", "POLICY_CONFLICT", 409)
         ensure(session.status == "COMPLETED", "SESSION_PENDING", 409)
-    rows = await people(db, pr)
-    for a in rows:
-        if a.student == p.user.id:
-            return a
+        # One exam session backs one study attempt.
+        ensure(
+            not await db.scalar(
+                select(Participation.id).where(Participation.session_id == c.session_id).limit(1)
+            ),
+            "SESSION_LINKED",
+            409,
+        )
+    ordered = delivered_items(pr.manifest["bank"], c.language)
+    ensure(ordered, "KNOWLEDGE_SET_REQUIRED", 409)
     prior = sorted(
         [a.data for a in rows if a.data["language"] == c.language and a.data["level"] == c.level],
         key=lambda x: x["position"],
@@ -618,7 +667,7 @@ async def enroll(db, pr, c, p):
         works=[],
     )
     stamp(d, pr.manifest["minutes"])
-    turn(d, knowledge_items(pr.manifest["bank"])[0])
+    turn(d, ordered[0])
     a = Participation(
         id=uuid_str(),
         protocol=pr.id,
@@ -638,6 +687,9 @@ def answer(a, d, c, pr, rid):
     ensure(text, "EMPTY", 422)
     item = d["item"]
     testing = a.state == "TEST"
+    choices = pr.manifest["bank"]["items"][item].get("choices") if testing else None
+    # A closed question takes one of its options: a typo is not a knowledge error.
+    ensure(not choices or any(matches_key(text, x) for x in choices), "CHOICE_REQUIRED", 422)
     voice = not testing and bool(d.get("voice_trial"))
     ensure(c.answer_method == "TEXT" or voice, "VOICE_TRIAL_ONLY", 409)
     proposal = None
@@ -682,15 +734,13 @@ def answer(a, d, c, pr, rid):
         )
     if testing:
         bank = pr.manifest["bank"]
-        row = bank["items"][item]
-        valid = row.get("valid", True)
-        d["valid"] = d.get("valid", 0) + int(valid)
-        d["correct"] = d.get("correct", 0) + int(valid and matches_key(text, row["key"]))
-        ordered = knowledge_items(bank)
-        index = ordered.index(item) + 1
+        ordered = delivered_items(bank, d["language"])
+        index = ordered.index(item) + 1 if item in ordered else len(ordered)
         if index < len(ordered):
             turn(d, ordered[index])
             return
+        # K = 100 × correct / valid over the approved set; every item counts once.
+        d["correct"], d["valid"] = knowledge_score(bank, d["language"], d["answers"])
         d["test_at"] = utc_now().isoformat()
         if d["arm"] == "A":
             d["prediction"] = predict("A", d["correct"], d["valid"], None, pr.manifest["threshold"])
@@ -745,7 +795,7 @@ def score(a, d, c, pr, uid):
     if c.action == "score":
         d["scorer"] = uid
         d["prediction"] = predict(
-            d["arm"], d["correct"], d.get("valid", 1), c.scores, pr.manifest["threshold"]
+            d["arm"], d.get("correct", 0), d.get("valid", 0), c.scores, pr.manifest["threshold"]
         )
         d["locked"] = entry["at"]
         a.state = "PREDICTED"

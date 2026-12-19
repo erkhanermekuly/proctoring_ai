@@ -6,20 +6,16 @@ protocol deviation).
 """
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.main import app
 from app.models import AuditLog, ExamSession, uuid_str
 from app.studies import graph
-from app.studies.api import router
-from app.studies.bank import template
 from app.studies.models import Participation
 from tests.conftest import bearer, login
 from tests.helpers import assign, create_published_exam
 from tests.helpers_proctoring import run
+from tests.helpers_study import KSET, code, stored
 from tests.test_processing_policy import choose_profile, enroll_mfa
 
 API = "/api/v1"
@@ -29,80 +25,6 @@ API = "/api/v1"
 def media_off(monkeypatch):
     monkeypatch.setattr(get_settings(), "session_recording_enabled", False)
     monkeypatch.setattr(get_settings(), "live_view_enabled", False)
-
-
-@pytest.fixture
-def study(monkeypatch, client, teacher_tokens, other_teacher_tokens, admin_tokens):
-    """A client of the study API and a helper that opens a pilot protocol."""
-    api = FastAPI()
-    api.include_router(router)
-    api.dependency_overrides = app.dependency_overrides.copy()
-    http = TestClient(api)
-    monkeypatch.setattr(get_settings(), "studies_enabled", True)
-
-    def get(user):
-        response = http.get("/studies", headers=bearer(user))
-        assert response.status_code == 200, response.text
-        return response.json()
-
-    def send(user, action, obj=None, status=200, **fields):
-        obj = obj or {}
-        body = dict(
-            target=obj.get("id", ""),
-            expected_version=obj.get("version", 0),
-            action=action,
-            idempotency_key=fields.pop("key", uuid_str()),
-            **fields,
-        )
-        response = http.post("/studies/commands", headers=bearer(user), json=body)
-        assert response.status_code == status, (action, response.text)
-        return response.json()
-
-    def open_pilot(arm="C", **settings):
-        monkeypatch.setattr("app.studies.api.block", lambda previous, arms: arm)
-        draft = send(teacher_tokens, "save", bank=template(), **settings)
-        review = send(teacher_tokens, "publish", draft)
-        approved = send(admin_tokens, "approve", send(other_teacher_tokens, "approve", review))
-        return send(admin_tokens, "open", send(admin_tokens, "freeze", approved))
-
-    def task(user):
-        return get(user)["tasks"][0]
-
-    def answer(user, text, status=200, **fields):
-        current = task(user)
-        return send(
-            user, "answer", current, status, turn_id=current["turn_id"], text=text, **fields
-        )
-
-    def propose(text, label=None, step=None, version=graph.VERSION):
-        label = label or graph.classify(text)
-        return dict(version=version, label=label, step=step or graph.step("MAIN", label))
-
-    return type(
-        "Study",
-        (),
-        dict(
-            http=http,
-            get=staticmethod(get),
-            send=staticmethod(send),
-            open_pilot=staticmethod(open_pilot),
-            task=staticmethod(task),
-            answer=staticmethod(answer),
-            propose=staticmethod(propose),
-        ),
-    )
-
-
-def stored(session_factory, participation_id):
-    async def read():
-        async with session_factory() as db:
-            return (await db.get(Participation, participation_id)).data
-
-    return run(read())
-
-
-def code(response_json):
-    return response_json["detail"]["code"]
 
 
 def test_voice_needs_the_trial_and_the_participants_own_consent(
@@ -115,7 +37,7 @@ def test_voice_needs_the_trial_and_the_participants_own_consent(
     with_voice = study.send(student_tokens, "join", active, consent=True, voice_consent=True)
     without = study.send(another, "join", active, consent=True)
     for user, voice in ((student_tokens, True), (another, False)):
-        study.answer(user, "LEFT JOIN")
+        study.pass_test(user)
         view = study.task(user)
         assert view["state"] == "DIALOGUE"
         assert view["voice_trial"] is voice and view["voice_seconds"] == 20
@@ -143,7 +65,7 @@ def test_voice_needs_the_trial_and_the_participants_own_consent(
     )
     data = stored(session_factory, with_voice["id"])
     assert [row["method"] for row in data["answers"]] == [
-        "TEXT",
+        *["TEXT"] * len(KSET),
         "VOICE_CONFIRMED",
         "TEXT_FALLBACK",
     ]
@@ -156,7 +78,7 @@ def test_voice_needs_the_trial_and_the_participants_own_consent(
 def test_a_repeated_request_does_not_double_the_answer(study, student_tokens, session_factory):
     active = study.open_pilot(voice_trial=True)
     joined = study.send(student_tokens, "join", active, consent=True)
-    study.answer(student_tokens, "LEFT JOIN")
+    study.pass_test(student_tokens)
     before = study.task(student_tokens)
     text = "Всегда одна строка"
     body = dict(turn_id=before["turn_id"], text=text, branch=study.propose(text), key=uuid_str())
@@ -165,14 +87,14 @@ def test_a_repeated_request_does_not_double_the_answer(study, student_tokens, se
     again = study.send(student_tokens, "answer", before, **body)
     assert again == first
     data = stored(session_factory, joined["id"])
-    assert [row["item"] for row in data["answers"]] == ["K01", "E01"]
+    assert [row["item"] for row in data["answers"]] == [*KSET, "E01"]
     assert data["item"] == "A02" and data["dialogue"]["mandatory"] == ["E"]
     # The same key with another answer is refused, and so is a new key for the answered turn.
     changed = study.send(student_tokens, "answer", before, 409, **{**body, "text": "left"})
     assert code(changed) == "KEY_REUSED"
     stale = study.send(student_tokens, "answer", before, 409, **{**body, "key": uuid_str()})
     assert code(stale) == "VERSION_CONFLICT"
-    assert len(stored(session_factory, joined["id"])["answers"]) == 2
+    assert len(stored(session_factory, joined["id"])["answers"]) == len(KSET) + 1
 
 
 def test_the_server_refuses_a_missing_proposal_another_version_and_a_wrong_step(
@@ -180,7 +102,7 @@ def test_the_server_refuses_a_missing_proposal_another_version_and_a_wrong_step(
 ):
     active = study.open_pilot(voice_trial=True)
     joined = study.send(student_tokens, "join", active, consent=True)
-    study.answer(student_tokens, "LEFT JOIN")
+    study.pass_test(student_tokens)
     text = "Потому что LEFT"
     assert code(study.answer(student_tokens, text, 422)) == "LOCAL_BRANCH_REQUIRED"
     old = study.propose(text, version="local-dialogue-1")
@@ -191,7 +113,7 @@ def test_the_server_refuses_a_missing_proposal_another_version_and_a_wrong_step(
     legacy = dict(version="local-dialogue-1", label="PARTIAL", next_item="E01-C")
     study.answer(student_tokens, text, 422, branch=legacy)
     data = stored(session_factory, joined["id"])
-    assert [row["item"] for row in data["answers"]] == ["K01"] and data["item"] == "E01"
+    assert [row["item"] for row in data["answers"]] == KSET and data["item"] == "E01"
     study.answer(student_tokens, text, branch=study.propose(text))
     assert study.task(student_tokens)["step"] == dict(stage="E", kind="CLARIFICATION")
 
@@ -266,7 +188,7 @@ def test_a_local_only_organization_links_the_attempt_to_a_completed_local_sessio
 
     assert run(linked()) == sid
     # The dialogue of a LOCAL_ONLY organization is validated against the graph even in text.
-    study.answer(student_tokens, "LEFT JOIN")
+    study.pass_test(student_tokens)
     view = study.task(student_tokens)
     assert view["graph_version"] == graph.VERSION and view["voice_trial"] is False
     assert code(study.answer(student_tokens, "left", 422)) == "LOCAL_BRANCH_REQUIRED"

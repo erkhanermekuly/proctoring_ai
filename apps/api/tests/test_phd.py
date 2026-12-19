@@ -126,6 +126,7 @@ async def test_sql_pilot_flow(
     from app.models import Role, User, uuid_str
     from app.studies.api import router
     from tests.conftest import bearer, login
+    from tests.helpers_study import knowledge_answer
 
     api = FastAPI()
     api.include_router(router)
@@ -324,6 +325,13 @@ async def test_sql_pilot_flow(
         r = send(student, "answer", v, **args)
         assert send(student, "answer", v, **args) == r
         send(student, "answer", v, status=409, **{**args, "text": "changed"})
+        if v["state"] == "TEST":
+            # The rest of the approved knowledge set, answered with the keys.
+            for user in [student, another] if forced == "C" else [student]:
+                while (current := get(user)["tasks"][0])["state"] == "TEST":
+                    assert "choices" in current and "key" not in current
+                    _, key = knowledge_answer(old, current["prompt"])
+                    send(user, "answer", current, turn_id=current["turn_id"], text=key)
     v = get(student)["tasks"][0]
     if v["state"] == "SCORE":
         assert get(teacher)["shadow"] == []
@@ -581,6 +589,7 @@ def test_m10_all_absences():
     row = SimpleNamespace(
         id="x",
         version=1,
+        session_id=None,
         state="PREDICTED",
         data=dict(
             language="ru",

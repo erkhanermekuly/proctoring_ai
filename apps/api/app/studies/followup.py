@@ -21,13 +21,15 @@ def advance(row, now):
     ):
         reason = "TIMEOUT_" + row.state
         if row.state in ("TEST", "DIALOGUE"):
-            correct = d.get("correct")
-            valid = d.get("valid", int(correct is not None))
+            # K exists only for a finished test: part of the set is not the approved set.
+            finished = row.state == "DIALOGUE"
+            correct = d.get("correct") if finished else None
+            valid = d.get("valid") if finished else None
             prediction = dict(
                 decision=None,
                 missing=reason,
                 D=None,
-                K=100 * correct / valid if valid else None,
+                K=100 * correct / valid if correct is not None and valid else None,
                 correct=correct,
                 valid=valid,
             )
