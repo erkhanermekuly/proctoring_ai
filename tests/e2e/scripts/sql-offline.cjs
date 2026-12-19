@@ -67,6 +67,9 @@ const { chromium } = require("playwright"),
           if (["after", "manual"].includes(fault) && attempts === 1) return r.abort();
           return json({ receipt_id: "ack" });
         }
+        // The client confirms the processing policy of the origin before anything else.
+        if (p.endsWith("/processing-policy"))
+          return json({ profile: "SERVER_ASSISTED", policy_version: "server-1" });
         if (p.startsWith("/api/")) return json([]);
         if (p == "/") return r.fulfill({ path: "/dist/index.html" });
         if (fs.existsSync("/dist" + p)) return r.fulfill({ path: "/dist" + p });

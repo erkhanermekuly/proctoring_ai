@@ -420,4 +420,12 @@ def study(monkeypatch, client, teacher_tokens, other_teacher_tokens, admin_token
     return build_study(monkeypatch, teacher_tokens, other_teacher_tokens, admin_tokens)
 
 
+@pytest.fixture
+def local_pilot(client, admin_tokens, student_tokens, monkeypatch, session_factory):
+    """A LOCAL_ONLY organization with two students (tests/helpers_local.py)."""
+    from tests.helpers_local import local_organization
+
+    return local_organization(client, admin_tokens, student_tokens, monkeypatch, session_factory)
+
+
 __all__ = ["IS_MYSQL", "BytesIO", "FakeStorage", "bearer", "login"]

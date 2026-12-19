@@ -26,7 +26,10 @@
       "LOCAL_ONLY": "On the student's device only (LOCAL_ONLY)",
       "hint": "With LOCAL_ONLY the camera, microphone, screen and biometrics are processed on the student's device. The server receives the event journal and the learning answers. Attempts already started keep their profile.",
       "blocked": "LOCAL_ONLY is unavailable while the server has these enabled: {{settings}}.",
-      "fixed": "This address of the system works in LOCAL_ONLY only. It cannot be changed here."
+      "fixed": "This address of the system works in LOCAL_ONLY only. It cannot be changed here.",
+      "paused": "The pilot is paused: no new attempts start",
+      "pausedHint": "Switch on after a critical failure. New attempts and study enrolment stop; attempts in progress continue and are submitted. Participants are not moved to recording or proctor video: the LOCAL_ONLY profile cannot be changed while the pause is on.",
+      "pausedOrigin": "The pilot is paused at the server level (PILOT_PAUSED). This pause cannot be lifted here: the server administrator switches it off."
     }
   }
 }

@@ -9,7 +9,8 @@
     "codes": {
       "POLICY_CONFLICT": "The processing profile conflicts with recording or proctor video. Contact the administrator.",
       "POLICY_UNKNOWN": "This version of the system does not support the processing profile. The exam was not started.",
-      "MEDIA_DISABLED": "Sending photos, video and audio is disabled by the processing policy."
+      "MEDIA_DISABLED": "Sending photos, video and audio is disabled by the processing policy.",
+      "PILOT_PAUSED": "The pilot is paused: new attempts do not start for now, attempts in progress continue. The processing profile does not change during the pause."
     }
   }
 }

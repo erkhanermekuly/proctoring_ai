@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     app_name: str = "Proctoring API"
     app_env: str = "development"
     processing_profile: Literal["SERVER_ASSISTED", "LOCAL_ONLY"] = "SERVER_ASSISTED"
+    # Critical failure of the pilot: no new LOCAL_ONLY attempts on this origin. Running
+    # attempts keep their answers and their profile; nobody is switched to recording.
+    pilot_paused: bool = False
     admin_controls_enabled: bool = False
     study_release_enabled: bool = False
     studies_enabled: bool = False

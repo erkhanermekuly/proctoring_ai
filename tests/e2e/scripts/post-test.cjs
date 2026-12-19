@@ -52,6 +52,9 @@ let chain = Promise.resolve();
         });
         return chain;
       }
+      // The client confirms the processing policy of the origin before anything else.
+      if (path.endsWith("/processing-policy"))
+        return json({ profile: "SERVER_ASSISTED", policy_version: "server-1" });
       if (path.startsWith("/api/")) return json([]);
       if (path === "/") return route.fulfill({ path: "/dist/index.html" });
       if (fs.existsSync("/dist" + path)) return route.fulfill({ path: "/dist" + path });

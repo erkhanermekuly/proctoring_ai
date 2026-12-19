@@ -316,6 +316,48 @@ describe("processing policy (plan P0-01, P0-02)", () => {
     controller.stop();
     expect(track.stop).toHaveBeenCalled();
   });
+
+  // Приёмка T03: сбой модели — это состояние анализа, а не нарушение.
+  it("a model that fails changes the analysis status only: no violation and no media leave the device", async () => {
+    const { startAiPipeline } = await import("./aiPipeline");
+    const track = new FakeTrack();
+    getUserMedia.mockImplementation(async (constraints: MediaStreamConstraints) =>
+      constraints.video ? cameraStream(track) : ({ getAudioTracks: () => [], getTracks: () => [] } as unknown as MediaStream),
+    );
+    let options: Parameters<typeof startAiPipeline>[0] | null = null;
+    vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
+      options = given;
+      return { stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => null) };
+    });
+    const controller = new ProctoringController(
+      "local-model-failure",
+      { requiresCamera: true, requiresMicrophone: false, requiresScreenShare: false },
+      vi.fn(),
+      settings(true, LOCAL),
+    );
+    await controller.start();
+    controller.setArmed(true);
+    for (const reason of ["START_FAILED", "MODEL_LOAD_FAILED", "INFERENCE_FAILED"]) {
+      options!.onStatus("unavailable", reason);
+      expect(controller.state.ai).toBe("unavailable");
+      expect(controller.state.aiReason).toBe(reason);
+    }
+    // Ни события, ни клипа, ни записи, ни запроса с кадром: отказ остаётся на устройстве.
+    expect(mocks.local).toHaveLength(0);
+    expect(mocks.queued).toHaveLength(0);
+    expect(mocks.evidenceSessions).toBe(0);
+    expect(mocks.fullRecordings).toBe(0);
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+    // Попытка продолжается, и на запись участника никто не переводит.
+    expect(controller.state.camera).toBe("active");
+    expect(controller.liveStreams()).toEqual({ camera: null, screen: null });
+    studentLeavesAndCopies();
+    expect(mocks.local.map((event) => event.event_type)).toEqual([
+      "TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "COPY_PASTE", "NETWORK_LOST",
+    ]);
+    expect(mocks.queued).toHaveLength(0);
+    controller.stop();
+  });
 });
 
 describe("on-device identity during a local-only attempt (plan P0-05)", () => {

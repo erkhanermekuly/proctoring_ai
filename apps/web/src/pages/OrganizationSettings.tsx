@@ -11,7 +11,7 @@ import "../styles/controls.css";
 
 type Profile = "SERVER_ASSISTED" | "LOCAL_ONLY";
 type Values = {
-  processing: { profile: Profile };
+  processing: { profile: Profile; paused: boolean };
   monitoring: NonNullable<ProctoringSettings["monitoring"]>;
   exam: ExamDefaults;
   generation: boolean;
@@ -31,7 +31,7 @@ type Snapshot = {
   defaults: Values;
   ceiling: number;
   /** What this origin allows: its own profile is a floor; `conflicts` block LOCAL_ONLY. */
-  processing: { deployment: Profile; conflicts: string[] };
+  processing: { deployment: Profile; conflicts: string[]; paused: boolean };
 };
 const url = "/organization-settings";
 
@@ -143,7 +143,13 @@ export default function OrganizationSettings({
             {t("controls.processing.profile")}
             <select
               value={v.processing.profile}
-              onChange={(e) => change({ processing: { profile: e.target.value as Profile } })}
+              onChange={(e) => {
+                const profile = e.target.value as Profile;
+                // Пауза относится только к LOCAL_ONLY; сменить профиль во время паузы сервер не даст.
+                change({
+                  processing: { profile, paused: profile === "LOCAL_ONLY" && v.processing.paused },
+                });
+              }}
             >
               {profiles.map((profile) => (
                 <option
@@ -166,6 +172,23 @@ export default function OrganizationSettings({
               { settings: origin.conflicts.join(", ") },
             )}
           </p>
+          {v.processing.profile === "LOCAL_ONLY" && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={v.processing.paused}
+                  onChange={(e) =>
+                    change({ processing: { ...v.processing, paused: e.target.checked } })
+                  }
+                />{" "}
+                {t("controls.processing.paused")}
+              </label>
+              <p className="hint">
+                {t(origin.paused ? "controls.processing.pausedOrigin" : "controls.processing.pausedHint")}
+              </p>
+            </>
+          )}
         </fieldset>
         <fieldset disabled={busy}>
           <legend>{t("controls.exam")}</legend>

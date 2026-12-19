@@ -190,10 +190,11 @@ def test_organization_profile_conflicts_with_recording_and_live_view(
     client, admin_tokens, monkeypatch
 ):
     described = client.get(SETTINGS_URL, headers=bearer(admin_tokens)).json()
-    assert described["values"]["processing"] == {"profile": "SERVER_ASSISTED"}
+    assert described["values"]["processing"] == {"profile": "SERVER_ASSISTED", "paused": False}
     assert described["processing"] == {
         "deployment": "SERVER_ASSISTED",
         "conflicts": ["LIVE_VIEW_ENABLED"],
+        "paused": False,
     }
     refused = choose_profile(client, admin_tokens, "LOCAL_ONLY")
     assert refused.status_code == 409 and error_code(refused) == "POLICY_CONFLICT"
@@ -208,8 +209,8 @@ def test_organization_profile_conflicts_with_recording_and_live_view(
 def test_local_origin_is_a_floor_for_the_organization(client, admin_tokens, media_off, monkeypatch):
     monkeypatch.setattr(get_settings(), "processing_profile", "LOCAL_ONLY")
     described = client.get(SETTINGS_URL, headers=bearer(admin_tokens)).json()
-    assert described["values"]["processing"] == {"profile": "LOCAL_ONLY"}
-    assert described["defaults"]["processing"] == {"profile": "LOCAL_ONLY"}
+    assert described["values"]["processing"] == {"profile": "LOCAL_ONLY", "paused": False}
+    assert described["defaults"]["processing"] == {"profile": "LOCAL_ONLY", "paused": False}
     refused = choose_profile(client, admin_tokens, "SERVER_ASSISTED")
     assert refused.status_code == 409 and error_code(refused) == "POLICY_CONFLICT"
     assert refused.json()["detail"]["conflicts"] == ["PROCESSING_PROFILE"]
