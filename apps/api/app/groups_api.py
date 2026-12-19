@@ -390,7 +390,12 @@ async def list_members(
         )
     )
     groups = await groups_by_user(db, [user.id for user in users]) if detailed else {}
-    items = [user_response(u, groups=groups.get(u.id), detailed=detailed) for u in users]
+    items = [
+        user_response(
+            u, groups=groups.get(u.id), detailed=detailed, profile=principal.processing_profile
+        )
+        for u in users
+    ]
     if not detailed and may_manage(principal, group):
         # Владелец группы видит, кто ещё не сменил выданный пароль и не истёк ли он.
         for item, user in zip(items, users, strict=True):

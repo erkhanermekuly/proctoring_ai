@@ -36,6 +36,7 @@ from app.models import (
     StudentAnswer,
     User,
 )
+from app.processing_policy import attempt_profile
 from app.proctoring_mode import session_mode
 from app.schemas import SessionMonitorRow
 from app.schemas_proctoring import SessionEventResponse
@@ -278,6 +279,7 @@ async def list_exam_sessions(
             identity_status=identity.get(session.id, "NONE" if requires_identity else None),
             termination_reason=session.termination_reason,
             proctoring_mode=session_mode(session),
+            processing_profile=attempt_profile(session),
             groups=groups.get(session.student_id, []),
             answered_count=answered.get(session.id, 0),
             question_count=question_count(session),

@@ -1,7 +1,50 @@
-"""Individual SQL pilot only. A participant has one primary observation."""
+"""Individual SQL pilot only. A participant has one primary observation.
 
+`python -m app.studies.analysis export.json` recomputes the report of a saved export and
+compares it with the stored one: the same rows must give the same figures and hashes.
+"""
+
+import json
 import math
+import sys
 from fractions import Fraction
+
+import numpy as np
+
+from app.studies.bank import digest
+
+# The closed list of export columns: codes, groups, scores and gaps. No names, accounts,
+# session identifiers, answer texts, timestamps or media.
+EXPORT_COLUMNS = (
+    "code",
+    "arm",
+    "language",
+    "level",
+    "status",
+    "prediction",
+    "missing",
+    "practice_missing",
+    "followup_missing",
+    "K",
+    "correct",
+    "valid",
+    "session",
+    "D",
+    "practical",
+    "dialogue_seconds",
+    "clarifications",
+    "voice",
+    "input_deviations",
+    "disagreements",
+    "outcome",
+    "first",
+    "second",
+    "feedback",
+    "used",
+    "repeat_opened",
+    "repeat_day",
+    "repeat",
+)
 
 
 def wilson(x, n):
@@ -12,10 +55,62 @@ def wilson(x, n):
     return mid - radius, mid + radius
 
 
+def recommendation_effect(rows):
+    """Complete-case day-30 score difference, by assignment, adjusted for arm and baseline."""
+    assigned = [r for r in rows if r.get("feedback") in {"GENERAL", "TARGET"}]
+    complete = [r for r in assigned if None not in (r.get("practical"), r.get("repeat"))]
+    out = dict(
+        assigned=len(assigned),
+        complete=len(complete),
+        missing=len(assigned) - len(complete),
+        by_assignment={},
+        effect_points=None,
+        ci95=None,
+        method="OLS adjusted for initial practical score and arm; asymptotic HC3 interval",
+    )
+    for mode in ("GENERAL", "TARGET"):
+        n = sum(r["feedback"] == mode for r in assigned)
+        observed = sum(r["feedback"] == mode for r in complete)
+        out["by_assignment"][mode] = dict(assigned=n, complete=observed, missing=n - observed)
+    if not complete:
+        return out
+    arms = sorted({r["arm"] for r in complete})
+    baseline = [r["practical"] for r in complete]
+    # A constant baseline contributes no information beyond the intercept.
+    min_baseline, max_baseline = min(baseline), max(baseline)
+    design = np.array(
+        [
+            [
+                1,
+                r["feedback"] == "TARGET",
+                *([r["practical"]] if min_baseline != max_baseline else []),
+                *(r["arm"] == arm for arm in arms[1:]),
+            ]
+            for r in complete
+        ],
+        dtype=float,
+    )
+    n, k = design.shape
+    if n <= k or np.linalg.matrix_rank(design) < k:
+        return out
+    y = np.array([r["repeat"] for r in complete], dtype=float)
+    inverse = np.linalg.pinv(design)
+    beta = inverse @ y
+    out["effect_points"] = float(beta[1])
+    leverage = np.sum(design * inverse.T, axis=1)
+    if np.any(1 - leverage < 1e-10):
+        return out
+    residual = (y - design @ beta) / (1 - leverage)
+    radius = 1.95996398454 * float(np.linalg.norm(inverse[1] * residual))
+    out["ci95"] = [float(beta[1]) - radius, float(beta[1]) + radius]
+    return out
+
+
 def report(rows):
     if len({r["code"] for r in rows}) != len(rows):
         raise ValueError("DUPLICATE")
     result = {"delta_pp": None, "ci95": None, "n": len(rows)}
+    result["recommendation"] = recommendation_effect(rows)
     rates = {}
     for arm in "ABC":
         group = [r for r in rows if r["arm"] == arm]
@@ -86,3 +181,66 @@ def report(rows):
             float(100 * (extreme("C", True) - extreme("B", False))),
         ]
     return result
+
+
+def same(left, right):
+    """Equal figures; floats may differ in the last digits between numeric libraries."""
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(same(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(same, left, right))
+    if isinstance(left, bool) or isinstance(right, bool) or left is None or right is None:
+        return left is right
+    if isinstance(left, int | float) and isinstance(right, int | float):
+        return math.isclose(left, right, rel_tol=1e-9, abs_tol=1e-9)
+    return left == right
+
+
+def verify(export):
+    """Recompute a saved export. Returns the checks that failed; an empty list reproduces it."""
+    rows = export["rows"]
+    failed = []
+    extra = sorted({key for row in rows for key in row} - set(EXPORT_COLUMNS))
+    if extra:
+        failed.append("columns:" + ",".join(extra))
+    # The file is the one that was exported: rows, then rows with the stored figures.
+    if digest(rows) != export["hash"]:
+        failed.append("hash")
+    if digest([export["protocol"], rows, export["stats"]]) != export["report_hash"]:
+        failed.append("report_hash")
+    # The same rows give the same figures.
+    if not same(json.loads(json.dumps(report(rows))), export["stats"]):
+        failed.append("stats")
+    return failed
+
+
+def main(argv=None):
+    paths = sys.argv[1:] if argv is None else argv
+    if len(paths) != 1:
+        print("usage: python -m app.studies.analysis export.json", file=sys.stderr)
+        return 2
+    with open(paths[0], encoding="utf-8") as source:
+        export = json.load(source)
+    # The export command answers with the dataset inside its receipt.
+    export = export.get("dataset", export)
+    failed = verify(export)
+    stats = export["stats"]
+    print(
+        json.dumps(
+            dict(
+                reproduced=not failed,
+                failed=failed,
+                rows=len(export["rows"]),
+                delta_pp=stats.get("delta_pp"),
+                ci95=stats.get("ci95"),
+                recommendation=stats.get("recommendation"),
+            ),
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

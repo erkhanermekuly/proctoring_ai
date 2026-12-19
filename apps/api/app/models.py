@@ -140,6 +140,13 @@ class FaceReferenceStatus(StrEnum):
     REVOKED = "REVOKED"
 
 
+class DeviceEnrollmentStatus(StrEnum):
+    # PENDING: устройство зарегистрировано студентом, сотрудник ещё не подтвердил личность очно.
+    PENDING = "PENDING"
+    CONFIRMED = "CONFIRMED"
+    REVOKED = "REVOKED"
+
+
 class ExamStaffRole(StrEnum):
     TEACHER = "TEACHER"
     PROCTOR = "PROCTOR"
@@ -556,6 +563,9 @@ class ExamSession(Base):
     score_earned: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     score_possible: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
     grading_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    processing_profile: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    policy_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    config_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     policy_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     # Случайная выборка вопросов попытки (NULL — все вопросы экзамена).
@@ -645,6 +655,60 @@ class IdentityCheck(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class DeviceEnrollment(Base):
+    """Факт регистрации устройства для локальной сверки личности (профиль LOCAL_ONLY).
+
+    Шаблон лица хранится только на устройстве студента и на сервер не передаётся. Здесь —
+    привязка к устройству (открытый ключ; закрытый неизвлекаем и не покидает браузер) и
+    сведения о том, кто и когда очно подтвердил регистрацию.
+    """
+
+    __tablename__ = "device_enrollments"
+    __table_args__ = (
+        Index("ix_device_enrollments_user_status", "user_id", "status"),
+        Index("ix_device_enrollments_fingerprint", "key_fingerprint"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(String(20), default=DeviceEnrollmentStatus.PENDING)
+    # SubjectPublicKeyInfo (DER, base64url) ключа ECDSA P-256 устройства и его SHA-256.
+    public_key: Mapped[str] = mapped_column(String(255))
+    key_fingerprint: Mapped[str] = mapped_column(String(64))
+    model_version: Mapped[str] = mapped_column(String(32))
+    # Одноразовый код, который студент показывает сотруднику; хранится только хэш.
+    code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    code_expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    code_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    confirmed_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class LocalIdentityConfirmation(Base):
+    """Подтверждение личности перед попыткой LOCAL_ONLY: без снимка и без признаков лица.
+
+    ``LOCAL_DEVICE`` — сверка на зарегистрированном устройстве (подпись ключом устройства),
+    ``IN_PERSON`` — сотрудник проверил документ очно (утверждённая альтернатива).
+    """
+
+    __tablename__ = "local_identity_confirmations"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("exam_sessions.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    method: Mapped[str] = mapped_column(String(20))
+    enrollment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("device_enrollments.id"), nullable=True
+    )
+    confirmed_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
 
 
 class FaceReference(Base):

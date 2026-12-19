@@ -1,5 +1,7 @@
 import { CameraAlertTracker, sameAlerts, type CameraAlert } from "../proctoring/cameraAlerts";
-import { IdentityMonitor, createFrameGrabber } from "../proctoring/identityMonitor";
+import { IDENTITY_MODEL_VERSION } from "../proctoring/identity/identityModel";
+import { LocalIdentity } from "../proctoring/identity/localIdentity";
+import { IdentityMonitor, createFrameGrabber, type IdentityFrame } from "../proctoring/identityMonitor";
 import { timeoutSignal } from "./time";
 import { aiEnabled, loadProctoringSettings, normalizeSettings } from "../proctoring/settings";
 import { API_BASE, apiFetch } from "../api";
@@ -16,10 +18,12 @@ import {
   monitorMediaTrack,
   monitorScreenShare,
   queueEvent,
+  queueLocalEvent,
   startAudioMonitor,
   type AudioMonitorHandle,
   type ClientEvent,
 } from "./proctoringCore";
+import { rememberAttemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
 import type { ProctoringSettings } from "./types";
 
 /** Битрейт видео полной записи, если сервер его не прислал (~1 МБ в минуту). */
@@ -54,6 +58,10 @@ const EVENT_FLUSH_MS = 3_000;
 const EVIDENCE_FLUSH_MS = 30_000;
 const FPS_POLL_MS = 5_000;
 const GESTURES = ["pointerdown", "keydown", "touchstart"] as const;
+/** LOCAL_ONLY: сверка на устройстве раз в несколько секунд; событие — после трёх несовпадений подряд. */
+const LOCAL_IDENTITY_INTERVAL_MS = 3_000;
+const LOCAL_IDENTITY_CONFIRMATIONS = 3;
+const LOCAL_IDENTITY_RETRY_MS = 30_000;
 
 const noop = () => undefined;
 
@@ -65,12 +73,21 @@ function stopStream(stream: MediaStream | null): void {
  * Owns every browser resource used during an exam: media streams, monitors, the AI pipeline
  * and the evidence session (ring buffer, clips, upload queue). `stop()` releases everything;
  * pending clips are still uploaded in the background (late-upload window).
+ *
+ * LOCAL_ONLY (план, P0-02): камера, микрофон и локальные модели работают так же, но сессии
+ * evidence нет вообще — ни кольцевого буфера, ни клипов, ни полной записи, ни очереди загрузок,
+ * ни потоков для Live View. Наружу уходят только события закрытой схемы (queueLocalEvent).
+ * Пока политика попытки неизвестна, разрешения на устройства не запрашиваются.
  */
 export class ProctoringController {
   state: ProctoringState;
   private stopped = false;
   /** Events are queued only while armed (the session is IN_PROGRESS / TEMP_OFFLINE). */
   private armed = false;
+  /** Политика попытки известна и мониторинг запущен. */
+  private started = false;
+  /** Попытка LOCAL_ONLY: медиа не покидает устройство. */
+  private local = false;
   private settingsKnown: boolean;
   private settings: ProctoringSettings;
   private readonly abort = new AbortController();
@@ -80,11 +97,12 @@ export class ProctoringController {
   private microphoneStream: MediaStream | null = null;
   private screenStream: MediaStream | null = null;
   private ai: AiPipelineHandle | null = null;
-  private identity: IdentityMonitor | null = null;
+  private identity: { observe(frame: IdentityFrame): void } | null = null;
+  private localIdentity: LocalIdentity | null = null;
   private frameGrabber: ReturnType<typeof createFrameGrabber> | null = null;
   private audio: AudioMonitorHandle | null = null;
   private alerts = new CameraAlertTracker();
-  private readonly evidence: EvidenceSession;
+  private evidence: EvidenceSession | null = null;
   private readonly reported = new Set<string>();
   private timers: Array<ReturnType<typeof setInterval>> = [];
 
@@ -93,10 +111,12 @@ export class ProctoringController {
     private readonly policy: DevicePolicy,
     private readonly onState: (state: ProctoringState) => void,
     settings?: ProctoringSettings | null,
+    /** Владелец локального шаблона лица (учётная запись студента) для сверки на устройстве. */
+    private readonly identityOwner: string | null = null,
+    private readonly createLocalIdentity: () => LocalIdentity = () => new LocalIdentity(),
   ) {
     this.settingsKnown = Boolean(settings);
     this.settings = normalizeSettings(settings ?? null);
-    this.evidence = new EvidenceSession(sessionId);
     // Без камеры анализ изображения не нужен по условиям экзамена — это не сбой браузера.
     const ai: Pick<ProctoringState, "ai" | "aiReason"> = !policy.requiresCamera
       ? { ai: "not_required", aiReason: "CAMERA_NOT_REQUIRED" }
@@ -134,6 +154,20 @@ export class ProctoringController {
       if (this.stopped) return;
       this.update({ settings: this.settings });
     }
+    if (this.stopped) return;
+    const attempt = rememberAttemptPolicy(this.sessionId, this.settings);
+    if (!attempt || (attempt.profile === "SERVER_ASSISTED" && !serverMediaAllowed())) {
+      // Профиль неизвестен или потерян: устройства не открываются, ничего не отправляется.
+      this.update({
+        ai: "unavailable", aiReason: "POLICY_UNKNOWN",
+        camera: this.policy.requiresCamera ? "inactive" : "not_required",
+        microphone: this.policy.requiresMicrophone ? "inactive" : "not_required",
+      });
+      return;
+    }
+    this.local = attempt.profile === "LOCAL_ONLY";
+    this.started = true;
+    if (!this.local) this.evidence ??= new EvidenceSession(this.sessionId);
     const feedback = this.settings.monitoring;
     if (feedback) this.alerts = new CameraAlertTracker({
       showMs: feedback.delay, clearMs: feedback.clearMs,
@@ -153,12 +187,16 @@ export class ProctoringController {
     if (this.policy.requiresMicrophone) await this.startMicrophone();
     if (this.stopped) return;
     this.timers.push(setInterval(() => flushEvents(this.sessionId).catch(noop), EVENT_FLUSH_MS));
-    this.timers.push(setInterval(() => void this.evidence.flushUploads(), EVIDENCE_FLUSH_MS));
     this.timers.push(setInterval(() => this.pollFps(), FPS_POLL_MS));
-    const online = () => void this.evidence.flushUploads();
-    window.addEventListener("online", online);
-    this.cleanups.push(() => window.removeEventListener("online", online));
-    void this.evidence.flushUploads();
+    const evidence = this.evidence;
+    if (evidence) {
+      // Только SERVER_ASSISTED: у попытки LOCAL_ONLY нет ни очереди загрузок, ни её повторов.
+      this.timers.push(setInterval(() => void evidence.flushUploads(), EVIDENCE_FLUSH_MS));
+      const online = () => void evidence.flushUploads();
+      window.addEventListener("online", online);
+      this.cleanups.push(() => window.removeEventListener("online", online));
+      void evidence.flushUploads();
+    }
     this.publish();
   }
 
@@ -166,7 +204,7 @@ export class ProctoringController {
   setArmed(armed: boolean): void {
     const wasArmed = this.armed;
     this.armed = armed;
-    if (!armed || wasArmed || this.stopped) return;
+    if (!armed || wasArmed || this.stopped || !this.started) return;
     flushEvents(this.sessionId).catch(noop);
     // Arming happens from the "start exam" gesture: AudioContext may resume now.
     void this.audio?.resume();
@@ -187,22 +225,27 @@ export class ProctoringController {
     }
   }
 
-  /** Перед сдачей: клипы последних секунд, очередь событий и загрузка клипов (best effort). */
   /**
    * Streams already opened for proctoring, for the proctor's live view (WebRTC). Read-only: the
-   * live view adds the same tracks to its peer connection and never stops them.
+   * live view adds the same tracks to its peer connection and never stops them. Только для
+   * SERVER_ASSISTED: у попытки LOCAL_ONLY потоков для передачи нет.
    */
   liveStreams(): { camera: MediaStream | null; screen: MediaStream | null } {
+    if (!this.evidence) return { camera: null, screen: null };
     return { camera: this.cameraStream, screen: this.screenStream };
   }
 
+  /** Перед сдачей: клипы последних секунд, очередь событий и загрузка клипов (best effort). */
   async flush(): Promise<void> {
-    if (!this.stopped) await this.evidence.flushForSubmit();
+    if (this.stopped || !this.started) return;
+    if (this.evidence) await this.evidence.flushForSubmit();
+    else await flushEvents(this.sessionId).catch(noop);
   }
 
   /** Must be called from a user gesture (getDisplayMedia requires transient activation). */
   async acquireScreen(): Promise<boolean> {
     if (this.stopped || !this.policy.requiresScreenShare) return !this.policy.requiresScreenShare;
+    if (!this.started) return false;
     stopStream(this.screenStream);
     this.screenStream = null;
     try {
@@ -235,6 +278,7 @@ export class ProctoringController {
       await this.start();
       return this.state.camera === "active";
     }
+    if (!this.started) return false;
     this.releaseCamera();
     this.reported.delete("camera");
     return this.startCamera();
@@ -247,6 +291,7 @@ export class ProctoringController {
       await this.start();
       if (!this.settingsKnown || this.stopped) return false;
     }
+    if (!this.started) return false;
     if (this.policy.requiresCamera && this.state.camera !== "active") await this.reconnectCamera();
     if (this.policy.requiresMicrophone && this.state.microphone !== "active") {
       this.audio?.stop();
@@ -277,10 +322,13 @@ export class ProctoringController {
     });
     this.cleanups = [];
     this.cameraCleanups = [];
-    this.evidence.stop();
+    this.evidence?.stop();
     this.ai?.stop();
     this.ai = null;
     this.identity = null;
+    // Расшифрованный шаблон и временные признаки лица освобождаются вместе с воркером.
+    this.localIdentity?.stop();
+    this.localIdentity = null;
     this.frameGrabber?.close();
     this.frameGrabber = null;
     this.audio?.stop();
@@ -291,6 +339,7 @@ export class ProctoringController {
     this.cameraStream = null;
     this.microphoneStream = null;
     this.screenStream = null;
+    if (!this.started) return;
     flushEvents(this.sessionId).catch(noop);
   }
 
@@ -323,11 +372,20 @@ export class ProctoringController {
       default:
         break;
     }
-    if (!this.armed || !this.records(event.event_type)) return;
+    if (!this.armed || !this.started || !this.records(event.event_type)) return;
+    if (this.local) {
+      // Закрытая схема: в очередь попадают только тип, время и длительность события.
+      queueLocalEvent(this.sessionId, event)
+        .then(() => {
+          if (EVIDENCE_TRIGGERS.has(event.event_type)) flushEvents(this.sessionId).catch(noop);
+        })
+        .catch(noop);
+      return;
+    }
     queueEvent(this.sessionId, event)
       .then((queued) => {
         if (!EVIDENCE_TRIGGERS.has(event.event_type)) return;
-        if (queued.client_id) this.evidence.trigger(`c:${queued.client_id}`, event.event_type);
+        if (queued.client_id) this.evidence?.trigger(`c:${queued.client_id}`, event.event_type);
         flushEvents(this.sessionId).catch(noop);
       })
       .catch(noop);
@@ -346,7 +404,7 @@ export class ProctoringController {
     this.identity = null;
     this.frameGrabber?.close();
     this.frameGrabber = null;
-    void this.evidence.detach();
+    void this.evidence?.detach();
     this.update({
       camera: "inactive",
       cameraIssue: wasActive ? "lost" : (this.state.cameraIssue ?? (this.armed ? "unavailable" : null)),
@@ -375,7 +433,7 @@ export class ProctoringController {
     this.identity = null;
     this.frameGrabber?.close();
     this.frameGrabber = null;
-    void this.evidence.detach();
+    void this.evidence?.detach();
     stopStream(this.cameraStream);
     this.cameraStream = null;
   }
@@ -408,9 +466,9 @@ export class ProctoringController {
     this.cameraStream = stream;
     stream.getVideoTracks().forEach((track) => this.cameraCleanups.push(monitorMediaTrack(track, "camera", this.emit)));
     this.update({ camera: "active", cameraIssue: null });
-    await this.evidence.attach(stream, () => !this.stopped && this.cameraStream === stream);
-    if (this.settings.full_recording) {
-      this.evidence.enableFullRecording(this.settings.recording_video_bps ?? DEFAULT_RECORDING_BPS, () => this.recordingStream());
+    await this.evidence?.attach(stream, () => !this.stopped && this.cameraStream === stream);
+    if (this.settings.full_recording && !this.local) {
+      this.evidence?.enableFullRecording(this.settings.recording_video_bps ?? DEFAULT_RECORDING_BPS, () => this.recordingStream());
     }
     // stop() или переподключение во время запуска записи: AI не запускается (утечка воркера).
     if (this.stopped || this.cameraStream !== stream) return false;
@@ -455,7 +513,7 @@ export class ProctoringController {
       onEvent: this.emit,
       // Нарушение продолжается: клип evidence покрывает весь эпизод, а не только его начало.
       onEpisode: (type, at) => {
-        if (this.armed && this.records(type) && EVIDENCE_TRIGGERS.has(type)) this.evidence.extend(type, at);
+        if (this.armed && this.records(type) && EVIDENCE_TRIGGERS.has(type)) this.evidence?.extend(type, at);
       },
       onStatus: (ai, reason) => {
         if (ai !== "active") this.clearAlerts();
@@ -489,6 +547,11 @@ export class ProctoringController {
   /** Сверка лица в кадре с эталоном, снятым перед экзаменом: другой человек — IDENTITY_MISMATCH. */
   private startIdentityMonitor(stream: MediaStream, faceDetectorOn: boolean): void {
     const [track] = stream.getVideoTracks();
+    // LOCAL_ONLY: кадр на сервер не отправляется никогда; сверка идёт на устройстве.
+    if (this.local) {
+      if (faceDetectorOn) this.startLocalIdentityMonitor();
+      return;
+    }
     if (!faceDetectorOn || !track || typeof document?.createElement !== "function") return;
     const grabber = createFrameGrabber(track);
     this.frameGrabber = grabber;
@@ -505,7 +568,7 @@ export class ProctoringController {
       },
       grabFrame: grabber.grab,
       onActive: (at) => {
-        if (this.armed && this.identity === monitor) this.evidence.extend("IDENTITY_MISMATCH", at);
+        if (this.armed && this.identity === monitor) this.evidence?.extend("IDENTITY_MISMATCH", at);
       },
       probe: async (frame) => {
         const response = await apiFetch(`${API_BASE}/sessions/${this.sessionId}/identity-probe`, {
@@ -526,6 +589,44 @@ export class ProctoringController {
           similarity: body.similarity ?? null,
         };
       },
+    });
+    this.identity = monitor;
+  }
+
+  /**
+   * Сверка на устройстве (план, P0-05). Выровненное лицо берётся из того же кадра, по которому
+   * AI-воркер нашёл лицо, и сравнивается в отдельном воркере с защищённым шаблоном; если
+   * доверенного шаблона нет, первые пригодные кадры попытки образуют опорный снимок в памяти
+   * (только непрерывность присутствия). Событие фиксируется после нескольких несовпадений
+   * подряд; темнота, поворот головы, сбой камеры или модели несовпадением не считаются.
+   */
+  private startLocalIdentityMonitor(): void {
+    const owner = this.identityOwner;
+    if (!owner || typeof Worker === "undefined") return;
+    const identity = (this.localIdentity ??= this.createLocalIdentity());
+    const monitor = new IdentityMonitor<ArrayBuffer>({
+      emit: (event) => {
+        if (this.armed && this.identity === monitor) this.emit(event);
+      },
+      onMismatchChange: (active) => {
+        if (!this.armed || this.identity !== monitor) return;
+        if (this.settings.monitoring?.alerts.identity_mismatch === false) return;
+        this.alerts.setMismatch(active);
+        const others = this.state.cameraAlerts.filter((alert) => alert !== "identity_mismatch");
+        this.update({ cameraAlerts: active ? ["identity_mismatch", ...others] : others });
+      },
+      grabFrame: () => this.ai?.faceCrop() ?? Promise.resolve(null),
+      probe: async (crop) => {
+        const result = await identity.verify(owner, crop, true);
+        return {
+          decision: result.decision,
+          similarity: null,
+          retryAfterMs: result.decision === "UNAVAILABLE" ? LOCAL_IDENTITY_RETRY_MS : undefined,
+        };
+      },
+      confirmations: LOCAL_IDENTITY_CONFIRMATIONS,
+      intervalMs: LOCAL_IDENTITY_INTERVAL_MS,
+      modelVersion: IDENTITY_MODEL_VERSION,
     });
     this.identity = monitor;
   }

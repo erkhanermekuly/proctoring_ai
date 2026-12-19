@@ -32,6 +32,7 @@ from app.models import (
     SessionStatus,
 )
 from app.organization_settings import Oral, read_controls
+from app.processing_policy import require_server_media
 from app.rate_limit import RateLimiter, get_rate_limiter, rate_limited_error
 from app.redis_client import get_redis
 from app.timeutils import utc_now
@@ -646,6 +647,7 @@ async def transcribe(
     limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
 ):
     """Preview only. Persist the student's confirmed text through the existing answers route."""
+    require_server_media(await owned_session(db, session_id, p))
     response.headers["Cache-Control"] = "private, no-store"
     batch = await current(db, p, session_id, round_id)
     if (

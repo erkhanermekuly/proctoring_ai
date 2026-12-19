@@ -13,6 +13,7 @@
   ``{"detail": {"code": "INTERNAL_ERROR", "message", "correlation_id"}}`` со статусом 500.
 """
 
+import functools
 import json
 import logging
 import re
@@ -25,6 +26,7 @@ from starlette.routing import compile_path
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app import metrics
+from app.config import get_settings
 from app.logging_config import correlation_id_var
 
 # AuditLog.correlation_id — String(64); произвольный заголовок не должен ломать запись аудита.
@@ -212,6 +214,79 @@ class LargeBodyAuthMiddleware:
         except TokenError:
             return False
         return True
+
+
+# Маршруты, которые принимают, отдают или пересылают медиа студента. На развёртывании
+# LOCAL_ONLY они закрыты целиком (план, P0-02). Вложения вопросов (GET /media/<token>) сюда
+# не входят: это учебный материал, его вид проверяет сам маршрут.
+MEDIA_ROUTES: tuple[tuple[str, str], ...] = (
+    ("PUT", "/sessions/{session_id}/identity-check"),
+    ("POST", "/sessions/{session_id}/identity-probe"),
+    ("POST", "/sessions/{session_id}/identity-checks/{check_id}/download-url"),
+    ("POST", "/sessions/{session_id}/identity-reference/download-url"),
+    ("POST", "/sessions/{session_id}/evidence"),
+    ("PUT", "/sessions/{session_id}/evidence/{evidence_id}/content"),
+    ("POST", "/sessions/{session_id}/evidence/{evidence_id}/download-url"),
+    ("POST", "/sessions/{session_id}/recording"),
+    ("POST", "/sessions/{session_id}/live/signal"),
+    ("POST", "/me/sessions/{session_id}/live/signal"),
+    ("PUT", "/sessions/{session_id}/answers/{question_id}/file"),
+    ("POST", "/sessions/{session_id}/post-test/{round_id}/transcribe/{number}"),
+    ("PUT", "/account/face-reference"),
+    ("POST", "/media/presign"),
+)
+MEDIA_DISABLED_BODY = json.dumps(
+    {"detail": {"code": "MEDIA_DISABLED", "message": "Media processing is disabled"}}
+).encode()
+
+
+@functools.cache
+def _media_patterns(prefix: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
+    return tuple((method, compile_path(prefix + path)[0]) for method, path in MEDIA_ROUTES)
+
+
+class LocalOnlyMediaMiddleware:
+    """Развёртывание LOCAL_ONLY: медиа-маршруты отвечают ``403 MEDIA_DISABLED`` до чтения тела.
+
+    Проверки в самих маршрутах (``require_server_media``) остаются и работают по замороженному
+    профилю попытки. Здесь — заслон уровня origin: FastAPI разбирает тело раньше зависимостей
+    маршрута, а кадр, клип или звук не должны даже читаться сервером, какой бы клиент их ни
+    прислал (старая вкладка, прямой запрос к API, другая роль).
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and self._refused(scope):
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 403,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(MEDIA_DISABLED_BODY)).encode()),
+                        (b"cache-control", b"no-store"),
+                        # Тело запроса не читается: соединение закрывается после ответа.
+                        (b"connection", b"close"),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": MEDIA_DISABLED_BODY})
+            return
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    def _refused(scope: Scope) -> bool:
+        settings = get_settings()
+        if settings.processing_profile == "SERVER_ASSISTED":
+            return False
+        method = str(scope.get("method", "")).upper()
+        path = str(scope.get("path") or "")
+        return any(
+            method == allowed and pattern.match(path)
+            for allowed, pattern in _media_patterns(settings.api_prefix)
+        )
 
 
 class CorrelationIdMiddleware:

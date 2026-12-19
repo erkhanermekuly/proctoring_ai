@@ -132,6 +132,10 @@ export interface ExamProctoringRules {
 
 /** Блок `proctoring` в GET /sessions/{id}: итоговые настройки клиента для этой попытки. */
 export interface ProctoringSettings {
+  /** Замороженная политика обработки попытки (proctoring/sessionPolicy.ts). */
+  processing_profile?: string;
+  policy_version?: string | null;
+  config_hash?: string | null;
   monitoring?: {
     events: Record<string, boolean>;
     alerts: Record<string, boolean>;
@@ -197,6 +201,9 @@ export interface Session {
   grading_status: string | null;
   created_at: string;
   server_time?: string;
+  processing_profile?: string | null;
+  policy_version?: string | null;
+  config_hash?: string | null;
 }
 
 export interface AnswerRecord {
@@ -223,6 +230,10 @@ export interface LifecycleResponse {
   server_deadline: string | null;
   /** Only in the answer to an identity capture: comparison with the reference face photo. */
   identity_decision?: IdentityDecision | null;
+  /** Замороженная политика обработки: приходит при старте и восстановлении попытки. */
+  processing_profile?: string | null;
+  policy_version?: string | null;
+  config_hash?: string | null;
 }
 
 export interface SyncState extends LifecycleResponse {
@@ -280,6 +291,8 @@ export interface MonitoredSession {
   termination_reason?: string | null;
   /** Proctoring mode from the session's policy snapshot (MANUAL, HYBRID, FULL_AI, RECORDED_REVIEW). */
   proctoring_mode?: ProctoringMode | string | null;
+  /** Замороженный профиль обработки попытки: LOCAL_ONLY — фото и видео студента серверу не передаются. */
+  processing_profile?: string | null;
 }
 
 export interface IncidentEvent {

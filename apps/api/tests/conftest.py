@@ -412,4 +412,12 @@ def proctor_tokens(client: TestClient) -> dict[str, str]:
     return login(client, "proctor-a@example.edu")
 
 
+@pytest.fixture
+def study(monkeypatch, client, teacher_tokens, other_teacher_tokens, admin_tokens):
+    """A client of the study API with the pilot enabled (tests/helpers_study.py)."""
+    from tests.helpers_study import build_study
+
+    return build_study(monkeypatch, teacher_tokens, other_teacher_tokens, admin_tokens)
+
+
 __all__ = ["IS_MYSQL", "BytesIO", "FakeStorage", "bearer", "login"]

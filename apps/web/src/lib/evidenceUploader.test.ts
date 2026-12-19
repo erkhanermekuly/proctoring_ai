@@ -20,7 +20,8 @@ vi.mock("./proctoringCore", () => ({
   flushEvents: () => flushEvents(),
 }));
 
-import { EvidenceNotReadyError, resolveTriggerIds } from "./evidenceUploader";
+import { rememberAttemptPolicy, resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
+import { EvidenceNotReadyError, MediaDisabledError, mediaUploadAllowed, resolveTriggerIds, uploadAccepted, uploadEvidence } from "./evidenceUploader";
 
 beforeEach(() => {
   confirmed.clear();
@@ -46,5 +47,47 @@ describe("evidence triggers reference confirmed events only (B8)", () => {
       return 1;
     });
     expect(await resolveTriggerIds("s1", ["c:late"])).toEqual(["server-late"]);
+  });
+});
+
+describe("media uploads follow the processing policy (plan P0-02)", () => {
+  const job = {
+    id: "clip-1",
+    sessionId: "s-local",
+    payload: new Blob(["bytes"], { type: "video/webm" }),
+    contentType: "video/webm",
+    attempts: 0,
+    nextAttemptAt: 0,
+    sizeBytes: 5,
+    createdAt: 0,
+  };
+  const local = { processing_profile: "LOCAL_ONLY", policy_version: "local-1", config_hash: "a".repeat(64) };
+
+  beforeEach(() => {
+    resetAttemptPolicies();
+    setDeploymentProfile("SERVER_ASSISTED");
+  });
+
+  it("refuses a clip of a local-only attempt before any request", async () => {
+    rememberAttemptPolicy("s-local", local);
+    expect(mediaUploadAllowed("s-local")).toBe(false);
+    await expect(uploadEvidence(job)).rejects.toBeInstanceOf(MediaDisabledError);
+    expect(flushEvents).not.toHaveBeenCalled();
+  });
+
+  it("refuses every queued clip on a local-only or unknown origin", async () => {
+    setDeploymentProfile("LOCAL_ONLY");
+    await expect(uploadEvidence({ ...job, sessionId: "old-attempt" })).rejects.toBeInstanceOf(MediaDisabledError);
+    setDeploymentProfile(null);
+    await expect(uploadEvidence({ ...job, sessionId: "old-attempt" })).rejects.toBeInstanceOf(MediaDisabledError);
+    setDeploymentProfile("SERVER_ASSISTED");
+    // A queue left by an attempt this tab knows nothing about is not sent either: only a
+    // remembered server-assisted policy opens the upload.
+    expect(mediaUploadAllowed("old-attempt")).toBe(false);
+    await expect(uploadEvidence({ ...job, sessionId: "old-attempt" })).rejects.toBeInstanceOf(MediaDisabledError);
+    rememberAttemptPolicy("old-attempt", { processing_profile: "SERVER_ASSISTED", policy_version: "server-1", config_hash: "c".repeat(64) });
+    expect(mediaUploadAllowed("old-attempt")).toBe(true);
+    expect(uploadAccepted({ sessionId: "old-attempt" })).toBe(true);
+    expect(uploadAccepted({ sessionId: "another-attempt" })).toBe(false);
   });
 });

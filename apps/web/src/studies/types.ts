@@ -5,12 +5,24 @@ export type Item = Pair & {
   family: string;
   difficulty: number;
   avoid: string;
+  /** Версия текста задания, которую утверждают рецензенты. */
+  version?: string;
+  /** Языковые версии, утверждённые вместе: обе, иначе K несопоставим между языками. */
+  languages?: ("ru" | "kk")[];
+  /** Назначение задания, следует из его кода. */
+  purpose?: "KNOWLEDGE" | "DIALOGUE" | "CLARIFICATION" | "PRACTICE" | "FOLLOWUP";
+  /** Статус пригодности: в K входят только пригодные задания. */
+  valid?: boolean;
 };
 export type Bank = {
   code: string;
   level: string;
   source: string;
   section: string;
+  /** Версия утверждённой лекции, на которую ссылается рекомендация. */
+  lecture_version?: string;
+  /** Раздел и страница лекции по виду ошибки: E, A, T и R (закрепление). */
+  references?: Record<string, { section: string; page: string }>;
   outcome: Pair;
   lesson: Pair;
   rubric: Record<string, Pair>;
@@ -19,12 +31,22 @@ export type Bank = {
 export type Ref = { id: string; version: number; state: string };
 type Issue = { agent: string; code: string; item: string; fragment: string };
 export type Protocol = Ref & {
+  voice_trial?: boolean;
+  voice_seconds?: number;
+  session_required?: boolean;
   agent_issues?: Issue[];
   dictionary_version?: string;
   check?: { unconfirmed?: number; status: string; failure?: string; model?: string; issues: Issue[] };
   revision: number;
   mode: "PILOT" | "MAIN";
   algorithm: string;
+  /** Утверждаемый комплект K: число пригодных заданий, семейства и сложность. */
+  knowledge?: {
+    total: number;
+    valid: number;
+    families: Record<string, number>;
+    difficulty: Record<string, number>;
+  };
   practice_window_days?: number;
   exercises?: Record<string, Pair>;
   own: boolean;
@@ -36,8 +58,21 @@ export type Protocol = Ref & {
   minutes: number;
 };
 export type Task = Ref & {
+  /** Версия и сумма графа переходов, по которому сервер ведёт диалог. */
+  graph_version?: string;
+  graph_digest?: string;
+  /** Открытое положение в диалоге: этап и вид шага. Задание и группа не раскрываются. */
+  step?: { stage: "E" | "A" | "T"; kind: "MAIN" | "CLARIFICATION" };
+  progress?: { mandatory: string[]; clarifications: Record<string, number> };
+  voice_trial?: boolean;
+  /** Предел записи устного ответа, секунды (настройка попытки, 5–30). */
+  voice_seconds?: number;
   turn_id?: string;
   prompt?: string;
+  /** Варианты закрытого вопроса теста знаний. */
+  choices?: string[];
+  /** Положение в тесте знаний: номер вопроса и их число. */
+  test?: { position: number; total: number };
   language?: "ru" | "kk";
   deadline_at?: string;
   receipts?: string[];
@@ -50,7 +85,12 @@ export type Task = Ref & {
   exercises?: string[];
   section?: string;
   source?: string;
+  /** Версия лекции; страница приходит только в адресной рекомендации. */
+  lecture_version?: string;
+  page?: string;
   due?: string;
+  /** До какого момента открыта повторная работа. */
+  window_until?: string;
   practice_until?: string;
   opened?: boolean;
 };
@@ -83,13 +123,15 @@ export interface Home {
   role: string;
   server_time: string;
   template?: Bank;
+  /** Версия настроек протокола; более старый черновик сохраняют заново. */
+  algorithm?: string;
   protocols: Protocol[];
   tasks: Task[];
   notifications?: { pending: number };
   originals?: { target: string; work: number; revision: number }[];
   diagnostics?: {
     target: string;
-    reason: "CAMERA_DENIED" | "CAMERA_UNAVAILABLE" | "STORAGE_UNAVAILABLE";
+    reason: "CAMERA_DENIED" | "CAMERA_UNAVAILABLE" | "STORAGE_UNAVAILABLE" | "VOICE_UNAVAILABLE";
     at: string;
   }[];
 }

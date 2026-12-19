@@ -196,7 +196,9 @@ export function PostTest({
           </div>
           <OralAnswer
             key={turnId}
+            language={round.language === "kk" ? "kk" : "ru"}
             path={path + "/" + round.id}
+            text={round.question}
             number={round.number}
             auto={auto ?? round.options.autoplay}
             options={round.options}

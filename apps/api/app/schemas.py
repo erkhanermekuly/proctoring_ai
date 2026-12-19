@@ -17,6 +17,7 @@ from pydantic import (
 )
 
 from app.config import get_settings
+from app.event_catalog import LOCAL_MODEL_VERSIONS
 from app.models import ExamStatus, QuestionType, SessionStatus
 from app.schemas_delivery import (
     DeliveryExamResponse,
@@ -143,6 +144,8 @@ class UserResponse(BaseModel):
     # Эталон лица: сохранён ли и обязателен ли он для ролей пользователя.
     face_enrolled: bool = False
     face_required: bool = False
+    # Профиль обработки организации (только /auth/me): действует уже при первом входе.
+    processing_profile: str | None = None
     groups: list[UserGroupRef] = Field(default_factory=list)
     last_login_at: datetime | None = None
 
@@ -430,6 +433,10 @@ class SessionCreateRequest(BaseModel):
 
 
 class SessionResponse(BaseModel):
+    processing_profile: str | None = None
+    policy_version: str | None = None
+    config_hash: str | None = None
+
     model_config = ConfigDict(from_attributes=True)
 
     id: str
@@ -475,6 +482,8 @@ class SessionMonitorRow(BaseModel):
     # Режим из снимка политики сессии (ТЗ §5); RECORDED_REVIEW — без живого наблюдения,
     # инциденты рассматриваются после завершения попытки.
     proctoring_mode: Literal["MANUAL", "HYBRID", "FULL_AI", "RECORDED_REVIEW"] = "HYBRID"
+    # Замороженный профиль обработки попытки: при LOCAL_ONLY личность подтверждается очно.
+    processing_profile: str = "SERVER_ASSISTED"
     # Учебные группы студента (мониторинг показывает участников по группам).
     groups: list[UserGroupRef] = Field(default_factory=list)
     # Прогресс попытки: вопросов с ответом и всего вопросов (None — попытка не начата).
@@ -560,6 +569,10 @@ class LifecycleResponse(BaseModel):
     status: SessionStatus
     server_time: datetime
     server_deadline: datetime | None
+    # Замороженная политика обработки попытки: клиент сверяет её при старте и восстановлении.
+    processing_profile: str | None = None
+    policy_version: str | None = None
+    config_hash: str | None = None
     # Только ответ на снимок проверки личности: MATCH (подтверждено сравнением с эталоном),
     # MISMATCH (не совпало — переснять или ждать решения проверяющего), MANUAL_REVIEW
     # (эталона нет или сравнение недоступно — решает человек).
@@ -614,6 +627,44 @@ class ProctoringEventInput(BaseModel):
             self.confidence = round(self.confidence, 4)
         if self.quality_score is not None:
             self.quality_score = round(self.quality_score, 4)
+        return self
+
+
+class LocalEventInput(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    client_id: str = Field(pattern=r"^evt-[1-9][0-9]{0,9}$", max_length=14)
+    seq: int = Field(ge=1, le=2147483647)
+    event_type: Literal[
+        "FACE_MISSING",
+        "MULTIPLE_FACES",
+        "IDENTITY_MISMATCH",
+        "HEAD_AWAY",
+        "TAB_HIDDEN",
+        "WINDOW_BLUR",
+        "FULLSCREEN_EXIT",
+        "SCREEN_SHARE_STOP",
+        "SCREEN_TRACK_ENDED",
+        "CAMERA_LOST",
+        "MIC_LOST",
+        "COPY_PASTE",
+        "NETWORK_LOST",
+        "PHONE_DETECTED",
+        "BOOK_PAPER_DETECTED",
+        "VOICE_ACTIVITY",
+        "MULTIPLE_SPEAKERS",
+    ]
+    offset_ms: int = Field(ge=0, le=604800000)
+    duration_ms: int = Field(ge=0, le=86400000)
+    model_version: Literal["browser-1", "face-1", "identity-1", "obj-1", "audio-1"]
+    policy_version: Literal["local-1"]
+
+    @model_validator(mode="after")
+    def check_client_id(self) -> "LocalEventInput":
+        if self.client_id != f"evt-{self.seq}":
+            raise ValueError("client_id must identify the submitted sequence")
+        if LOCAL_MODEL_VERSIONS[self.event_type] != self.model_version:
+            raise ValueError("model_version does not belong to this event type")
         return self
 
 
@@ -1028,5 +1079,10 @@ class SessionSyncStateResponse(BaseModel):
     status: SessionStatus
     server_time: datetime
     server_deadline: datetime | None
+    # Старт попытки: клиент LOCAL_ONLY считает от него смещение события (offset_ms).
+    started_at: datetime | None = None
+    processing_profile: str | None = None
+    policy_version: str | None = None
+    config_hash: str | None = None
     last_confirmed_event_sequence: int
     answer_versions: dict[str, int]

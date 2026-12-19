@@ -16,6 +16,7 @@ export const DEFAULT_DETECTORS: DetectorFlags = {
 
 /** Значения сервера по умолчанию (docs/api/contracts.md, «Политика прокторинга»). */
 export const DEFAULT_PROCTORING_SETTINGS: ProctoringSettings = {
+  processing_profile: "SERVER_ASSISTED",
   mode: "HYBRID",
   detectors: DEFAULT_DETECTORS,
   require_fullscreen: true,
@@ -26,6 +27,9 @@ export function normalizeSettings(raw: Partial<ProctoringSettings> | null | unde
   const detectors = { ...DEFAULT_DETECTORS, ...(raw?.detectors ?? {}) };
   const manual = raw?.mode === "MANUAL";
   return {
+    processing_profile: raw?.processing_profile,
+    policy_version: raw?.policy_version ?? null,
+    config_hash: raw?.config_hash ?? null,
     monitoring: raw?.monitoring,
     mode: raw?.mode ?? DEFAULT_PROCTORING_SETTINGS.mode,
     // MANUAL: AI-детекторы выключены, события браузера остаются.

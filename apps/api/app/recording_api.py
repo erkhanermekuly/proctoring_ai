@@ -28,6 +28,7 @@ from app.evidence_rules import (
     evidence_object_key,
 )
 from app.models import EvidenceArtifact, EvidenceKind, EvidenceStatus, uuid_str
+from app.processing_policy import require_server_media
 from app.schemas import EvidenceResponse, RecordingSegmentCreateRequest
 from app.session_rules import snapshot_retention_days
 from app.timeutils import as_utc, utc_now
@@ -58,6 +59,7 @@ async def create_recording_segment(
     """Регистрирует фрагмент; содержимое — PUT /sessions/{id}/evidence/{eid}/content."""
     settings = get_settings()
     session = await owned_session(db, session_id, principal)
+    require_server_media(session)
     # Только инциденты (ADR-002): полная запись должна быть включена и в снимке попытки, и на
     # сервере сейчас — выключение останавливает запись идущих попыток, клиент удаляет фрагмент.
     if not settings.session_recording_enabled or not (session.policy_snapshot or {}).get(

@@ -13,6 +13,12 @@ from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.event_catalog import CLIENT_EVENT_TYPES
 from app.models import Organization
+from app.processing_policy import (
+    LOCAL_ONLY,
+    deployment_conflicts,
+    effective_profile,
+    ensure_profile_allowed,
+)
 
 router = APIRouter(tags=["organization-settings"])
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -80,7 +86,16 @@ class Monitoring(Strict):
         return {**dict.fromkeys(sorted(CLIENT_EVENT_TYPES), True), **values}
 
 
+class Processing(Strict):
+    """Where proctoring signals are processed. LOCAL_ONLY: on the student's device only."""
+
+    profile: Literal["SERVER_ASSISTED", "LOCAL_ONLY"] = Field(
+        default_factory=lambda: get_settings().processing_profile
+    )
+
+
 class Controls(Strict):
+    processing: Processing = Field(default_factory=Processing)
     monitoring: Monitoring = Field(default_factory=Monitoring)
     exam: ExamDefaults = Field(default_factory=ExamDefaults)
     oral: Oral = Field(default_factory=Oral)
@@ -97,7 +112,12 @@ class Update(Strict):
 
 
 def unpack(org):
-    return Controls.model_validate(org.controls or {})
+    """Stored controls with the effective profile: a LOCAL_ONLY origin is never relaxed, and an
+    unknown stored profile is shown as LOCAL_ONLY (media stays closed until it is corrected)."""
+    stored = dict(org.controls or {})
+    profile = effective_profile(stored)
+    stored["processing"] = {"profile": profile if profile == "SERVER_ASSISTED" else LOCAL_ONLY}
+    return Controls.model_validate(stored)
 
 
 async def read_controls(db, org_id):
@@ -114,11 +134,18 @@ def verify(p):
 
 def output(org, response):
     response.headers["Cache-Control"] = "private, no-store"
+    settings = get_settings()
     return dict(
         revision=org.controls_revision,
         values=unpack(org),
         defaults=Controls(),
-        ceiling=get_settings().ai_questions_max_per_job,
+        ceiling=settings.ai_questions_max_per_job,
+        # What the administrator may choose here: the origin's own profile is a floor, and
+        # LOCAL_ONLY is unavailable while recording or Live View is enabled on the server.
+        processing=dict(
+            deployment=settings.processing_profile,
+            conflicts=deployment_conflicts(settings),
+        ),
     )
 
 
@@ -133,6 +160,7 @@ async def update(body: Update, db: DB, p: Admin, request: Request, response: Res
     verify(p)
     if body.values.limit > get_settings().ai_questions_max_per_job:
         raise api_error(422, "GENERATION_TOO_LARGE", "Server limit exceeded")
+    ensure_profile_allowed(body.values.processing.profile)
     org = await db.get(
         Organization, p.organization_id, with_for_update=True, populate_existing=True
     )

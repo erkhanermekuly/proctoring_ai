@@ -15,13 +15,29 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, current_principal
 from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
+from app.processing_policy import organization_profile
 from app.studies import agents as ai
-from app.studies import assistant_views, monitor, observations, runtime
+from app.studies import assistant_views, graph, monitor, observations, runtime
 from app.studies.analysis import report
-from app.studies.bank import EXERCISES, coverage, digest, template
-from app.studies.followup import practice_until
+from app.studies.bank import (
+    EXERCISES,
+    coverage,
+    digest,
+    knowledge_summary,
+    source_digest,
+    template,
+)
+from app.studies.followup import practice_until, repeat_until
 from app.studies.models import AgentRun, CommandRecord, Participation, Protocol
-from app.studies.rules import block, clean_sql, judge, matches_key, predict
+from app.studies.rules import (
+    block,
+    clean_sql,
+    delivered_items,
+    judge,
+    knowledge_score,
+    matches_key,
+    predict,
+)
 from app.timeutils import utc_now
 
 DB = Annotated[AsyncSession, Depends(get_db)]
@@ -33,10 +49,16 @@ EXPERT = "EXAM_COMMITTEE"
 STUDENT = "STUDENT"
 OPERATOR = "PROCTOR"
 OPEN = ("PILOT", "MAIN")
+# Version of the protocol settings. An older draft is saved again before review.
+ALGORITHM = "sql-v4"
+# One item is not a set; the number itself is approved with the protocol.
+MIN_KNOWLEDGE = 2
 NOTICES = {
     "STORAGE_UNAVAILABLE": "study.storage_unavailable",
     "CAMERA_DENIED": "study.camera_denied",
     "CAMERA_UNAVAILABLE": "study.camera_unavailable",
+    # The device check before a spoken answer failed; the participant answers in text.
+    "VOICE_UNAVAILABLE": "study.voice_unavailable",
 }
 
 
@@ -61,6 +83,18 @@ def cache(response):
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class BranchProposal(Strict):
+    """What the browser proposes after classifying a confirmed answer (plan P0-09).
+
+    The proposal names a label and a step of the public graph, never an item: which task
+    comes next is decided by the server.
+    """
+
+    version: str = Field(min_length=1, max_length=32)
+    label: Literal["MULTIPLICITY_ERROR", "MATCHES_ONLY", "PARTIAL", "UNCERTAIN"]
+    step: Literal["CLARIFY", "ADVANCE"]
 
 
 class Command(Strict):
@@ -101,6 +135,14 @@ class Command(Strict):
     scores: list[Annotated[int, Field(ge=0, le=2)] | None] | None = Field(
         default=None, min_length=3, max_length=3
     )
+    branch: BranchProposal | None = None
+    # TEXT_FALLBACK: typed after the voice input failed or was unavailable on the device.
+    answer_method: Literal["TEXT", "VOICE_CONFIRMED", "TEXT_FALLBACK"] = "TEXT"
+    voice_trial: bool = False
+    # Recording limit of a spoken answer, an attempt setting (plan P0-07).
+    voice_seconds: int = Field(default=30, ge=5, le=30)
+    # A separate consent of the participant to answer by voice (plan P1-02).
+    voice_consent: bool = False
     fragments: list[str] | None = Field(default=None, min_length=3, max_length=3)
 
 
@@ -149,6 +191,16 @@ def assigned(a, uid):
     )
 
 
+def local_signal(label, text):
+    gap = label if label in {"MULTIPLICITY_ERROR", "MATCHES_ONLY"} else None
+    return dict(
+        label="MISCONCEPTION" if gap else label,
+        gap=gap,
+        start=0,
+        end=len(text) if label != "UNCERTAIN" else 0,
+    )
+
+
 def student_view(a, p):
     d = a.data
     state = a.state
@@ -159,6 +211,17 @@ def student_view(a, p):
         language=d["language"],
         receipts=[t["receipt"] for t in d["answers"]] + [w["receipt"] for w in d["works"]],
     )
+    if state == "DIALOGUE":
+        # Public position only: no item identifier, no group and no future task.
+        view.update(step=graph.node(d["item"]), progress=graph.progress(d["answers"]))
+    if state == "DIALOGUE" and d.get("local_dialogue"):
+        approved = graph.reference()
+        view.update(
+            graph_version=approved["version"],
+            graph_digest=approved["digest"],
+            voice_trial=d.get("voice_trial", False),
+            voice_seconds=p.manifest.get("voice_seconds", 30),
+        )
     if state == "PREDICTED":
         view["practice_until"] = practice_until(d).isoformat()
     if state in ("TEST", "DIALOGUE", "PRACTICE", "REPEAT"):
@@ -167,10 +230,13 @@ def student_view(a, p):
             prompt=p.manifest["bank"]["items"][d["item"]][d["language"]],
             deadline_at=d["deadline"],
         )
-        if d["item"] == "K01":
-            choices = p.manifest["bank"]["items"]["K01"].get("choices")
+        if a.state == "TEST":
+            ordered = delivered_items(p.manifest["bank"], d["language"])
+            if d["item"] in ordered:
+                view["test"] = dict(position=ordered.index(d["item"]) + 1, total=len(ordered))
+            choices = p.manifest["bank"]["items"][d["item"]].get("choices")
             if choices:
-                view["prompt"] += "\n" + " · ".join(choices)
+                view["choices"] = choices
     if (
         "feedback" in d
         and state in ("FEEDBACK", "FOLLOWUP", "REPEAT", "MISSING", "DONE")
@@ -180,9 +246,16 @@ def student_view(a, p):
         view.update(
             **ai.tutor(p.manifest, d["feedback"], d["focus"], d["language"]),
             due=d["due"],
+            window_until=repeat_until(d).isoformat(),
             opened=bool(d.get("opened")) or p.state == "CLOSED",
         )
     return view
+
+
+def days_between(start, end):
+    if not start or not end:
+        return None
+    return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).days
 
 
 def dataset(p, people):
@@ -207,14 +280,29 @@ def dataset(p, people):
                 if d.get("absence") in ("WINDOW_CLOSED", "TIMEOUT_REPEAT")
                 else None,
                 K=d.get("prediction", {}).get("K"),
+                correct=d.get("prediction", {}).get("correct"),
+                valid=d.get("prediction", {}).get("valid"),
+                session=a.session_id is not None,
                 D=d.get("prediction", {}).get("D"),
                 practical=w.get("total"),
                 dialogue_seconds=d.get("dialogue_seconds"),
+                clarifications=sum(d["dialogue"]["clarifications"].values())
+                if "dialogue" in d
+                else None,
+                voice=bool(d.get("voice_trial")),
+                input_deviations=sum(x["type"] == "INPUT_FORMAT" for x in d.get("deviations", [])),
+                disagreements=sum(
+                    not t.get("proposal", {}).get("agreed", True) for t in d.get("answers", [])
+                ),
                 outcome=w.get("outcome"),
                 first=ratings[0]["decision"] if len(ratings) >= 1 else None,
                 second=ratings[1]["decision"] if len(ratings) >= 2 else None,
                 feedback=d.get("feedback"),
                 used=bool(d.get("opened")),
+                repeat_opened=bool(d.get("repeat_started")),
+                repeat_day=days_between(d.get("released"), d["works"][1].get("at"))
+                if len(d["works"]) > 1
+                else None,
                 repeat=d["works"][1].get("total") if len(d["works"]) > 1 else None,
             )
         )
@@ -235,16 +323,26 @@ def dataset(p, people):
         settings={k: v for k, v in p.manifest.items() if k not in {"bank", "exercises"}},
         dictionary={
             "arm": "A test / B fixed / C adaptive",
-            "K": "% valid correct",
+            "K": "100 × correct / valid; empty when no valid item or the test was not finished",
+            "correct": "correct answers to valid knowledge items",
+            "valid": "valid knowledge items of the approved set",
+            "session": "the attempt is linked to a completed exam session",
             "D": "E+A+T",
             "first": "blind 1",
             "second": "blind 2",
             "outcome": "after adjudication",
             "repeat": "day 30 score",
             "used": "material opened",
+            "feedback": "assigned recommendation: GENERAL or TARGET",
+            "repeat_opened": "the day 30 work was opened",
+            "repeat_day": "whole days from the recommendation to the submitted day 30 work",
             "missing": "prediction gap or planned omission",
             "practice_missing": "initial practice gap",
             "followup_missing": "day 30 gap",
+            "clarifications": "clarifying questions asked in the dialogue",
+            "voice": "spoken answers were enabled for the participant",
+            "input_deviations": "text answers in a voice trial (protocol deviation)",
+            "disagreements": "answers where browser and server labels differed (main branch)",
         },
     )
 
@@ -258,15 +356,15 @@ async def people(db, p):
 
 
 async def eligible(db, pr, uid):
-    if pr.manifest["mode"] != "MAIN":
-        return True
-    # A withdrawal or timeout is still a prior exposure to the pilot.
-    previous = await db.scalars(
-        select(Protocol.manifest)
-        .join(Participation, Participation.protocol == Protocol.id)
+    # A person is assigned to a group once. A withdrawal or a timeout in another protocol is
+    # still a prior exposure to the items, so a new protocol never assigns a group again.
+    previous = await db.scalar(
+        select(Participation.id)
+        .join(Protocol, Participation.protocol == Protocol.id)
         .where(Protocol.org == pr.org, Participation.student == uid, Protocol.id != pr.id)
+        .limit(1)
     )
-    return not any(m["mode"] == "PILOT" for m in previous)
+    return previous is None
 
 
 async def diagnostics(db, org):
@@ -290,6 +388,7 @@ async def home(db: DB, p: Auth, response: Response):
     who = role(p)
     uid = p.user.id
     base = dict(role=who, server_time=utc_now(), protocols=[], tasks=[])
+    local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
     if who in (OPERATOR, ADMIN):
         base["diagnostics"] = await diagnostics(db, p.organization_id)
         if "proctoring.review" in p.permissions:
@@ -307,6 +406,7 @@ async def home(db: DB, p: Auth, response: Response):
     )
     if who in (AUTHOR, ADMIN):
         base["template"] = template()
+        base["algorithm"] = ALGORITHM
         base["protocols"] = [
             dict(protocol_view(pr, uid), check=await assistant_views.checks(db, pr))
             for pr in protocols
@@ -333,6 +433,8 @@ async def home(db: DB, p: Auth, response: Response):
                         revision=pr.revision,
                         minutes=pr.manifest["minutes"],
                         mode=pr.manifest["mode"],
+                        voice_trial=pr.manifest.get("voice_trial", False),
+                        session_required=local,
                     )
                 )
             continue
@@ -422,19 +524,36 @@ async def edit(db, pr, c, p, who, uid):
     if c.action == "save":
         ensure(pr.owner == uid and who == AUTHOR and pr.state == "DRAFT")
         ensure(c.bank is not None, "BANK_REQUIRED", 422)
+        ensure(not c.voice_trial or c.mode == "PILOT", "VOICE_TRIAL_ONLY", 409)
         issues = coverage(c.bank)
         ensure(not issues["missing_slots"] and not issues["duplicate_items"], "BANK_INVALID", 422)
+        knowledge = knowledge_summary(c.bank)
+        ensure(knowledge["valid"] >= MIN_KNOWLEDGE, "KNOWLEDGE_SET_REQUIRED", 422)
         pr.manifest = dict(
             bank=c.bank,
+            # The number and the comparability of the knowledge items the reviewers approve.
+            knowledge=knowledge,
+            # Groups are drawn in blocks inside a language and an entry level; the level is
+            # the one the participant reports from the preliminary assessment.
+            allocation=dict(
+                arms=list("ABC"),
+                strata=["language", "level"],
+                level_source="REPORTED_BY_PARTICIPANT",
+                recommendation=["GENERAL", "TARGET"],
+                recommendation_strata=["arm"],
+            ),
             exercises=EXERCISES,
             threshold=c.threshold,
             minutes=c.minutes,
             practice_cutoff=5,
             mode=c.mode,
+            voice_trial=c.voice_trial,
+            voice_seconds=c.voice_seconds,
+            graph=graph.reference(),
             practice_window_days=c.practice_window_days,
-            algorithm="sql-v2",
+            algorithm=ALGORITHM,
             agents=ai.VERSION,
-            source_hash=digest([c.bank["source"], c.bank["section"], c.bank["lesson"]]),
+            source_hash=source_digest(c.bank),
             window_days=7,
             delay_days=30,
         )
@@ -458,12 +577,21 @@ async def edit(db, pr, c, p, who, uid):
                 )
     elif c.action == "publish":
         ensure(pr.owner == uid and who == AUTHOR and pr.state == "DRAFT")
-        ensure(pr.manifest.get("algorithm") == "sql-v2", "RESAVE", 409)
         pr.state = "REVIEW"
     elif c.action in ("approve", "reject"):
-        ensure(who in (ADMIN, AUTHOR) and uid != pr.owner and pr.state == "REVIEW")
+        # Frozen settings of an earlier version cannot be opened; a reviewer returns them to
+        # the author, who saves the protocol again with an approved knowledge set.
+        outdated = pr.state == "FROZEN" and pr.manifest.get("algorithm") != ALGORITHM
         ensure(
-            len(pr.reviews) < 2 and not any(r["user"] == uid for r in pr.reviews), "REVIEWED", 409
+            who in (ADMIN, AUTHOR)
+            and uid != pr.owner
+            and (pr.state == "REVIEW" or (c.action == "reject" and outdated))
+        )
+        ensure(
+            c.action == "reject"
+            or (len(pr.reviews) < 2 and not any(r["user"] == uid for r in pr.reviews)),
+            "REVIEWED",
+            409,
         )
         if c.action == "reject":
             pr.state = "DRAFT"
@@ -512,6 +640,9 @@ async def edit(db, pr, c, p, who, uid):
         pr.state = "CLOSED"
     else:
         ensure(False)
+    if c.action in ("publish", "approve", "freeze", "open"):
+        # Settings saved by an earlier version carry no approved knowledge set.
+        ensure(pr.manifest.get("algorithm") == ALGORITHM, "RESAVE", 409)
     if c.action in ("publish", "approve", "freeze"):
         ensure(not ai.inspect_bank(pr.manifest["bank"]), "AGENT_ISSUES", 409)
         check = await assistant_views.checks(db, pr)
@@ -526,13 +657,27 @@ async def enroll(db, pr, c, p):
     ensure(await eligible(db, pr, p.user.id), "PILOT_PARTICIPANT")
     version(c, pr.version)
     ensure(c.consent, "CONSENT_REQUIRED", 422)
-    if c.session_id:
-        session = await owned_session(db, c.session_id, p)
-        ensure(session.status == "COMPLETED", "SESSION_PENDING", 409)
+    local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
+    ensure(not local or c.session_id, "EXAM_SESSION_REQUIRED", 422)
     rows = await people(db, pr)
     for a in rows:
         if a.student == p.user.id:
+            # The group is assigned once: a repeated request returns the same attempt.
             return a
+    if c.session_id:
+        session = await owned_session(db, c.session_id, p)
+        ensure(not local or session.processing_profile == "LOCAL_ONLY", "POLICY_CONFLICT", 409)
+        ensure(session.status == "COMPLETED", "SESSION_PENDING", 409)
+        # One exam session backs one study attempt.
+        ensure(
+            not await db.scalar(
+                select(Participation.id).where(Participation.session_id == c.session_id).limit(1)
+            ),
+            "SESSION_LINKED",
+            409,
+        )
+    ordered = delivered_items(pr.manifest["bank"], c.language)
+    ensure(ordered, "KNOWLEDGE_SET_REQUIRED", 409)
     prior = sorted(
         [a.data for a in rows if a.data["language"] == c.language and a.data["level"] == c.level],
         key=lambda x: x["position"],
@@ -543,12 +688,16 @@ async def enroll(db, pr, c, p):
         arm=block([x["arm"] for x in prior], "ABC"),
         position=len(prior) + 1,
         consent_at=utc_now().isoformat(),
+        local_dialogue=local or pr.manifest.get("voice_trial", False),
+        # Voice needs the protocol's trial and the participant's own consent.
+        voice_trial=pr.manifest.get("voice_trial", False) and c.voice_consent,
+        voice_consent_at=utc_now().isoformat() if c.voice_consent else None,
         practice_window_days=pr.manifest.get("practice_window_days", 7),
         answers=[],
         works=[],
     )
     stamp(d, pr.manifest["minutes"])
-    turn(d, "K01")
+    turn(d, ordered[0])
     a = Participation(
         id=uuid_str(),
         protocol=pr.id,
@@ -567,8 +716,32 @@ def answer(a, d, c, pr, rid):
     text = c.text.strip()
     ensure(text, "EMPTY", 422)
     item = d["item"]
-    signal = ai.classify(text, item) if item != "K01" else None
+    testing = a.state == "TEST"
+    choices = pr.manifest["bank"]["items"][item].get("choices") if testing else None
+    # A closed question takes one of its options: a typo is not a knowledge error.
+    ensure(not choices or any(matches_key(text, x) for x in choices), "CHOICE_REQUIRED", 422)
+    voice = not testing and bool(d.get("voice_trial"))
+    ensure(c.answer_method == "TEXT" or voice, "VOICE_TRIAL_ONLY", 409)
+    proposal = None
+    agreed = True
+    if not testing and d.get("local_dialogue"):
+        proposal = c.branch
+        ensure(proposal is not None, "LOCAL_BRANCH_REQUIRED", 422)
+        # The protocol froze one graph; a protocol saved before the graph existed uses this one.
+        ensure(
+            pr.manifest.get("graph", graph.reference()) == graph.reference(), "GRAPH_CHANGED", 409
+        )
+        ensure(proposal.version == graph.VERSION, "GRAPH_VERSION_MISMATCH", 409)
+        permitted = graph.step(graph.node(item)["kind"], proposal.label)
+        ensure(proposal.step == permitted, "INVALID_TRANSITION", 409)
+        # The same signals on the confirmed text. A disagreement is an uncertainty:
+        # the participant takes the main branch.
+        agreed = graph.classify(text) == proposal.label
+        signal = local_signal(proposal.label if agreed else graph.DEFAULT, text)
+    else:
+        signal = None if testing else ai.classify(text, item)
     result = signal["label"] if signal else None
+    now = utc_now().isoformat()
     d["answers"].append(
         dict(
             item=item,
@@ -576,16 +749,31 @@ def answer(a, d, c, pr, rid):
             receipt=rid,
             turn_id=d["turn"],
             label=result,
-            at=utc_now().isoformat(),
-            classifier=ai.VERSION,
+            at=now,
+            classifier=graph.VERSION if proposal else ai.VERSION,
+            method=c.answer_method,
             fallback=result == "UNCERTAIN",
         )
     )
-    if item == "K01":
+    if proposal:
+        d["answers"][-1]["proposal"] = dict(label=proposal.label, step=proposal.step, agreed=agreed)
+    if voice and c.answer_method != "VOICE_CONFIRMED":
+        # A text answer in a voice trial changes the input format: a protocol deviation.
+        d.setdefault("deviations", []).append(
+            dict(type="INPUT_FORMAT", item=item, method=c.answer_method, at=now)
+        )
+    if testing:
+        bank = pr.manifest["bank"]
+        ordered = delivered_items(bank, d["language"])
+        index = ordered.index(item) + 1 if item in ordered else len(ordered)
+        if index < len(ordered):
+            turn(d, ordered[index])
+            return
+        # K = 100 × correct / valid over the approved set; every item counts once.
+        d["correct"], d["valid"] = knowledge_score(bank, d["language"], d["answers"])
         d["test_at"] = utc_now().isoformat()
-        d["correct"] = int(matches_key(text, pr.manifest["bank"]["items"][item]["key"]))
         if d["arm"] == "A":
-            d["prediction"] = predict("A", d["correct"], 1, None, pr.manifest["threshold"])
+            d["prediction"] = predict("A", d["correct"], d["valid"], None, pr.manifest["threshold"])
             d["locked"] = utc_now().isoformat()
             a.state = "PREDICTED"
             return
@@ -599,7 +787,13 @@ def answer(a, d, c, pr, rid):
         step["remaining_time"] = max(
             0, int((datetime.fromisoformat(d["deadline"]) - utc_now()).total_seconds())
         )
+        if proposal:
+            step["graph_version"] = graph.VERSION
+            if not agreed:
+                step["reason_code"] = "DISAGREEMENT"
         d["answers"][-1].update(analysis=signal, route=step)
+        # Mandatory E, A, T actions and clarifications: counters of the study dialogue only.
+        d["dialogue"] = graph.progress(d["answers"])
         nxt = step["next_item_id"]
     if nxt:
         turn(d, nxt)
@@ -630,7 +824,9 @@ def score(a, d, c, pr, uid):
     d.setdefault("scores", []).append(entry)
     if c.action == "score":
         d["scorer"] = uid
-        d["prediction"] = predict(d["arm"], d["correct"], 1, c.scores, pr.manifest["threshold"])
+        d["prediction"] = predict(
+            d["arm"], d.get("correct", 0), d.get("valid", 0), c.scores, pr.manifest["threshold"]
+        )
         d["locked"] = entry["at"]
         a.state = "PREDICTED"
 
@@ -669,17 +865,14 @@ async def practice(db, pr, a, d, c, rid):
     if c.action == "start":
         ensure(a.state in ("PREDICTED", "FOLLOWUP") and "locked" in d, "NOT_PREDICTED", 409)
         repeat = a.state == "FOLLOWUP"
-        if repeat:
-            ensure(utc_now() < datetime.fromisoformat(d["due"]) + timedelta(days=7), "EXPIRED", 409)
-        else:
-            ensure(utc_now() < practice_until(d), "EXPIRED", 409)
+        ensure(utc_now() < (repeat_until(d) if repeat else practice_until(d)), "EXPIRED", 409)
         a.state = "REPEAT" if repeat else "PRACTICE"
         turn(d, "F01" if repeat else "P01")
         stamp(d, pr.manifest["minutes"])
+        # When the work was opened: the practice, and the new work on day 30.
+        d["repeat_started" if repeat else "practice_started"] = utc_now().isoformat()
         if repeat:
-            d["deadline"] = min(
-                d["deadline"], (datetime.fromisoformat(d["due"]) + timedelta(days=7)).isoformat()
-            )
+            d["deadline"] = min(d["deadline"], repeat_until(d).isoformat())
         return
     ensure(a.state in ("PRACTICE", "REPEAT") and c.turn_id == d["turn"], "STEP_CHANGED", 409)
     cleaned = clean_sql(c.text)
@@ -691,6 +884,7 @@ async def practice(db, pr, a, d, c, rid):
             clean=cleaned,
             code=uuid_str(),
             receipt=rid,
+            at=utc_now().isoformat(),
             ratings=[],
             experts=[],
             expert_versions={},
@@ -744,7 +938,8 @@ async def release(db, pr, a, d):
         feedback=mode,
         feedback_pos=len(previous) + 1,
         released=now.isoformat(),
-        due=(now + timedelta(days=30)).isoformat(),
+        due=(now + timedelta(days=pr.manifest.get("delay_days", 30))).isoformat(),
+        window_days=pr.manifest.get("window_days", 7),
         focus="R"
         if min(totals) == 2 * len(d["works"][0]["ratings"])
         else "EAT"[totals.index(min(totals))],
@@ -906,7 +1101,15 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
     if c.action != "save":
         ensure(
             not c.model_fields_set.intersection(
-                {"threshold", "minutes", "bank", "mode", "practice_window_days"}
+                {
+                    "threshold",
+                    "minutes",
+                    "bank",
+                    "mode",
+                    "practice_window_days",
+                    "voice_trial",
+                    "voice_seconds",
+                }
             ),
             "DRAFT_ONLY",
             422,
@@ -915,7 +1118,18 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
     await db.scalar(select(Organization.id).where(Organization.id == org).with_for_update())
     # Preserve keys of previously queued v1 commands that omit draft settings.
     fingerprint = digest(
-        c.model_dump(exclude={"mode", "practice_window_days"} - c.model_fields_set)
+        c.model_dump(
+            exclude={
+                "mode",
+                "practice_window_days",
+                "voice_trial",
+                "voice_seconds",
+                "voice_consent",
+                "branch",
+                "answer_method",
+            }
+            - c.model_fields_set
+        )
     )
     prior = await db.scalar(
         select(CommandRecord).where(
@@ -1006,9 +1220,9 @@ async def technical(t: Technical, db: DB, p: Auth):
 
 
 class StorageNotice(Strict):
-    reason: Literal["STORAGE_UNAVAILABLE", "CAMERA_DENIED", "CAMERA_UNAVAILABLE"] = (
-        "STORAGE_UNAVAILABLE"
-    )
+    reason: Literal[
+        "STORAGE_UNAVAILABLE", "CAMERA_DENIED", "CAMERA_UNAVAILABLE", "VOICE_UNAVAILABLE"
+    ] = "STORAGE_UNAVAILABLE"
     idempotency_key: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
     expected_version: int = Field(ge=1)
     target: str = Field(max_length=36)

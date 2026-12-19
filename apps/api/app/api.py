@@ -7,12 +7,14 @@ from typing import Any
 import urllib3
 from fastapi import APIRouter, Depends, Response, status
 from minio import Minio
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import metrics
 from app.config import get_settings
 from app.db import engine
 from app.evidence_storage import EvidenceStorage, MinioEvidenceStorage, get_evidence_storage
+from app.processing_policy import POLICY_VERSIONS
 from app.redis_client import get_redis
 from app.schemas import DependencyState, HealthResponse, ReadinessResponse
 from app.timeutils import utc_now
@@ -27,6 +29,20 @@ PROBE_TIMEOUT_SECONDS = 2.0
 _probe_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ready-minio")
 _probe_running = threading.Lock()
 _probe_client: Minio | None = None
+
+
+class ProcessingPolicyResponse(BaseModel):
+    """Профиль обработки этого origin. Браузер читает его до входа и до любых разрешений."""
+
+    profile: str
+    policy_version: str
+
+
+@router.get("/processing-policy", response_model=ProcessingPolicyResponse, tags=["system"])
+async def processing_policy(response: Response) -> ProcessingPolicyResponse:
+    response.headers["Cache-Control"] = "no-store"
+    profile = get_settings().processing_profile
+    return ProcessingPolicyResponse(profile=profile, policy_version=POLICY_VERSIONS[profile])
 
 
 @router.get("/health", response_model=HealthResponse, tags=["system"])

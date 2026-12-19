@@ -11,6 +11,7 @@ from app.appeals_api import router as appeals_router
 from app.auth_api import router as auth_router
 from app.config import get_settings
 from app.db import engine
+from app.device_enrollment_api import router as device_enrollment_router
 from app.directory_api import router as directory_router
 from app.exam_api import router as exam_router
 from app.exam_retake_api import router as exam_retake_router
@@ -25,11 +26,16 @@ from app.live_view_api import router as live_view_router
 from app.lms_api import router as lms_router
 from app.media_api import router as media_router
 from app.media_presign_api import router as media_presign_router
-from app.middleware import CorrelationIdMiddleware, LargeBodyAuthMiddleware
+from app.middleware import (
+    CorrelationIdMiddleware,
+    LargeBodyAuthMiddleware,
+    LocalOnlyMediaMiddleware,
+)
 from app.monitoring_api import router as monitoring_router
 from app.observability import setup_observability
 from app.policies_api import router as policies_router
 from app.post_test import router as post_test_router
+from app.processing_policy import ensure_deployment_compatible
 from app.proctor_live_api import router as proctor_live_router
 from app.proctoring_api import router as proctoring_router
 from app.question_api import router as question_router
@@ -44,6 +50,8 @@ from app.session_runtime_api import router as session_runtime_router
 from app.studies.api import router as studies_router
 
 settings = get_settings()
+# A LOCAL_ONLY origin with recording or Live View enabled must not serve a single request.
+ensure_deployment_compatible(settings)
 
 
 @asynccontextmanager
@@ -77,6 +85,7 @@ if settings.post_test_enabled:
 if settings.studies_active:
     app.include_router(studies_router, prefix=settings.api_prefix)
 app.add_middleware(LargeBodyAuthMiddleware)
+app.add_middleware(LocalOnlyMediaMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
 for api_router in (
     router,
@@ -93,6 +102,7 @@ for api_router in (
     session_reopen_router,
     exam_retake_router,
     identity_router,
+    device_enrollment_router,
     face_router,
     grading_router,
     proctoring_router,

@@ -34,6 +34,7 @@ import {
   withTimeout,
   type ErrorBody,
 } from "./lib/apiCore";
+import { isolateLocalOrigin } from "./proctoring/storageScope";
 
 export { ApiError, DEFAULT_TIMEOUT_MS, isAbortError, requestTimeoutMs, toApiError } from "./lib/apiCore";
 
@@ -73,6 +74,8 @@ export interface User {
   /** Reference face photo is saved / required for the user's roles. */
   face_enrolled?: boolean;
   face_required?: boolean;
+  /** Профиль обработки организации (только `/auth/me`): LOCAL_ONLY — медиа обрабатываются на устройстве. */
+  processing_profile?: string | null;
   groups?: UserGroupRef[];
   last_login_at?: string | null;
 }
@@ -381,6 +384,8 @@ async function postAuth(path: string, body: unknown): Promise<Response> {
 function acceptTokens(tokens: TokenResponse, response?: Response): LoginResult {
   clearPendingLogout();
   setAccess(tokens, response);
+  // План, P0-03: при входе на origin LOCAL_ONLY фоновые операции прежних версий исключаются.
+  void isolateLocalOrigin();
   broadcastAuth({ type: "login", sub: accessSubject });
   return { status: "authenticated", setupRequired };
 }

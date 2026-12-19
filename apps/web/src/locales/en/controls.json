@@ -18,6 +18,15 @@
     "undo": "Discard changes",
     "reset": "Load defaults",
     "saved": "Settings saved",
-    "sections": "System sections"
+    "sections": "System sections",
+    "processing": {
+      "title": "Processing of proctoring signals",
+      "profile": "Processing profile",
+      "SERVER_ASSISTED": "Server assisted: snapshots, clips, recording and proctor video",
+      "LOCAL_ONLY": "On the student's device only (LOCAL_ONLY)",
+      "hint": "With LOCAL_ONLY the camera, microphone, screen and biometrics are processed on the student's device. The server receives the event journal and the learning answers. Attempts already started keep their profile.",
+      "blocked": "LOCAL_ONLY is unavailable while the server has these enabled: {{settings}}.",
+      "fixed": "This address of the system works in LOCAL_ONLY only. It cannot be changed here."
+    }
   }
 }

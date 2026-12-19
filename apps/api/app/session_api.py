@@ -3,6 +3,9 @@
 Согласие, проверка системы и старт — ``app.session_lifecycle_api``; ответы и файлы ответов —
 ``app.session_answers_api``; оба роутера подключены к ``router`` этого модуля."""
 
+import hashlib
+import json
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -39,6 +42,7 @@ from app.models import (
     uuid_str,
 )
 from app.organization_settings import read_controls
+from app.processing_policy import freeze_attempt_policy
 from app.schemas import (
     ActiveSessionSummary,
     AnswerResponse,
@@ -203,6 +207,10 @@ async def create_session(
     if get_settings().controls_active:
         controls = await read_controls(db, principal.organization_id)
         snapshot["monitoring"] = controls.monitoring.model_dump()
+    # The profile is frozen here, before the equipment check: later changes of the organization
+    # settings never touch this attempt. An unknown profile or a conflict stops the launch.
+    profile = principal.processing_profile
+    version = freeze_attempt_policy(profile, snapshot)
     session = ExamSession(
         id=session_id,
         organization_id=principal.organization_id,
@@ -212,6 +220,11 @@ async def create_session(
         attempt_number=attempt_number,
         status=SessionStatus.CREATED,
         policy_snapshot=snapshot,
+        processing_profile=profile,
+        policy_version=version,
+        config_hash=hashlib.sha256(
+            json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest(),
         selected_question_ids=selected,
     )
     db.add(session)

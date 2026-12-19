@@ -1,0 +1,15 @@
+{
+  "processingPolicy": {
+    "unavailable": "Could not confirm the processing policy. Check your connection.",
+    "lostTitle": "The data processing policy is not confirmed.",
+    "lost": "The camera and microphone are closed and nothing is being sent. Check the connection and retry: the attempt continues in the mode it was started in.",
+    "retry": "Retry"
+  },
+  "errors": {
+    "codes": {
+      "POLICY_CONFLICT": "The processing profile conflicts with recording or proctor video. Contact the administrator.",
+      "POLICY_UNKNOWN": "This version of the system does not support the processing profile. The exam was not started.",
+      "MEDIA_DISABLED": "Sending photos, video and audio is disabled by the processing policy."
+    }
+  }
+}

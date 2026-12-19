@@ -1686,6 +1686,9 @@
           },
           "oral": {
             "$ref": "#/components/schemas/Oral"
+          },
+          "processing": {
+            "$ref": "#/components/schemas/Processing"
           }
         },
         "title": "Controls",
@@ -2013,6 +2016,197 @@
           "browser"
         ],
         "title": "DetectorFlagsResponse",
+        "type": "object"
+      },
+      "DeviceEnrollmentConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "DeviceEnrollmentConfirm",
+        "type": "object"
+      },
+      "DeviceEnrollmentCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "model_version": {
+            "const": "identity-1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "public_key": {
+            "maxLength": 200,
+            "minLength": 100,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key",
+          "model_version"
+        ],
+        "title": "DeviceEnrollmentCreate",
+        "type": "object"
+      },
+      "DeviceEnrollmentCreated": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "code_expires_at": {
+            "format": "date-time",
+            "title": "Code Expires At",
+            "type": "string"
+          },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_fingerprint": {
+            "title": "Key Fingerprint",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "key_fingerprint",
+          "model_version",
+          "created_at",
+          "code",
+          "code_expires_at"
+        ],
+        "title": "DeviceEnrollmentCreated",
+        "type": "object"
+      },
+      "DeviceEnrollmentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceEnrollmentResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "local_only": {
+            "title": "Local Only",
+            "type": "boolean"
+          },
+          "ttl_days": {
+            "title": "Ttl Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "ttl_days",
+          "local_only"
+        ],
+        "title": "DeviceEnrollmentList",
+        "type": "object"
+      },
+      "DeviceEnrollmentResponse": {
+        "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "key_fingerprint": {
+            "title": "Key Fingerprint",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "key_fingerprint",
+          "model_version",
+          "created_at"
+        ],
+        "title": "DeviceEnrollmentResponse",
         "type": "object"
       },
       "DirectoryStatusResponse": {
@@ -5557,6 +5751,21 @@
         "title": "IdentityStatusResponse",
         "type": "object"
       },
+      "InPersonConfirm": {
+        "additionalProperties": false,
+        "properties": {
+          "document_checked": {
+            "const": true,
+            "title": "Document Checked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "document_checked"
+        ],
+        "title": "InPersonConfirm",
+        "type": "object"
+      },
       "IncidentAppealRequest": {
         "properties": {
           "rationale": {
@@ -6302,6 +6511,17 @@
       },
       "LifecycleResponse": {
         "properties": {
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "identity_decision": {
             "anyOf": [
               {
@@ -6317,6 +6537,28 @@
               }
             ],
             "title": "Identity Decision"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "server_deadline": {
             "anyOf": [
@@ -7176,6 +7418,188 @@
           "full_name"
         ],
         "title": "LmsUserIn",
+        "type": "object"
+      },
+      "LocalChallengeResponse": {
+        "properties": {
+          "challenge": {
+            "title": "Challenge",
+            "type": "string"
+          },
+          "enrollments": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceEnrollmentResponse"
+            },
+            "title": "Enrollments",
+            "type": "array"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "challenge",
+          "expires_in",
+          "enrollments"
+        ],
+        "title": "LocalChallengeResponse",
+        "type": "object"
+      },
+      "LocalEventInput": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "maxLength": 14,
+            "pattern": "^evt-[1-9][0-9]{0,9}$",
+            "title": "Client Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "maximum": 86400000.0,
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "event_type": {
+            "enum": [
+              "FACE_MISSING",
+              "MULTIPLE_FACES",
+              "IDENTITY_MISMATCH",
+              "HEAD_AWAY",
+              "TAB_HIDDEN",
+              "WINDOW_BLUR",
+              "FULLSCREEN_EXIT",
+              "SCREEN_SHARE_STOP",
+              "SCREEN_TRACK_ENDED",
+              "CAMERA_LOST",
+              "MIC_LOST",
+              "COPY_PASTE",
+              "NETWORK_LOST",
+              "PHONE_DETECTED",
+              "BOOK_PAPER_DETECTED",
+              "VOICE_ACTIVITY",
+              "MULTIPLE_SPEAKERS"
+            ],
+            "title": "Event Type",
+            "type": "string"
+          },
+          "model_version": {
+            "enum": [
+              "browser-1",
+              "face-1",
+              "identity-1",
+              "obj-1",
+              "audio-1"
+            ],
+            "title": "Model Version",
+            "type": "string"
+          },
+          "offset_ms": {
+            "maximum": 604800000.0,
+            "minimum": 0.0,
+            "title": "Offset Ms",
+            "type": "integer"
+          },
+          "policy_version": {
+            "const": "local-1",
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "seq": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Seq",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "client_id",
+          "seq",
+          "event_type",
+          "offset_ms",
+          "duration_ms",
+          "model_version",
+          "policy_version"
+        ],
+        "title": "LocalEventInput",
+        "type": "object"
+      },
+      "LocalIdentityConfirmationResponse": {
+        "properties": {
+          "confirmed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed By"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "enrollment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enrollment Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "method",
+          "created_at"
+        ],
+        "title": "LocalIdentityConfirmationResponse",
+        "type": "object"
+      },
+      "LocalIdentityRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "challenge": {
+            "maxLength": 1024,
+            "minLength": 20,
+            "title": "Challenge",
+            "type": "string"
+          },
+          "enrollment_id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Enrollment Id",
+            "type": "string"
+          },
+          "signature": {
+            "maxLength": 88,
+            "minLength": 86,
+            "pattern": "^[A-Za-z0-9_-]+=*$",
+            "title": "Signature",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enrollment_id",
+          "challenge",
+          "signature"
+        ],
+        "title": "LocalIdentityRequest",
         "type": "object"
       },
       "LoginRequest": {
@@ -8053,6 +8477,41 @@
         "title": "PolicyResponse",
         "type": "object"
       },
+      "Processing": {
+        "additionalProperties": false,
+        "description": "Where proctoring signals are processed. LOCAL_ONLY: on the student's device only.",
+        "properties": {
+          "profile": {
+            "enum": [
+              "SERVER_ASSISTED",
+              "LOCAL_ONLY"
+            ],
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "title": "Processing",
+        "type": "object"
+      },
+      "ProcessingPolicyResponse": {
+        "description": "Профиль обработки этого origin. Браузер читает его до входа и до любых разрешений.",
+        "properties": {
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile",
+          "policy_version"
+        ],
+        "title": "ProcessingPolicyResponse",
+        "type": "object"
+      },
       "ProctorLiveResponse": {
         "properties": {
           "exams": {
@@ -8168,6 +8627,17 @@
             "title": "Allow Copy Paste",
             "type": "boolean"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "detectors": {
             "$ref": "#/components/schemas/DetectorFlagsResponse"
           },
@@ -8230,6 +8700,21 @@
             ],
             "title": "Offline Terminate Minutes"
           },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "title": "Processing Profile",
+            "type": "string"
+          },
           "recording_video_bps": {
             "anyOf": [
               {
@@ -8248,6 +8733,7 @@
         },
         "required": [
           "mode",
+          "processing_profile",
           "detectors",
           "require_fullscreen",
           "allow_copy_paste"
@@ -10231,6 +10717,17 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10262,6 +10759,28 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "proctoring": {
             "$ref": "#/components/schemas/ProctoringBlockResponse"
@@ -10579,6 +11098,11 @@
           "open_incidents": {
             "title": "Open Incidents",
             "type": "integer"
+          },
+          "processing_profile": {
+            "default": "SERVER_ASSISTED",
+            "title": "Processing Profile",
+            "type": "string"
           },
           "proctoring_mode": {
             "default": "HYBRID",
@@ -10970,6 +11494,17 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -10993,6 +11528,28 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "score_earned": {
             "anyOf": [
@@ -11158,9 +11715,42 @@
             "title": "Answer Versions",
             "type": "object"
           },
+          "config_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config Hash"
+          },
           "last_confirmed_event_sequence": {
             "title": "Last Confirmed Event Sequence",
             "type": "integer"
+          },
+          "policy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Policy Version"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "server_deadline": {
             "anyOf": [
@@ -11178,6 +11768,18 @@
             "format": "date-time",
             "title": "Server Time",
             "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "$ref": "#/components/schemas/SessionStatus"
@@ -12570,6 +13172,17 @@
             "title": "Permissions",
             "type": "array"
           },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
+          },
           "relaxed_dev_password": {
             "default": false,
             "title": "Relaxed Dev Password",
@@ -12752,6 +13365,117 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/account/device-enrollments": {
+      "get": {
+        "operationId": "my_device_enrollments_api_v1_account_device_enrollments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceEnrollmentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My Device Enrollments",
+        "tags": [
+          "device-enrollment"
+        ]
+      },
+      "post": {
+        "description": "Регистрирует устройство: сохраняется открытый ключ, шаблон лица остаётся в браузере.",
+        "operationId": "enroll_device_api_v1_account_device_enrollments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceEnrollmentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceEnrollmentCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enroll Device",
+        "tags": [
+          "device-enrollment"
+        ]
+      }
+    },
+    "/api/v1/account/device-enrollments/{enrollment_id}": {
+      "delete": {
+        "operationId": "forget_device_api_v1_account_device_enrollments__enrollment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Forget Device",
+        "tags": [
+          "device-enrollment"
+        ]
+      }
+    },
     "/api/v1/account/face-reference": {
       "get": {
         "operationId": "face_reference_status_api_v1_account_face_reference_get",
@@ -13241,6 +13965,46 @@
         "summary": "List Audit Logs",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/device-enrollments/{enrollment_id}/revoke": {
+      "post": {
+        "operationId": "revoke_device_api_v1_admin_device_enrollments__enrollment_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "enrollment_id",
+            "required": true,
+            "schema": {
+              "title": "Enrollment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Device",
+        "tags": [
+          "device-enrollment"
         ]
       }
     },
@@ -14365,6 +15129,111 @@
         "summary": "Update User",
         "tags": [
           "administration"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/device-enrollments": {
+      "get": {
+        "operationId": "user_device_enrollments_api_v1_admin_users__user_id__device_enrollments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceEnrollmentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "User Device Enrollments",
+        "tags": [
+          "device-enrollment"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/device-enrollments/confirm": {
+      "post": {
+        "description": "Сотрудник очно проверил документ и вводит код с устройства студента.",
+        "operationId": "confirm_device_api_v1_admin_users__user_id__device_enrollments_confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceEnrollmentConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceEnrollmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Device",
+        "tags": [
+          "device-enrollment"
         ]
       }
     },
@@ -18900,6 +19769,27 @@
         ]
       }
     },
+    "/api/v1/processing-policy": {
+      "get": {
+        "operationId": "processing_policy_api_v1_processing_policy_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Processing Policy",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/proctor/live": {
       "get": {
         "operationId": "proctor_live_api_v1_proctor_live_get",
@@ -21230,7 +22120,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EventBatchRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LocalEventInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EventBatchRequest"
+                  }
+                ],
+                "title": "Payload"
               }
             }
           },
@@ -21843,6 +22741,219 @@
         "summary": "Review Identity Check",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-local": {
+      "get": {
+        "operationId": "local_identity_confirmations_api_v1_sessions__session_id__identity_local_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalIdentityConfirmationResponse"
+                  },
+                  "title": "Response Local Identity Confirmations Api V1 Sessions  Session Id  Identity Local Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Local Identity Confirmations",
+        "tags": [
+          "device-enrollment"
+        ]
+      },
+      "post": {
+        "description": "Сверка прошла на устройстве: сервер проверяет регистрацию и подпись ключа устройства.\n\nИзображение, признаки лица и величина сходства не принимаются. Подпись подтверждает\nустройство, а локальная сверка — непрерывность присутствия того, кто был проверен очно.",
+        "operationId": "local_identity_api_v1_sessions__session_id__identity_local_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalIdentityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecycleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Local Identity",
+        "tags": [
+          "device-enrollment"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-local/challenge": {
+      "post": {
+        "description": "Одноразовый вызов для подписи ключом устройства и действующие регистрации студента.",
+        "operationId": "local_identity_challenge_api_v1_sessions__session_id__identity_local_challenge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Local Identity Challenge",
+        "tags": [
+          "device-enrollment"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-local/in-person": {
+      "post": {
+        "description": "Утверждённая альтернатива: сотрудник проверил документ студента очно.",
+        "operationId": "in_person_identity_api_v1_sessions__session_id__identity_local_in_person_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InPersonConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifecycleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "In Person Identity",
+        "tags": [
+          "device-enrollment"
         ]
       }
     },

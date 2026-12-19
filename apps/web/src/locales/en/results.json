@@ -2,7 +2,7 @@
   "results": {
     "postTest": {
       "spoken": "Spoken answer",
-      "privacy": "Up to {{seconds}} seconds. The server transcribes without storing audio. Only the text you confirm is saved.",
+      "privacy": "Up to {{seconds}} seconds. Speech is recognized on this device. Review and edit the text before sending.",
       "handsFree": "Start recording automatically after each question is read aloud",
       "opening": "Allow microphone access in your browser.",
       "recording": "Recording. Speak now",
@@ -33,7 +33,26 @@
       "audioError": "Audio is unavailable. You can read the question instead.",
       "changed": "This attempt has changed. Open it again.",
       "collapse": "Collapse",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "check": "Check the microphone and recognition",
+      "checkIntro": "Before the first spoken answer the device checks its memory, the recognition model, the microphone and the processing time. The test recording is not saved and is not sent anywhere.",
+      "checking": "Checking the device…",
+      "checkAgain": "Check again",
+      "checkPassed": "The device is ready: the test recognition took {{seconds}} s.",
+      "textOnly": "Voice input is not available on this device. Type your answer.",
+      "useText": "Type your answer in the field below.",
+      "typed": "Typed answer",
+      "problem": {
+        "LOW_MEMORY": "The device does not have enough memory for the recognition model.",
+        "MODEL_UNAVAILABLE": "The recognition model did not load. Check the connection.",
+        "MODEL_INTEGRITY": "The recognition model file is damaged. Tell the organizer.",
+        "RUNTIME_UNAVAILABLE": "The browser could not start recognition: not enough memory or no WebAssembly support.",
+        "RECOGNITION_FAILED": "The test recognition failed.",
+        "RECOGNITION_SLOW": "Recognition is too slow on this device.",
+        "MICROPHONE_DENIED": "Microphone access is blocked in the browser.",
+        "MICROPHONE_UNAVAILABLE": "No microphone was found, or another program is using it.",
+        "MICROPHONE_SILENT": "The microphone sends no sound. Check that it is not muted."
+      }
     },
     "eyebrow": "Student area",
     "title": "My results",
@@ -52,7 +71,7 @@
     },
     "none": "Your attempts will appear here once an exam starts.",
     "noneTitle": "No attempts yet",
-    "privacy": "Automatic proctoring signals do not affect your score: a person reviews any disputed episode, and confirmed incidents can be appealed.",
+    "privacy": "Up to {{seconds}} seconds. Speech is recognized on this device. Review and edit the text before sending.",
     "review": {
       "open": "Review answers",
       "close": "Hide review",

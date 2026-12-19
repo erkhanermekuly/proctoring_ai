@@ -14,6 +14,11 @@ def practice_until(data):
     )
 
 
+def repeat_until(data):
+    """End of the window for the day-30 work: the due date plus the protocol's window."""
+    return datetime.fromisoformat(data["due"]) + timedelta(days=data.get("window_days", 7))
+
+
 def advance(row, now):
     d = row.data
     if row.state in ("TEST", "DIALOGUE", "PRACTICE", "REPEAT") and now >= datetime.fromisoformat(
@@ -21,14 +26,17 @@ def advance(row, now):
     ):
         reason = "TIMEOUT_" + row.state
         if row.state in ("TEST", "DIALOGUE"):
-            correct = d.get("correct")
+            # K exists only for a finished test: part of the set is not the approved set.
+            finished = row.state == "DIALOGUE"
+            correct = d.get("correct") if finished else None
+            valid = d.get("valid") if finished else None
             prediction = dict(
                 decision=None,
                 missing=reason,
                 D=None,
-                K=100 * correct if correct is not None else None,
+                K=100 * correct / valid if correct is not None and valid else None,
                 correct=correct,
-                valid=int(correct is not None),
+                valid=valid,
             )
             row.data = {**d, "prediction": prediction, "locked": now.isoformat()}
             row.state = "PREDICTED"
@@ -40,7 +48,7 @@ def advance(row, now):
         row.data = {**d, "absence": "PRACTICE_NOT_STARTED"}
     elif row.state in ("FEEDBACK", "FOLLOWUP", "REPEAT"):
         due = datetime.fromisoformat(d["due"])
-        if now >= due + timedelta(days=7):
+        if now >= repeat_until(d):
             row.state = "MISSING"
             row.data = {**d, "absence": "WINDOW_CLOSED"}
         elif row.state == "FEEDBACK" and now >= due:

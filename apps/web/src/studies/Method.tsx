@@ -1,6 +1,19 @@
 import { useState } from "react";
 import { AuthorAssistant } from "./Assistants";
 import { useCopy } from "./copy";
+import {
+  FOCI,
+  MIN_KNOWLEDGE,
+  addKnowledgeItem,
+  duplicateTexts,
+  isKnowledge,
+  knowledgeCodes,
+  knowledgeSummary,
+  missingFields,
+  normalizeBank,
+  reference,
+  removeKnowledgeItem,
+} from "./knowledgeSet";
 import type { Bank, Protocol, Send, Pair } from "./types";
 
 export function Method({
@@ -9,6 +22,7 @@ export function Method({
   allowMain,
   initial,
   editable,
+  algorithm,
   send,
 }: {
   record?: Protocol;
@@ -16,6 +30,8 @@ export function Method({
   allowMain?: boolean;
   initial: Bank;
   editable: boolean;
+  /** Текущая версия настроек протокола на сервере. */
+  algorithm?: string;
   send: Send;
 }) {
   const t = useCopy();
@@ -25,27 +41,23 @@ export function Method({
   const [threshold, k] = useState(source?.threshold ?? 70);
   const [minutes, time] = useState(source?.minutes ?? 15);
   const [mode, setMode] = useState(source?.mode ?? "PILOT");
+  const [voice, setVoice] = useState(source?.voice_trial ?? false);
+  const [voiceSeconds, setVoiceSeconds] = useState(source?.voice_seconds ?? 30);
   const [days, setDays] = useState(source?.practice_window_days ?? 7);
-  const item = bank.items[slot];
+  const item = bank.items[slot] ?? bank.items.E01;
   const update = (fn: (next: Bank) => void) => {
     const next = structuredClone(bank);
     fn(next);
     set(next);
   };
-  const seen = new Map<string, string>(),
-    duplicate: string[] = [];
-  const missing: string[] = [];
-  for (const [id, it] of Object.entries(bank.items))
-    for (const key of ["ru", "kk", "family"] as const) {
-      const v = it[key]
-        .normalize("NFKC")
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]/gu, "");
-      if (!v) missing.push(id + "." + key);
-      const token = key + ":" + v;
-      if (seen.has(token)) duplicate.push(seen.get(token) + " / " + id + " · " + key);
-      seen.set(token, id);
-    }
+  const duplicate = duplicateTexts(bank);
+  const missing = missingFields(bank);
+  const summary = knowledgeSummary(bank);
+  const outdated = !!record && !!algorithm && record.algorithm !== algorithm;
+  const spread = (values: Record<string, number>) =>
+    Object.entries(values)
+      .map(([name, n]) => name + " — " + n)
+      .join(", ");
   const pair = (label: string, access: (b: Bank) => Pair) => (
     <div className="pilot-grid">
       {(["ru", "kk"] as const).map((l) => (
@@ -67,19 +79,46 @@ export function Method({
     (record &&
       (threshold !== record.threshold ||
         minutes !== record.minutes ||
-        days !== record.practice_window_days ||
+        days !== record.practice_window_days || voice !== Boolean(record.voice_trial) ||
+        voiceSeconds !== (record.voice_seconds ?? 30) ||
         mode !== record.mode));
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        void send("save", record, { bank, minutes, threshold, mode, practice_window_days: days });
+        void send("save", record, {
+          bank: normalizeBank(bank),
+          minutes,
+          threshold,
+          mode,
+          voice_trial: mode === "PILOT" && voice,
+          voice_seconds: voiceSeconds,
+          practice_window_days: days,
+        });
       }}
     >
       <fieldset disabled={!editable}>
         <h3>
           {t("Методика", "Әдістеме", "Methodology")} · {bank.code}
         </h3>
+        {mode === "PILOT" && <label><input type="checkbox" checked={voice}
+          onChange={e => setVoice(e.target.checked)} />
+          {t("Голосовой пилот с добровольцами", "Еріктілермен дауыстық пилот", "Volunteer voice trial")}
+        </label>}
+        {mode === "PILOT" && voice && (
+          <label>
+            {t("Предел записи ответа, с (5–30)", "Жауап жазбасының шегі, с (5–30)", "Answer recording limit, s (5–30)")}
+            <input
+              type="number"
+              min={5}
+              max={30}
+              step={1}
+              required
+              value={voiceSeconds}
+              onChange={(e) => setVoiceSeconds(Number(e.target.value))}
+            />
+          </label>
+        )}
         <div className="pilot-grid">
           <label>
             {t("Этап исследования", "Зерттеу кезеңі", "Study phase")}
@@ -141,6 +180,46 @@ export function Method({
             />
           </label>
         </div>
+        <label>
+          {t("Версия утверждённой лекции", "Бекітілген дәріс нұсқасы", "Approved lecture version")}
+          <input
+            required
+            maxLength={64}
+            value={bank.lecture_version ?? ""}
+            onChange={(e) => update((d) => (d.lecture_version = e.target.value))}
+          />
+        </label>
+        {FOCI.map((focus) => (
+          <div className="pilot-grid" key={focus}>
+            <label>
+              {t("Раздел лекции по ошибке", "Қате бойынша дәріс бөлімі", "Lecture section for error")} ·{" "}
+              {focus}
+              <input
+                required
+                maxLength={200}
+                value={bank.references?.[focus]?.section ?? ""}
+                onChange={(e) => update((d) => (reference(d, focus).section = e.target.value))}
+              />
+            </label>
+            <label>
+              {t("Страница", "Бет", "Page")} · {focus}
+              <input
+                required
+                pattern="[0-9]{1,4}([–\-][0-9]{1,4})?"
+                maxLength={9}
+                value={bank.references?.[focus]?.page ?? ""}
+                onChange={(e) => update((d) => (reference(d, focus).page = e.target.value))}
+              />
+            </label>
+          </div>
+        ))}
+        <p className="pilot-note">
+          {t(
+            "Адресная рекомендация (TARGET) показывает версию лекции, раздел, страницу и упражнение по самой слабой части ответа: E — объяснение, A — применение, T — перенос, R — закрепление.",
+            "Мекенжайлы ұсыныс (TARGET) дәріс нұсқасын, бөлімін, бетін және жауаптың ең әлсіз бөлігі бойынша жаттығуды көрсетеді: E — түсіндіру, A — қолдану, T — тасымалдау, R — бекіту.",
+            "A targeted recommendation shows the lecture version, section, page and the exercise for the weakest part: E explanation, A application, T transfer, R consolidation.",
+          )}
+        </p>
         {pair(t("Результат обучения", "Оқу нәтижесі", "Learning outcome"), (d) => d.outcome)}
         {pair(t("Материал", "Материал", "Lesson"), (d) => d.lesson)}
         {["E", "A", "T"].map((s) => (
@@ -148,6 +227,32 @@ export function Method({
         ))}
       </fieldset>
       <h3>{t("Банк заданий", "Тапсырмалар банкі", "Item bank")} · RU / KK</h3>
+      <p className="pilot-note">
+        {t("Комплект K", "K жинағы", "Knowledge set")}: {summary.total} ·{" "}
+        {t("пригодных", "жарамды", "valid")} {summary.valid}
+        {summary.valid > 0 && (
+          <>
+            {" "}
+            · {t("семейства", "топтамалар", "families")}: {spread(summary.families)} ·{" "}
+            {t("сложность", "қиындық", "difficulty")}: {spread(summary.difficulty)}
+          </>
+        )}
+        <br />
+        {t(
+          "K = 100 × верные / пригодные. Число и сопоставимость заданий утверждают два рецензента до набора.",
+          "K = 100 × дұрыс / жарамды. Тапсырмалардың саны мен салыстырымдылығын жинауға дейін екі сарапшы бекітеді.",
+          "K = 100 × correct / valid. Two reviewers approve the number and comparability of the items before recruitment.",
+        )}
+      </p>
+      {summary.valid < MIN_KNOWLEDGE && (
+        <p role="alert">
+          {t(
+            "В комплекте K должно быть не меньше двух пригодных заданий.",
+            "K жинағында кемінде екі жарамды тапсырма болуы керек.",
+            "The knowledge set needs at least two valid items.",
+          )}
+        </p>
+      )}
       <div className="pilot-row">
         {Object.keys(bank.items).map((id) => (
           <button key={id} type="button" aria-pressed={slot === id} onClick={() => choose(id)}>
@@ -166,7 +271,7 @@ export function Method({
               row.ru = draft.ru;
               row.kk = draft.kk;
               row.key = draft.key;
-              if (slot === "K01") row.choices = [draft.key, ...draft.alternatives].sort();
+              if (isKnowledge(slot)) row.choices = [draft.key, ...draft.alternatives].sort();
               if (withClarification && draft.clarification)
                 Object.assign(d.items[slot[0] + "01-C"], draft.clarification);
             })
@@ -175,24 +280,38 @@ export function Method({
       )}
       <fieldset disabled={!editable}>
         {pair(slot, (d) => d.items[slot])}
-        {slot === "K01" && (
-          <label>
-            {t(
-              "Варианты JOIN по одному на строке. Оставьте пустым для свободного ответа.",
-              "JOIN нұсқалары бөлек жолда. Еркін жауап үшін бос қалдырыңыз.",
-              "JOIN choices, one per line. Leave blank for free text.",
-            )}
-            <textarea
-              rows={3}
-              value={item.choices?.join("\n") ?? ""}
-              onChange={(e) =>
-                update((d) => {
-                  if (e.target.value.trim()) d.items.K01.choices = e.target.value.split("\n");
-                  else delete d.items.K01.choices;
-                })
-              }
-            />
-          </label>
+        {isKnowledge(slot) && (
+          <>
+            <label>
+              {t(
+                "Варианты ответа по одному на строке (2–6). Ровно один совпадает с эталоном.",
+                "Жауап нұсқалары бөлек жолда (2–6). Тек біреуі үлгіге сәйкес келеді.",
+                "Answer options, one per line (2–6). Exactly one matches the reference.",
+              )}
+              <textarea
+                rows={3}
+                value={item.choices?.join("\n") ?? ""}
+                onChange={(e) =>
+                  update((d) => {
+                    if (e.target.value.trim()) d.items[slot].choices = e.target.value.split("\n");
+                    else delete d.items[slot].choices;
+                  })
+                }
+              />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={item.valid === true}
+                onChange={(e) => update((d) => (d.items[slot].valid = e.target.checked))}
+              />{" "}
+              {t(
+                "Задание пригодно и входит в K. Отозванное задание участнику не выдаётся.",
+                "Тапсырма жарамды және K құрамына кіреді. Кері алынған тапсырма қатысушыға берілмейді.",
+                "The item is valid and counts towards K. A withdrawn item is not delivered.",
+              )}
+            </label>
+          </>
         )}
         <div className="pilot-grid">
           {(["key", "family", "avoid"] as const).map((key, i) => (
@@ -222,7 +341,44 @@ export function Method({
               onChange={(e) => update((d) => (d.items[slot].difficulty = +e.target.value))}
             />
           </label>
+          <label>
+            {t("Версия задания", "Тапсырма нұсқасы", "Item version")}
+            <input
+              required
+              maxLength={64}
+              value={item.version ?? ""}
+              onChange={(e) => update((d) => (d.items[slot].version = e.target.value))}
+            />
+          </label>
         </div>
+        {editable && (
+          <div className="pilot-row">
+            <button
+              type="button"
+              disabled={knowledgeCodes(bank).length >= 99}
+              onClick={() => {
+                const added = addKnowledgeItem(bank, item.version ?? "");
+                if (!added) return;
+                set(added.bank);
+                choose(added.code);
+              }}
+            >
+              {t("Добавить задание K", "K тапсырмасын қосу", "Add a knowledge item")}
+            </button>
+            {isKnowledge(slot) && knowledgeCodes(bank).length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = removeKnowledgeItem(bank, slot);
+                  set(next);
+                  choose(knowledgeCodes(next)[0]);
+                }}
+              >
+                {t("Удалить", "Жою", "Remove")} {slot}
+              </button>
+            )}
+          </div>
+        )}
       </fieldset>
       {record?.exercises && (
         <details>
@@ -249,10 +405,13 @@ export function Method({
       )}
       {editable && (
         <div className="pilot-row">
-          <button disabled={!!(missing.length || duplicate.length)} className="primary">
+          <button
+            disabled={!!(missing.length || duplicate.length) || summary.valid < MIN_KNOWLEDGE}
+            className="primary"
+          >
             {t("Сохранить черновик", "Жобаны сақтау", "Save draft")}
           </button>
-          {record && record.algorithm !== "sql-v2" && (
+          {outdated && (
             <p>
               {t(
                 "Сохраните черновик с новыми настройками перед рецензией.",
@@ -266,7 +425,7 @@ export function Method({
               type="button"
               disabled={
                 !!dirty ||
-                record.algorithm !== "sql-v2" ||
+                outdated ||
                 !!record.agent_issues?.length ||
                 (!!record.check && !["OK", "FALLBACK"].includes(record.check.status))
               }

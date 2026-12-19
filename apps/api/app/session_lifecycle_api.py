@@ -25,6 +25,7 @@ from app.models import (
 )
 from app.schemas import ConsentRequest, LifecycleResponse, SystemCheckRequest
 from app.session_rules import (
+    frozen_policy,
     lifecycle,
     session_deadline,
     snapshot_extra_minutes,
@@ -194,5 +195,8 @@ async def start(
         audience="student",
     )
     return LifecycleResponse(
-        status=session.status, server_time=now, server_deadline=session.server_deadline
+        status=session.status,
+        server_time=now,
+        server_deadline=session.server_deadline,
+        **frozen_policy(session),
     )

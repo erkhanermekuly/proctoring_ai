@@ -436,3 +436,23 @@
 
 /* Все вопросы отвечены: подсказка, где кнопка отправки (QuestionNavigator). */
 .question-nav-done { margin: 10px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--kok-800); font-size: 13px; line-height: 1.4; }
+
+/* LOCAL_ONLY: сверка на устройстве и очная регистрация устройства. */
+.local-face { display: flex; flex-direction: column; gap: 12px; }
+.local-face .face-live { max-width: 520px; width: 100%; }
+.local-face .face-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.local-face .step-actions { margin-top: 0; }
+.device-enrollment { display: flex; flex-direction: column; gap: 12px; }
+.device-enrollment > h3, .device-enrollment > p { margin: 0; }
+.enroll-code { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: var(--radius-sm); border: 1px solid var(--accent-line); background: var(--surface-2); }
+.enroll-code > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.enroll-code > b { font-size: 34px; letter-spacing: 0.18em; color: var(--text); }
+.enroll-code > p { margin: 0; }
+.in-person-identity { margin-bottom: 16px; }
+.in-person-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.in-person-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.in-person-block { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+.in-person-block:first-of-type { border-top: 0; }
+.in-person-block h4 { margin: 0; }
+.in-person-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.in-person-row input { width: 9em; font-size: 20px; letter-spacing: 0.2em; }

@@ -132,10 +132,18 @@ export class EvidenceUploadQueue {
    * Пытается загрузить все задания, у которых наступило `nextAttemptAt`.
    * Успех удаляет задание, ошибка `upload` увеличивает `attempts` и сдвигает `nextAttemptAt`
    * (экспоненциально, до 60 с). Возвращает число успешных загрузок.
+   *
+   * `accepts` отбирает задания до расшифровки: задание, которое политика обработки отправлять
+   * не разрешает (другая попытка, неизвестная политика, origin LOCAL_ONLY), не расшифровывается,
+   * не отправляется и не меняется — старая очередь остаётся на устройстве как есть.
    */
-  flush(upload: (job: EvidenceUploadJob) => Promise<void>, now = Date.now()): Promise<number> {
+  flush(
+    upload: (job: EvidenceUploadJob) => Promise<void>,
+    now = Date.now(),
+    accepts: (job: EvidenceUploadJobInfo) => boolean = () => true,
+  ): Promise<number> {
     if (activeFlush) return activeFlush;
-    const task = this.runFlush(upload, now).finally(() => {
+    const task = this.runFlush(upload, now, accepts).finally(() => {
       if (activeFlush === task) activeFlush = null;
     });
     activeFlush = task;
@@ -162,14 +170,18 @@ export class EvidenceUploadQueue {
     }
   }
 
-  private async runFlush(upload: (job: EvidenceUploadJob) => Promise<void>, now: number): Promise<number> {
+  private async runFlush(
+    upload: (job: EvidenceUploadJob) => Promise<void>,
+    now: number,
+    accepts: (job: EvidenceUploadJobInfo) => boolean,
+  ): Promise<number> {
     const database = await openQueue();
     try {
       const key = await this.loadKey(database);
       const jobs = await this.readAll(database);
       let succeeded = 0;
       for (const stored of jobs) {
-        if (stored.nextAttemptAt > now) continue;
+        if (stored.nextAttemptAt > now || !accepts(stripCiphertext(stored))) continue;
         const outcome = await this.attempt(stored, key, upload);
         // Транзакция открывается только после сетевого await: readwrite-транзакция,
         // открытая до `await upload(job)`, автоматически завершается и последующие

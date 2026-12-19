@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ClientAiPipeline, type WorkerObservation } from "./aiRuntime";
 import { assessFrame, type FrameAssessment, type FrameSample } from "./liveness";
@@ -12,6 +12,12 @@ export interface FaceCheck {
   modelVersion: string | null;
 }
 
+/** Проверка кадра и доступ к выровненному лицу для сверки на устройстве (LOCAL_ONLY). */
+export interface FaceCheckHandle extends FaceCheck {
+  /** Выровненное лицо следующего пригодного кадра; null — кадр непригоден или камера выключена. */
+  faceCrop: () => Promise<ArrayBuffer | null>;
+}
+
 const UI_UPDATE_MS = 250;
 
 /**
@@ -19,10 +25,12 @@ const UI_UPDATE_MS = 250;
  * предметов и без событий): качество кадра и ключевые точки лица для liveness. Каждое
  * наблюдение передаётся в `onSample` (для liveness), состояние UI обновляется реже.
  */
-export function useFaceCheck(stream: MediaStream | null, onSample?: (sample: FrameSample, at: number) => void): FaceCheck {
+export function useFaceCheck(stream: MediaStream | null, onSample?: (sample: FrameSample, at: number) => void): FaceCheckHandle {
   const [state, setState] = useState<FaceCheck>({ status: "idle", assessment: null, sample: null, modelVersion: null });
   const sampleRef = useRef(onSample);
   sampleRef.current = onSample;
+  const pipelineRef = useRef<ClientAiPipeline | null>(null);
+  const faceCrop = useCallback(() => pipelineRef.current?.requestFaceCrop() ?? Promise.resolve(null), []);
 
   useEffect(() => {
     const [track] = stream?.getVideoTracks() ?? [];
@@ -65,14 +73,16 @@ export function useFaceCheck(stream: MediaStream | null, onSample?: (sample: Fra
         setState((current) => ({ ...current, status: "ready", sample, assessment: assessFrame(sample) }));
       },
     });
+    pipelineRef.current = pipeline;
     pipeline.start().catch(() => {
       if (active) setState((current) => ({ ...current, status: "unavailable" }));
     });
     return () => {
       active = false;
+      if (pipelineRef.current === pipeline) pipelineRef.current = null;
       pipeline.stop();
     };
   }, [stream]);
 
-  return state;
+  return { ...state, faceCrop };
 }
