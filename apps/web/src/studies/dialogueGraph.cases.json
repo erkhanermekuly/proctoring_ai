@@ -1,0 +1,125 @@
+{
+  "version": "local-dialogue-2",
+  "cases": [
+    {
+      "text": "Всегда одна строка",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "ВСЕГДА  ОДНА—СТРОКА!",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Мне кажется, всегда одну строку вернёт",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "всегда_одно_строковый результат",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Одна строка на студента",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Әрқашан бір жол",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "ӘРҚАШАН БІР ЖОЛ шығады",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Бір студентке бір жол",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Учитываем только совпадения",
+      "label": "MATCHES_ONLY"
+    },
+    {
+      "text": "нужны только совпадения из обеих таблиц",
+      "label": "MATCHES_ONLY"
+    },
+    {
+      "text": "Тек сәйкестіктер",
+      "label": "MATCHES_ONLY"
+    },
+    {
+      "text": "тек сәйкестік қана",
+      "label": "MATCHES_ONLY"
+    },
+    {
+      "text": "Потому что LEFT",
+      "label": "PARTIAL"
+    },
+    {
+      "text": "left",
+      "label": "PARTIAL"
+    },
+    {
+      "text": "ＬＥＦＴ",
+      "label": "PARTIAL"
+    },
+    {
+      "text": " L.E.F.T ",
+      "label": "PARTIAL"
+    },
+    {
+      "text": "Өйткені LEFT",
+      "label": "PARTIAL"
+    },
+    {
+      "text": "потому что left join",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "LEFT сохраняет строку с NULL",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "LEFT жолды NULL мәнімен сақтайды",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "Левая таблица сохраняется, справа NULL",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "й — всегда одна строка",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "3 строки: две у Анны и одна у Даны",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "SELECT t.id, COUNT(c.id) FROM t LEFT JOIN c ON c.t_id = t.id GROUP BY t.id",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "не знаю",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "да",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "42",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "   ",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "🙂",
+      "label": "UNCERTAIN"
+    }
+  ]
+}

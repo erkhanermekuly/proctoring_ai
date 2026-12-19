@@ -15,8 +15,9 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, current_principal
 from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
+from app.processing_policy import organization_profile
 from app.studies import agents as ai
-from app.studies import assistant_views, monitor, observations, runtime
+from app.studies import assistant_views, graph, monitor, observations, runtime
 from app.studies.analysis import report
 from app.studies.bank import EXERCISES, coverage, digest, knowledge_items, template
 from app.studies.followup import practice_until
@@ -37,6 +38,8 @@ NOTICES = {
     "STORAGE_UNAVAILABLE": "study.storage_unavailable",
     "CAMERA_DENIED": "study.camera_denied",
     "CAMERA_UNAVAILABLE": "study.camera_unavailable",
+    # The device check before a spoken answer failed; the participant answers in text.
+    "VOICE_UNAVAILABLE": "study.voice_unavailable",
 }
 
 
@@ -64,9 +67,15 @@ class Strict(BaseModel):
 
 
 class BranchProposal(Strict):
-    version: Literal["local-dialogue-1"]
-    label: Literal["PARTIAL", "FULL", "MULTIPLICITY_ERROR", "MATCHES_ONLY", "UNCERTAIN"]
-    next_item: Literal["E01-C", "A01", "A02", "A01-C", "T01", "T02", "T01-C"] | None
+    """What the browser proposes after classifying a confirmed answer (plan P0-09).
+
+    The proposal names a label and a step of the public graph, never an item: which task
+    comes next is decided by the server.
+    """
+
+    version: str = Field(min_length=1, max_length=32)
+    label: Literal["MULTIPLICITY_ERROR", "MATCHES_ONLY", "PARTIAL", "UNCERTAIN"]
+    step: Literal["CLARIFY", "ADVANCE"]
 
 
 class Command(Strict):
@@ -108,8 +117,13 @@ class Command(Strict):
         default=None, min_length=3, max_length=3
     )
     branch: BranchProposal | None = None
-    answer_method: Literal["TEXT", "VOICE_CONFIRMED"] = "TEXT"
+    # TEXT_FALLBACK: typed after the voice input failed or was unavailable on the device.
+    answer_method: Literal["TEXT", "VOICE_CONFIRMED", "TEXT_FALLBACK"] = "TEXT"
     voice_trial: bool = False
+    # Recording limit of a spoken answer, an attempt setting (plan P0-07).
+    voice_seconds: int = Field(default=30, ge=5, le=30)
+    # A separate consent of the participant to answer by voice (plan P1-02).
+    voice_consent: bool = False
     fragments: list[str] | None = Field(default=None, min_length=3, max_length=3)
 
 
@@ -168,15 +182,6 @@ def local_signal(label, text):
     )
 
 
-def allowed_routes(d, bank):
-    return {
-        label: ai.transition(d["arm"], d["item"], local_signal(label, ""), bank, d["language"])[
-            "next_item_id"
-        ]
-        for label in ("FULL", "PARTIAL", "MULTIPLICITY_ERROR", "MATCHES_ONLY", "UNCERTAIN")
-    }
-
-
 def student_view(a, p):
     d = a.data
     state = a.state
@@ -187,11 +192,16 @@ def student_view(a, p):
         language=d["language"],
         receipts=[t["receipt"] for t in d["answers"]] + [w["receipt"] for w in d["works"]],
     )
+    if state == "DIALOGUE":
+        # Public position only: no item identifier, no group and no future task.
+        view.update(step=graph.node(d["item"]), progress=graph.progress(d["answers"]))
     if state == "DIALOGUE" and d.get("local_dialogue"):
+        approved = graph.reference()
         view.update(
-            graph_version="local-dialogue-1",
-            routes=allowed_routes(d, p.manifest["bank"]),
+            graph_version=approved["version"],
+            graph_digest=approved["digest"],
             voice_trial=d.get("voice_trial", False),
+            voice_seconds=p.manifest.get("voice_seconds", 30),
         )
     if state == "PREDICTED":
         view["practice_until"] = practice_until(d).isoformat()
@@ -244,6 +254,14 @@ def dataset(p, people):
                 D=d.get("prediction", {}).get("D"),
                 practical=w.get("total"),
                 dialogue_seconds=d.get("dialogue_seconds"),
+                clarifications=sum(d["dialogue"]["clarifications"].values())
+                if "dialogue" in d
+                else None,
+                voice=bool(d.get("voice_trial")),
+                input_deviations=sum(x["type"] == "INPUT_FORMAT" for x in d.get("deviations", [])),
+                disagreements=sum(
+                    not t.get("proposal", {}).get("agreed", True) for t in d.get("answers", [])
+                ),
                 outcome=w.get("outcome"),
                 first=ratings[0]["decision"] if len(ratings) >= 1 else None,
                 second=ratings[1]["decision"] if len(ratings) >= 2 else None,
@@ -279,6 +297,10 @@ def dataset(p, people):
             "missing": "prediction gap or planned omission",
             "practice_missing": "initial practice gap",
             "followup_missing": "day 30 gap",
+            "clarifications": "clarifying questions asked in the dialogue",
+            "voice": "spoken answers were enabled for the participant",
+            "input_deviations": "text answers in a voice trial (protocol deviation)",
+            "disagreements": "answers where browser and server labels differed (main branch)",
         },
     )
 
@@ -324,6 +346,7 @@ async def home(db: DB, p: Auth, response: Response):
     who = role(p)
     uid = p.user.id
     base = dict(role=who, server_time=utc_now(), protocols=[], tasks=[])
+    local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
     if who in (OPERATOR, ADMIN):
         base["diagnostics"] = await diagnostics(db, p.organization_id)
         if "proctoring.review" in p.permissions:
@@ -368,7 +391,7 @@ async def home(db: DB, p: Auth, response: Response):
                         minutes=pr.manifest["minutes"],
                         mode=pr.manifest["mode"],
                         voice_trial=pr.manifest.get("voice_trial", False),
-                        session_required=get_settings().processing_profile == "LOCAL_ONLY",
+                        session_required=local,
                     )
                 )
             continue
@@ -469,6 +492,8 @@ async def edit(db, pr, c, p, who, uid):
             practice_cutoff=5,
             mode=c.mode,
             voice_trial=c.voice_trial,
+            voice_seconds=c.voice_seconds,
+            graph=graph.reference(),
             practice_window_days=c.practice_window_days,
             algorithm="sql-v2",
             agents=ai.VERSION,
@@ -564,7 +589,7 @@ async def enroll(db, pr, c, p):
     ensure(await eligible(db, pr, p.user.id), "PILOT_PARTICIPANT")
     version(c, pr.version)
     ensure(c.consent, "CONSENT_REQUIRED", 422)
-    local = get_settings().processing_profile == "LOCAL_ONLY"
+    local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
     ensure(not local or c.session_id, "EXAM_SESSION_REQUIRED", 422)
     if c.session_id:
         session = await owned_session(db, c.session_id, p)
@@ -585,7 +610,9 @@ async def enroll(db, pr, c, p):
         position=len(prior) + 1,
         consent_at=utc_now().isoformat(),
         local_dialogue=local or pr.manifest.get("voice_trial", False),
-        voice_trial=pr.manifest.get("voice_trial", False),
+        # Voice needs the protocol's trial and the participant's own consent.
+        voice_trial=pr.manifest.get("voice_trial", False) and c.voice_consent,
+        voice_consent_at=utc_now().isoformat() if c.voice_consent else None,
         practice_window_days=pr.manifest.get("practice_window_days", 7),
         answers=[],
         works=[],
@@ -611,16 +638,28 @@ def answer(a, d, c, pr, rid):
     ensure(text, "EMPTY", 422)
     item = d["item"]
     testing = a.state == "TEST"
+    voice = not testing and bool(d.get("voice_trial"))
+    ensure(c.answer_method == "TEXT" or voice, "VOICE_TRIAL_ONLY", 409)
+    proposal = None
+    agreed = True
     if not testing and d.get("local_dialogue"):
         proposal = c.branch
         ensure(proposal is not None, "LOCAL_BRANCH_REQUIRED", 422)
-        routes = allowed_routes(d, pr.manifest["bank"])
-        ensure(proposal.next_item == routes[proposal.label], "INVALID_TRANSITION", 409)
-        ensure(c.answer_method == "TEXT" or d.get("voice_trial"), "VOICE_TRIAL_ONLY", 409)
-        signal = local_signal(proposal.label, text)
+        # The protocol froze one graph; a protocol saved before the graph existed uses this one.
+        ensure(
+            pr.manifest.get("graph", graph.reference()) == graph.reference(), "GRAPH_CHANGED", 409
+        )
+        ensure(proposal.version == graph.VERSION, "GRAPH_VERSION_MISMATCH", 409)
+        permitted = graph.step(graph.node(item)["kind"], proposal.label)
+        ensure(proposal.step == permitted, "INVALID_TRANSITION", 409)
+        # The same signals on the confirmed text. A disagreement is an uncertainty:
+        # the participant takes the main branch.
+        agreed = graph.classify(text) == proposal.label
+        signal = local_signal(proposal.label if agreed else graph.DEFAULT, text)
     else:
         signal = None if testing else ai.classify(text, item)
     result = signal["label"] if signal else None
+    now = utc_now().isoformat()
     d["answers"].append(
         dict(
             item=item,
@@ -628,12 +667,19 @@ def answer(a, d, c, pr, rid):
             receipt=rid,
             turn_id=d["turn"],
             label=result,
-            at=utc_now().isoformat(),
-            classifier="local-dialogue-1" if d.get("local_dialogue") else ai.VERSION,
-            method=getattr(c, "answer_method", "TEXT"),
+            at=now,
+            classifier=graph.VERSION if proposal else ai.VERSION,
+            method=c.answer_method,
             fallback=result == "UNCERTAIN",
         )
     )
+    if proposal:
+        d["answers"][-1]["proposal"] = dict(label=proposal.label, step=proposal.step, agreed=agreed)
+    if voice and c.answer_method != "VOICE_CONFIRMED":
+        # A text answer in a voice trial changes the input format: a protocol deviation.
+        d.setdefault("deviations", []).append(
+            dict(type="INPUT_FORMAT", item=item, method=c.answer_method, at=now)
+        )
     if testing:
         bank = pr.manifest["bank"]
         row = bank["items"][item]
@@ -661,7 +707,13 @@ def answer(a, d, c, pr, rid):
         step["remaining_time"] = max(
             0, int((datetime.fromisoformat(d["deadline"]) - utc_now()).total_seconds())
         )
+        if proposal:
+            step["graph_version"] = graph.VERSION
+            if not agreed:
+                step["reason_code"] = "DISAGREEMENT"
         d["answers"][-1].update(analysis=signal, route=step)
+        # Mandatory E, A, T actions and clarifications: counters of the study dialogue only.
+        d["dialogue"] = graph.progress(d["answers"])
         nxt = step["next_item_id"]
     if nxt:
         turn(d, nxt)
@@ -970,7 +1022,15 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
     if c.action != "save":
         ensure(
             not c.model_fields_set.intersection(
-                {"threshold", "minutes", "bank", "mode", "practice_window_days", "voice_trial"}
+                {
+                    "threshold",
+                    "minutes",
+                    "bank",
+                    "mode",
+                    "practice_window_days",
+                    "voice_trial",
+                    "voice_seconds",
+                }
             ),
             "DRAFT_ONLY",
             422,
@@ -980,7 +1040,15 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
     # Preserve keys of previously queued v1 commands that omit draft settings.
     fingerprint = digest(
         c.model_dump(
-            exclude={"mode", "practice_window_days", "voice_trial", "branch", "answer_method"}
+            exclude={
+                "mode",
+                "practice_window_days",
+                "voice_trial",
+                "voice_seconds",
+                "voice_consent",
+                "branch",
+                "answer_method",
+            }
             - c.model_fields_set
         )
     )
@@ -1073,9 +1141,9 @@ async def technical(t: Technical, db: DB, p: Auth):
 
 
 class StorageNotice(Strict):
-    reason: Literal["STORAGE_UNAVAILABLE", "CAMERA_DENIED", "CAMERA_UNAVAILABLE"] = (
-        "STORAGE_UNAVAILABLE"
-    )
+    reason: Literal[
+        "STORAGE_UNAVAILABLE", "CAMERA_DENIED", "CAMERA_UNAVAILABLE", "VOICE_UNAVAILABLE"
+    ] = "STORAGE_UNAVAILABLE"
     idempotency_key: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
     expected_version: int = Field(ge=1)
     target: str = Field(max_length=36)

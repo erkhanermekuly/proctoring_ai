@@ -1,0 +1,69 @@
+{
+  "version": "local-dialogue-2",
+  "normalization": "NFKC, lower case, letters and digits only",
+  "stages": [
+    "E",
+    "A",
+    "T"
+  ],
+  "labels": [
+    "MULTIPLICITY_ERROR",
+    "MATCHES_ONLY",
+    "PARTIAL",
+    "UNCERTAIN"
+  ],
+  "default": "UNCERTAIN",
+  "steps": {
+    "MAIN": {
+      "MULTIPLICITY_ERROR": "ADVANCE",
+      "MATCHES_ONLY": "ADVANCE",
+      "PARTIAL": "CLARIFY",
+      "UNCERTAIN": "ADVANCE"
+    },
+    "CLARIFICATION": {
+      "MULTIPLICITY_ERROR": "ADVANCE",
+      "MATCHES_ONLY": "ADVANCE",
+      "PARTIAL": "ADVANCE",
+      "UNCERTAIN": "ADVANCE"
+    }
+  },
+  "clarifications_per_stage": 1,
+  "signals": [
+    {
+      "label": "MULTIPLICITY_ERROR",
+      "exact": [
+        "всегдаоднастрока",
+        "однастроканастудента",
+        "әрқашанбіржол",
+        "бірстуденткебіржол"
+      ],
+      "contains": [
+        "всегдаоднастрок",
+        "всегдаоднострок",
+        "всегдаоднустрок",
+        "әрқашанбіржол"
+      ]
+    },
+    {
+      "label": "MATCHES_ONLY",
+      "exact": [
+        "учитываемтолькосовпадения",
+        "тексәйкестіктер"
+      ],
+      "contains": [
+        "толькосовпадени",
+        "тексәйкестік"
+      ]
+    },
+    {
+      "label": "PARTIAL",
+      "exact": [
+        "потомучтоleft",
+        "left",
+        "өйткеніleft"
+      ],
+      "contains": []
+    }
+  ],
+  "digest": "059c04849976dd0990c279fb5a6e15a136ab4e4a30b43ff1b90e0c61795f93f2"
+}

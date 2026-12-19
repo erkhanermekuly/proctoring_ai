@@ -21,6 +21,8 @@ import { recognizeLocal } from "../../speech/recognizeLocal";
 import { SPEECH_MODEL, wave, wipe, type SpeechLanguage } from "../../speech/speechModel";
 import { audioPlayback, devicePlayback, type Playback, type PlaybackEvents } from "../../speech/voicePlayback";
 
+export type VoiceProblem = "CHECK_FAILED" | "ANSWER_FAILED";
+
 /** Способ ответа: подтверждённая расшифровка или текст после отказа голосового ввода. */
 export type OralMethod = "VOICE_CONFIRMED" | "TEXT_FALLBACK";
 
@@ -175,8 +177,11 @@ type Props = {
   busy: boolean;
   /** Показывать ли поле для текста при отказе голоса (выключено, если поле есть на странице). */
   textFallback?: boolean;
-  /** Голосовой ввод отказал или недоступен: дальше ответ вводится текстом. */
-  onVoiceProblem?: (problem: boolean) => void;
+  /**
+   * Голосовой ввод недоступен: `CHECK_FAILED` — устройство не прошло проверку,
+   * `ANSWER_FAILED` — не удалась запись или распознавание. Дальше ответ вводится текстом.
+   */
+  onVoiceProblem?: (problem: VoiceProblem | null) => void;
   send: (text: string, method: OralMethod) => void;
 };
 
@@ -216,7 +221,11 @@ export function OralAnswer({
   const recording = phase === "recording";
   const ready = check === "READY" || (typeof check === "object" && check.verdict === "READY");
   const textOnly = typeof check === "object" && check.verdict === "TEXT_ONLY";
-  const problem = textOnly || error === "micError" || error === "recognizeError" || error === "silent";
+  const problem: VoiceProblem | null = textOnly
+    ? "CHECK_FAILED"
+    : error === "micError" || error === "recognizeError" || error === "silent"
+      ? "ANSWER_FAILED"
+      : null;
   const report = useRef(onVoiceProblem);
   useEffect(() => {
     report.current = onVoiceProblem;
