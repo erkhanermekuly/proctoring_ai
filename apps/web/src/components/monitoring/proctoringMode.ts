@@ -45,3 +45,8 @@ export function modeLabel(t: TFunction, mode: string): string {
 export function awaitingLocalIdentity<T extends Pick<MonitorSession, "status" | "processing_profile">>(sessions: readonly T[]): T[] {
   return sessions.filter((session) => String(session.status) === "IDENTITY_CHECK" && isLocalProfile(session.processing_profile));
 }
+
+/** Попытки HYBRID_IDENTITY на шаге проверки личности: эталон может зарегистрировать сотрудник. */
+export function awaitingFaceReference<T extends Pick<MonitorSession, "status" | "processing_profile">>(sessions: readonly T[]): T[] {
+  return awaitingLocalIdentity(sessions).filter((session) => session.processing_profile === "HYBRID_IDENTITY");
+}

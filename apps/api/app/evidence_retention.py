@@ -273,7 +273,7 @@ async def purge_stale_pending_face_references(db: AsyncSession, storage: Evidenc
     )
     removed = 0
     for reference in references:
-        if not await _remove(storage, reference.object_key):
+        if reference.object_key and not await _remove(storage, reference.object_key):
             continue
         reference.status = FaceReferenceStatus.REVOKED
         reference.revoked_at = now

@@ -355,6 +355,7 @@
       "identity.confirmed_in_person": "Identity confirmed in person by staff",
       "identity.hybrid_verified": "Identity verified by the server (1:1), attempt admitted",
       "identity.hybrid_attempt": "Server identity check without admission",
+      "identity.reference_registered": "Staff registered the student's face reference",
       "device_enrollment.created": "Device submitted for enrollment",
       "device_enrollment.confirmed": "Device enrollment confirmed in person",
       "device_enrollment.revoked": "Device enrollment revoked",

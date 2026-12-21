@@ -59,6 +59,17 @@
       "documentChecked": "I have personally compared the student's ID with their face",
       "confirmPerson": "Confirm identity",
       "personHintHybrid": "Compare the ID with the student's face. The confirmation applies to this attempt only."
+    },
+    "reference": {
+      "title": "Student face reference",
+      "intro": "HYBRID_IDENTITY mode: if the database has no confirmed reference, register the student's face once in person.",
+      "open": "Face reference",
+      "dialogTitle": "Face reference: {{name}}",
+      "exists": "A confirmed reference is already in the database. It can be replaced only after an administrator resets it.",
+      "done": "The reference is registered. The photo was not kept; only the encrypted template stays on the server. Admission to the exam is confirmed separately.",
+      "captureTitle": "Photo of the student's face",
+      "captureIntro": "Check the document and seat the student in front of the camera: only the student in the frame, no mask or dark glasses.",
+      "consent": "The student has been informed and consents to the processing of biometric data (a face photo and its digital template) to confirm identity at exams (consent version {{version}})"
     }
   },
   "errors": {
@@ -71,7 +82,8 @@
       "SELF_CONFIRMATION_FORBIDDEN": "Another staff member must confirm.",
       "IDENTITY_CHALLENGE_INVALID": "The check has expired. Repeat the identity check.",
       "DEVICE_NOT_ENROLLED": "The device is not enrolled or the enrollment has expired.",
-      "DEVICE_SIGNATURE_INVALID": "The device signature was not accepted. Enroll the device again."
+      "DEVICE_SIGNATURE_INVALID": "The device signature was not accepted. Enroll the device again.",
+      "DOCUMENT_CHECK_REQUIRED": "Confirm that you checked the student's document."
     }
   }
 }

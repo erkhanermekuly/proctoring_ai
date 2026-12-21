@@ -25,6 +25,7 @@ PERMISSIONS = {
     "proctoring.review": "Review инцидентов прокторинга",
     "proctoring.control": "Управление ходом сессии: сообщения, ручные инциденты, завершение",
     "identity.review": "Просмотр и подтверждение снимков проверки личности",
+    "identity.enroll": "Очная регистрация эталона лица студента",
     "appeals.resolve": "Рассмотрение апелляций",
     "policies.manage": "Управление политиками прокторинга",
     "reports.read": "Просмотр и экспорт отчётов",
@@ -39,6 +40,8 @@ ROLE_PERMISSIONS = {
         "questions.manage",
         "exams.manage",
         "exams.grade",
+        # Регистрирует эталон лица очно, но снимки и эталоны не видит (нет identity.review).
+        "identity.enroll",
         "proctoring.review",
         "proctoring.control",
         "reports.read",

@@ -377,6 +377,9 @@ async def record(
 ) -> VerifyResponse:
     """Итог пробы и, при VERIFIED, допуск — в одной транзакции под блокировкой попытки."""
     session = await owned_session(db, session_id, principal, lock=True)
+    # Пока работала модель, сотрудник мог подтвердить личность: без refresh остался бы статус,
+    # прочитанный до commit (expire_on_commit=False), и появился бы второй допуск.
+    await db.refresh(session, with_for_update=True)
     attempt = await db.get(
         HybridIdentityAttempt, attempt_id, with_for_update=True, populate_existing=True
     )

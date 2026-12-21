@@ -216,7 +216,7 @@ async def reset_face_reference(
         reference.embedding_encrypted = None
     had_reference = user.face_enrolled_at is not None
     user.face_enrolled_at = None
-    object_keys = [reference.object_key for reference in references]
+    object_keys = [reference.object_key for reference in references if reference.object_key]
     add_audit_log(
         db,
         request=request,
@@ -252,7 +252,7 @@ async def identity_reference_download_url(
     session = await authorize_session(db, principal, session_id)
     require_server_media(session)
     reference = await active_reference(db, session.student_id)
-    if reference is None:
+    if reference is None or reference.object_key is None:
         raise api_error(404, "FACE_REFERENCE_NOT_FOUND", "The student has no reference photo")
     extension = IDENTITY_MEDIA_TYPES.get(reference.media_type, "jpg")
     url, expires_at = issue_media_url(

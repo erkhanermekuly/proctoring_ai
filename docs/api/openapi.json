@@ -5607,6 +5607,36 @@
         "title": "HybridAttemptView",
         "type": "object"
       },
+      "HybridReferenceStatus": {
+        "properties": {
+          "approved": {
+            "title": "Approved",
+            "type": "boolean"
+          },
+          "consent_version": {
+            "title": "Consent Version",
+            "type": "string"
+          },
+          "registered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registered At"
+          }
+        },
+        "required": [
+          "approved",
+          "consent_version"
+        ],
+        "title": "HybridReferenceStatus",
+        "type": "object"
+      },
       "IdentityCheckResponse": {
         "properties": {
           "created_at": {
@@ -23060,6 +23090,98 @@
         "summary": "Hybrid In Person",
         "tags": [
           "identity"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-hybrid/reference": {
+      "get": {
+        "operationId": "hybrid_reference_status_api_v1_sessions__session_id__identity_hybrid_reference_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HybridReferenceStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hybrid Reference Status",
+        "tags": [
+          "identity-hybrid"
+        ]
+      },
+      "put": {
+        "operationId": "register_hybrid_reference_api_v1_sessions__session_id__identity_hybrid_reference_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HybridReferenceStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Register Hybrid Reference",
+        "tags": [
+          "identity-hybrid"
         ]
       }
     },

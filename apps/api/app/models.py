@@ -726,7 +726,8 @@ class FaceReference(Base):
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(20), default=FaceReferenceStatus.PENDING)
-    object_key: Mapped[str] = mapped_column(binary_string(512), unique=True)
+    # NULL — фото не хранится, только шаблон (эталон зарегистрирован сотрудником, HYB-03).
+    object_key: Mapped[str | None] = mapped_column(binary_string(512), unique=True, nullable=True)
     media_type: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
     size_bytes: Mapped[int] = mapped_column(Integer)

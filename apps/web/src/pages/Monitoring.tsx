@@ -26,6 +26,7 @@ import { InPersonIdentity } from "../components/monitoring/InPersonIdentity";
 import { fetchExamSessions } from "../components/monitoring/monitoringApi";
 import { distinctModes, modeLabel } from "../components/monitoring/proctoringMode";
 import { SessionsTable } from "../components/monitoring/SessionsTable";
+import { StaffFaceReference } from "../components/monitoring/StaffFaceReference";
 import { usePolling } from "../components/monitoring/usePolling";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { intlLocale } from "../i18n";
@@ -83,6 +84,7 @@ export function Monitoring() {
   const liveConfig = useAsyncData((signal) => api<{ enabled: boolean }>("/live/config", { signal: requestSignal(undefined, signal) }), []);
   const liveEnabled = liveConfig.data?.enabled !== false;
   const canConfirmIdentity = useCan("identity.review");
+  const canRegisterFace = useCan("identity.enroll");
   const locale = i18n.language;
   const timeFormat = useMemo(() => new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit" }), [locale]);
 
@@ -221,6 +223,7 @@ export function Monitoring() {
               )}
               {!liveEnabled && <Alert tone="info">{t("live.wall.disabled")}</Alert>}
               {sessions.error !== null && <Alert tone="error">{describeError(sessions.error, t)}</Alert>}
+              {canRegisterFace && <StaffFaceReference sessions={rows} />}
               {canConfirmIdentity && <InPersonIdentity sessions={rows} onChanged={reloadSessions} />}
               {totalSessions > rows.length && (
                 <p className="muted" role="note">

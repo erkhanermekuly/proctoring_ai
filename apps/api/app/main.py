@@ -21,6 +21,7 @@ from app.grading_api import router as grading_router
 from app.group_import_api import router as group_import_router
 from app.groups_api import router as groups_router
 from app.hybrid_identity_api import router as hybrid_identity_router
+from app.hybrid_reference_api import router as hybrid_reference_router
 from app.identity_api import router as identity_router
 from app.integrations_api import router as integrations_router
 from app.live_view_api import router as live_view_router
@@ -105,6 +106,7 @@ for api_router in (
     identity_router,
     device_enrollment_router,
     hybrid_identity_router,
+    hybrid_reference_router,
     face_router,
     grading_router,
     proctoring_router,

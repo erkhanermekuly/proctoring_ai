@@ -355,6 +355,7 @@
       "identity.confirmed_in_person": "Личность подтверждена очно сотрудником",
       "identity.hybrid_verified": "Личность подтверждена сервером (1:1), попытка допущена",
       "identity.hybrid_attempt": "Серверная проверка личности без допуска",
+      "identity.reference_registered": "Сотрудник зарегистрировал эталон лица студента",
       "device_enrollment.created": "Устройство отправлено на регистрацию",
       "device_enrollment.confirmed": "Регистрация устройства подтверждена очно",
       "device_enrollment.revoked": "Регистрация устройства отозвана",

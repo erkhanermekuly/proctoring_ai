@@ -240,10 +240,14 @@ MEDIA_ROUTES: tuple[tuple[str, str], ...] = (
 MEDIA_DISABLED_BODY = json.dumps(
     {"detail": {"code": "MEDIA_DISABLED", "message": "Media processing is disabled"}}
 ).encode()
-# Единственный маршрут пробы лица HYBRID_IDENTITY (ADR-013 §4). Он не входит в MEDIA_ROUTES:
-# на origin LOCAL_ONLY закрыт целиком, на остальных пропускается только с Content-Length в
-# пределах лимита. Профиль, фаза и challenge проверяются в самом маршруте до чтения тела.
-HYBRID_PROBE_ROUTE = ("POST", "/sessions/{session_id}/identity-hybrid/verify")
+# Снимки лица HYBRID_IDENTITY (ADR-013 §4): проба студента и очная регистрация эталона
+# сотрудником. Они не входят в MEDIA_ROUTES: на origin LOCAL_ONLY закрыты целиком, на остальных
+# пропускаются только с Content-Length в пределах лимита. Право, профиль и фаза проверяются в
+# самом маршруте до чтения тела.
+HYBRID_FACE_ROUTES = (
+    ("POST", "/sessions/{session_id}/identity-hybrid/verify"),
+    ("PUT", "/sessions/{session_id}/identity-hybrid/reference"),
+)
 CAPTURE_TOO_LARGE_BODY = json.dumps(
     {"detail": {"code": "IDENTITY_CAPTURE_TOO_LARGE", "message": "Probe exceeds size limit"}}
 ).encode()
@@ -308,10 +312,11 @@ class LocalOnlyMediaMiddleware:
 def _probe_refusal(scope: Scope) -> tuple[int, bytes] | None:
     """Проба лица HYBRID: отказ до чтения тела по профилю origin и заявленному размеру."""
     settings = get_settings()
-    method, path = HYBRID_PROBE_ROUTE
-    if str(scope.get("method", "")).upper() != method:
-        return None
-    if not _probe_pattern(settings.api_prefix).match(str(scope.get("path") or "")):
+    method, path = str(scope.get("method", "")).upper(), str(scope.get("path") or "")
+    if not any(
+        method == route_method and pattern.match(path)
+        for route_method, pattern in _face_patterns(settings.api_prefix)
+    ):
         return None
     if settings.processing_profile == "LOCAL_ONLY":
         return 403, MEDIA_DISABLED_BODY
@@ -325,8 +330,8 @@ def _probe_refusal(scope: Scope) -> tuple[int, bytes] | None:
 
 
 @functools.cache
-def _probe_pattern(prefix: str) -> re.Pattern[str]:
-    return compile_path(prefix + HYBRID_PROBE_ROUTE[1])[0]
+def _face_patterns(prefix: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
+    return tuple((method, compile_path(prefix + path)[0]) for method, path in HYBRID_FACE_ROUTES)
 
 
 class CorrelationIdMiddleware:

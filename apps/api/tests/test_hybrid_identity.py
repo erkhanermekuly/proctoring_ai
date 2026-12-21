@@ -17,6 +17,7 @@ from app.face_engine import seal_embedding
 from app.face_pad import ATTACK, LIVE, UNCERTAIN, PadResult, get_pad_engine
 from app.main import app
 from app.models import (
+    ExamSession,
     FaceReference,
     HybridIdentityAttempt,
     IdentityCheck,
@@ -443,3 +444,36 @@ def test_engine_failure_is_recorded_and_never_admits(
     assert "PERSON:alice" not in caplog.text
     # The replay returns the stored outcome instead of hanging "in progress".
     assert verify(client, student_tokens, pending, token, frame()).json() == failed.json()
+
+
+def test_staff_confirmation_during_the_check_gives_only_one_admission(
+    client, student_tokens, proctor_tokens, pending, session_factory
+):
+    """A staff member confirms while the model is running: the probe must not admit again."""
+    add_reference(session_factory)
+
+    class ConfirmingPad(FakePad):
+        def assess(self, image: bytes) -> PadResult:
+            async def confirm():
+                async with session_factory() as db:
+                    row = await db.get(ExamSession, pending)
+                    row.status = "READY"
+                    db.add(
+                        LocalIdentityConfirmation(
+                            organization_id=row.organization_id,
+                            session_id=row.id,
+                            user_id=row.student_id,
+                            method="IN_PERSON",
+                        )
+                    )
+                    await db.commit()
+
+            run(confirm())
+            return super().assess(image)
+
+    app.dependency_overrides[get_pad_engine] = ConfirmingPad
+    token = challenge(client, student_tokens, pending).json()["challenge"]
+    result = verify(client, student_tokens, pending, token, frame())
+    assert result.status_code == 200, result.text
+    assert (result.json()["status"], result.json()["receipt_id"]) == ("READY", None)
+    assert count(session_factory, LocalIdentityConfirmation, pending) == 1

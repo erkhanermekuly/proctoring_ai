@@ -110,6 +110,14 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
   `UNAVAILABLE`. Сходство, порог и признаки клиенту не возвращаются; проба не сохраняется.
   Эталон учитывается только с подтверждённым источником (`face_references.source`:
   `IN_PERSON` или `UNIVERSITY_REGISTRY`); эталон, снятый самим студентом, не годится.
+- `GET /sessions/{id}/identity-hybrid/reference` → `{approved, registered_at, consent_version}` и
+  `PUT` того же пути (право `identity.enroll`: преподаватель экзамена, администратор) — очная
+  регистрация эталона, если подтверждённого в базе нет (HYB-03). Тело — JPEG/PNG, как у `verify`;
+  заголовки `X-Document-Checked: true` (иначе 422 `DOCUMENT_CHECK_REQUIRED`) и `X-Face-Consent`
+  (иначе 422 `FACE_CONSENT_REQUIRED`). Только на шаге проверки личности. Подтверждённый эталон не
+  заменяется — 409 `FACE_ALREADY_ENROLLED`, сначала `POST /admin/users/{id}/face-reset`; снимок,
+  сделанный самим студентом, заменяется, его фото удаляется. Себя — 403
+  `SELF_CONFIRMATION_FORBIDDEN`. Фото не хранится, допуска регистрация не даёт.
 - `GET /sessions/{id}/identity-hybrid` (право `identity.review`) — история проверок попытки:
   итог, причина, версии алгоритма и PAD, без изображений и сходства.
 
