@@ -19,10 +19,12 @@ from app.models import (
     Exam,
     ExamSession,
     ExamStatus,
+    LocalIdentityConfirmation,
     SessionConsent,
     SessionStatus,
     SystemCheck,
 )
+from app.processing_policy import HYBRID_IDENTITY, POLICY_VERSIONS, attempt_profile
 from app.schemas import ConsentRequest, LifecycleResponse, SystemCheckRequest
 from app.session_rules import (
     frozen_policy,
@@ -34,6 +36,29 @@ from app.session_rules import (
 from app.timeutils import utc_now
 
 router = APIRouter(tags=["sessions"])
+
+
+async def ensure_hybrid_admission(db: AsyncSession, session: ExamSession) -> None:
+    """HYBRID_IDENTITY (ADR-013): START by the server's admission record, never by a UI flag.
+
+    The record is written only by the identity decision of this attempt (in the transaction
+    that moves it to READY); the frozen policy version must be the one the decision was made for.
+    """
+    admitted = await db.scalar(
+        select(LocalIdentityConfirmation.id)
+        .where(
+            LocalIdentityConfirmation.session_id == session.id,
+            LocalIdentityConfirmation.organization_id == session.organization_id,
+            LocalIdentityConfirmation.user_id == session.student_id,
+        )
+        .limit(1)
+    )
+    if admitted is None or session.policy_version != POLICY_VERSIONS[HYBRID_IDENTITY]:
+        raise api_error(
+            status.HTTP_409_CONFLICT,
+            "IDENTITY_CHECK_REQUIRED",
+            "Identity check is required before start",
+        )
 
 
 def iso(value: datetime | None) -> str | None:
@@ -149,6 +174,8 @@ async def start(
             "Session is not ready",
             session_status=str(session.status),
         )
+    if attempt_profile(session) == HYBRID_IDENTITY:
+        await ensure_hybrid_admission(db, session)
     exam = await db.get(Exam, session.exam_id, options=[raiseload(Exam.questions)])
     now = utc_now()
     if exam is None or exam.status != ExamStatus.PUBLISHED:

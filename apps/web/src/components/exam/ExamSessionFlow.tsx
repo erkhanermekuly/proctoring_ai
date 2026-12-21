@@ -16,6 +16,7 @@ import { ExamRulesSummary } from "./ExamRulesSummary";
 import { ExamRunner } from "./ExamRunner";
 import { examSubtitle, recallSystemCheck, rememberSystemCheck, systemCheckSummary } from "./examSubtitle";
 import { IdentityCheckStep } from "./IdentityCheckStep";
+import { HybridIdentityStep } from "./HybridIdentityStep";
 import { LocalIdentityStep } from "./LocalIdentityStep";
 import { ProctoringStatusBar } from "./ProctoringStatusBar";
 import { ReadyStep } from "./ReadyStep";
@@ -197,7 +198,10 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
                 onVerified={() => void session.reload()}
               />
             )}
-            {step === "identity" && session.policy?.profile !== "LOCAL_ONLY" && (
+            {step === "identity" && session.policy?.profile === "HYBRID_IDENTITY" && (
+              <HybridIdentityStep sessionId={sessionId} onVerified={() => void session.reload()} />
+            )}
+            {step === "identity" && session.policy?.profile === "SERVER_ASSISTED" && (
               <IdentityCheckStep
                 sessionId={sessionId}
                 maxBytes={attemptLimits(detail.exam).identity_check_max_bytes}

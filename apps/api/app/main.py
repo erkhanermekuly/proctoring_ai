@@ -20,6 +20,7 @@ from app.gradebook_api import router as gradebook_router
 from app.grading_api import router as grading_router
 from app.group_import_api import router as group_import_router
 from app.groups_api import router as groups_router
+from app.hybrid_identity_api import router as hybrid_identity_router
 from app.identity_api import router as identity_router
 from app.integrations_api import router as integrations_router
 from app.live_view_api import router as live_view_router
@@ -50,7 +51,7 @@ from app.session_runtime_api import router as session_runtime_router
 from app.studies.api import router as studies_router
 
 settings = get_settings()
-# A LOCAL_ONLY origin with recording or Live View enabled must not serve a single request.
+# An origin of a local profile with recording or Live View enabled must not serve a request.
 ensure_deployment_compatible(settings)
 
 
@@ -103,6 +104,7 @@ for api_router in (
     exam_retake_router,
     identity_router,
     device_enrollment_router,
+    hybrid_identity_router,
     face_router,
     grading_router,
     proctoring_router,

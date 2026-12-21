@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 
 import type { MonitoredSession, ProctoringMode } from "../../lib/types";
+import { isLocalProfile } from "../../proctoring/sessionPolicy";
 
 /**
  * Строка монитора `GET /exams/{id}/sessions` с режимом прокторинга из снимка политики сессии
@@ -37,7 +38,10 @@ export function modeLabel(t: TFunction, mode: string): string {
   return t(`policies.modes.${mode}`, { defaultValue: mode });
 }
 
-/** Попытки LOCAL_ONLY, которые ждут проверки личности перед стартом (очное подтверждение). */
+/**
+ * Попытки LOCAL_ONLY и HYBRID_IDENTITY, которые ждут проверки личности перед стартом: сотрудник
+ * может подтвердить её очно, фото и видео студента ему не передаются.
+ */
 export function awaitingLocalIdentity<T extends Pick<MonitorSession, "status" | "processing_profile">>(sessions: readonly T[]): T[] {
-  return sessions.filter((session) => String(session.status) === "IDENTITY_CHECK" && session.processing_profile === "LOCAL_ONLY");
+  return sessions.filter((session) => String(session.status) === "IDENTITY_CHECK" && isLocalProfile(session.processing_profile));
 }

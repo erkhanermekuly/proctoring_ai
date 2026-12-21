@@ -6,10 +6,18 @@ import { api, ApiError } from "../api";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { Alert } from "../components/Alert";
 import { describeError } from "../lib/errors";
+import { isLocalProfile } from "../proctoring/sessionPolicy";
 import type { ExamDefaults } from "../components/authoring/exam/ExamWorkspace";
 import "../styles/controls.css";
 
-type Profile = "SERVER_ASSISTED" | "LOCAL_ONLY";
+type Profile = "SERVER_ASSISTED" | "LOCAL_ONLY" | "HYBRID_IDENTITY";
+
+/** Профили, которые администратор может выбрать: профиль адреса системы — нижняя граница. */
+const ALLOWED: Record<Profile, Profile[]> = {
+  SERVER_ASSISTED: ["SERVER_ASSISTED", "HYBRID_IDENTITY", "LOCAL_ONLY"],
+  HYBRID_IDENTITY: ["HYBRID_IDENTITY", "LOCAL_ONLY"],
+  LOCAL_ONLY: ["LOCAL_ONLY"],
+};
 type Values = {
   processing: { profile: Profile; paused: boolean };
   monitoring: NonNullable<ProctoringSettings["monitoring"]>;
@@ -104,8 +112,8 @@ export default function OrganizationSettings({
     change({ monitoring: { ...rules, ...patch } });
   const conflict = error instanceof ApiError && error.code === "SETTINGS_CHANGED";
   const origin = snapshot.processing;
-  const profiles: Profile[] =
-    origin.deployment === "LOCAL_ONLY" ? ["LOCAL_ONLY"] : ["SERVER_ASSISTED", "LOCAL_ONLY"];
+  const profiles = ALLOWED[origin.deployment as Profile] ?? ALLOWED.LOCAL_ONLY;
+  const local = isLocalProfile(v.processing.profile);
   return (
     <div className="org-controls">
       <header>
@@ -145,9 +153,9 @@ export default function OrganizationSettings({
               value={v.processing.profile}
               onChange={(e) => {
                 const profile = e.target.value as Profile;
-                // Пауза относится только к LOCAL_ONLY; сменить профиль во время паузы сервер не даст.
+                // Пауза относится только к локальным профилям; сменить профиль во время паузы сервер не даст.
                 change({
-                  processing: { profile, paused: profile === "LOCAL_ONLY" && v.processing.paused },
+                  processing: { profile, paused: isLocalProfile(profile) && v.processing.paused },
                 });
               }}
             >
@@ -155,7 +163,7 @@ export default function OrganizationSettings({
                 <option
                   key={profile}
                   value={profile}
-                  disabled={profile === "LOCAL_ONLY" && origin.conflicts.length > 0 && v.processing.profile !== profile}
+                  disabled={isLocalProfile(profile) && origin.conflicts.length > 0 && v.processing.profile !== profile}
                 >
                   {t("controls.processing." + profile)}
                 </option>
@@ -166,13 +174,15 @@ export default function OrganizationSettings({
             {t(
               origin.deployment === "LOCAL_ONLY"
                 ? "controls.processing.fixed"
+                : origin.deployment === "HYBRID_IDENTITY"
+                  ? "controls.processing.fixedHybrid"
                 : origin.conflicts.length > 0
                   ? "controls.processing.blocked"
                   : "controls.processing.hint",
               { settings: origin.conflicts.join(", ") },
             )}
           </p>
-          {v.processing.profile === "LOCAL_ONLY" && (
+          {local && (
             <>
               <label>
                 <input

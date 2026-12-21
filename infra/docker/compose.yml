@@ -100,9 +100,10 @@ x-api-environment: &api-environment
   FACE_CAPTURE_RATE_LIMIT_PER_MINUTE: ${FACE_CAPTURE_RATE_LIMIT_PER_MINUTE:-10}
   IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE: ${IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE:-120}
   # LOCAL_ONLY keeps camera, microphone, screen and biometrics on the student's device (the
-  # dissertation pilot). The API refuses to start with it while recording or Live View is on.
+  # dissertation pilot); HYBRID_IDENTITY checks identity on the server before admission only
+  # (ADR-013). The API refuses to start with either while recording or Live View is on.
   PROCESSING_PROFILE: ${PROCESSING_PROFILE:-SERVER_ASSISTED}
-  # Critical failure of the pilot: no new LOCAL_ONLY attempt starts, running ones go on, and
+  # Critical failure of the pilot: no new attempt of a local profile starts, running ones go on, and
   # nobody is moved to recording. See docs/operations/local-only-pilot.md.
   PILOT_PAUSED: ${PILOT_PAUSED:-false}
   DEVICE_ENROLLMENT_TTL_DAYS: ${DEVICE_ENROLLMENT_TTL_DAYS:-180}

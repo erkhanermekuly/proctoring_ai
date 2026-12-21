@@ -44,7 +44,8 @@ import {
   attemptPolicy,
   confirmAttemptPolicy,
   forgetAttemptPolicy,
-  isLocalOnly,
+  isLocalAttempt,
+  isLocalProfile,
   isServerAssisted,
   serverMediaAllowed,
 } from "../proctoring/sessionPolicy";
@@ -97,7 +98,7 @@ export function queueEvent(sessionId: string, event: ClientEvent): Promise<Queue
 
 /** Событие попытки LOCAL_ONLY: в очередь попадают только тип, время и длительность. */
 export function queueLocalEvent(sessionId: string, event: ClientEvent): Promise<PendingLocalEvent> {
-  if (!isLocalOnly(sessionId)) return Promise.reject(new Error("Local events are disabled for this attempt"));
+  if (!isLocalAttempt(sessionId)) return Promise.reject(new Error("Local events are disabled for this attempt"));
   return enqueueLocalEvent(sessionId, event);
 }
 
@@ -107,10 +108,10 @@ function policyLost(sessionId: string, cause: unknown): never {
 }
 
 export function flushEvents(sessionId: string): Promise<number> {
-  if (isLocalOnly(sessionId)) return syncLocalOutbox(sessionId, API_BASE, apiFetch).catch((cause) => policyLost(sessionId, cause));
+  if (isLocalAttempt(sessionId)) return syncLocalOutbox(sessionId, API_BASE, apiFetch).catch((cause) => policyLost(sessionId, cause));
   // Политика не запомнена (вкладку перезагрузили после сдачи): прежняя очередь дошлётся
   // только на origin с серверной обработкой.
-  if (!serverMediaAllowed() || attemptPolicy(sessionId)?.profile === "LOCAL_ONLY") return Promise.resolve(0);
+  if (!serverMediaAllowed() || isLocalProfile(attemptPolicy(sessionId)?.profile)) return Promise.resolve(0);
   return syncEventOutbox(sessionId, API_BASE, apiFetch);
 }
 
@@ -134,14 +135,14 @@ async function reconcileLocal(sessionId: string): Promise<ReconcileResult> {
 }
 
 export function reconcileEvents(sessionId: string): Promise<ReconcileResult> {
-  if (isLocalOnly(sessionId)) return reconcileLocal(sessionId);
+  if (isLocalAttempt(sessionId)) return reconcileLocal(sessionId);
   if (!isServerAssisted(sessionId)) return Promise.reject(new Error("The attempt policy is unknown"));
   return reconcileAfterReconnect(sessionId, API_BASE, apiFetch);
 }
 
 /** B11b: при старте и возобновлении — часы, выравнивание нумерации, очистка подтверждённых. */
 export async function loadSyncState(sessionId: string): Promise<SyncStateResponse> {
-  if (isLocalOnly(sessionId)) {
+  if (isLocalAttempt(sessionId)) {
     const state = await fetchLocalSyncState(sessionId, API_BASE, apiFetch).catch((cause) => policyLost(sessionId, cause));
     if (!confirmAttemptPolicy(sessionId, state)) throw new LocalPolicyLostError("POLICY_CONFLICT");
     return state;
@@ -151,7 +152,7 @@ export async function loadSyncState(sessionId: string): Promise<SyncStateRespons
 }
 
 export async function hasPendingEvents(sessionId: string): Promise<boolean> {
-  if (isLocalOnly(sessionId)) return hasPendingLocalEvents(sessionId);
+  if (isLocalAttempt(sessionId)) return hasPendingLocalEvents(sessionId);
   return hasPendingServerEvents(sessionId);
 }
 

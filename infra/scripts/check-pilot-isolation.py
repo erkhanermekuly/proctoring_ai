@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that the LOCAL_ONLY pilot stack is separated from the main stack (plan P0-03).
+"""Check that the pilot stack is separated from the main stack (plan P0-03, ADR-013).
 
     infra/scripts/check-pilot-isolation.py --main .env --pilot .env.pilot
 
@@ -63,10 +63,12 @@ DEFAULTS = {
 }
 # What the pilot itself must say, whatever the main stack is.
 PILOT = {
-    "PROCESSING_PROFILE": "LOCAL_ONLY",
     "SESSION_RECORDING_ENABLED": "false",
     "LIVE_VIEW_ENABLED": "false",
 }
+# Profiles of a pilot: proctoring on the device (HYBRID_IDENTITY checks identity on the server
+# before admission only). SERVER_ASSISTED is never a pilot profile, not even as a fallback.
+PILOT_PROFILES = ("LOCAL_ONLY", "HYBRID_IDENTITY")
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -91,6 +93,8 @@ def setting(env: dict[str, str], key: str) -> str:
 def problems(main: dict[str, str], pilot: dict[str, str]) -> list[str]:
     """Names of the settings that break the separation, with the reason (never the value)."""
     found: list[str] = []
+    if setting(pilot, "PROCESSING_PROFILE").upper() not in PILOT_PROFILES:
+        found.append("PROCESSING_PROFILE: the pilot must set " + " or ".join(PILOT_PROFILES))
     for key, expected in PILOT.items():
         if setting(pilot, key).lower() != expected.lower():
             found.append(f"{key}: the pilot must set {expected}")

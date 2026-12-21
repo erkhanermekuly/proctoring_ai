@@ -121,8 +121,13 @@ export function confirmDeviceCode(userId: string, code: string): Promise<DeviceE
 }
 
 /** Сотрудник: личность подтверждена очно по документу (утверждённая альтернатива). */
-export function confirmInPerson(sessionId: string): Promise<LifecycleResponse> {
-  return api<LifecycleResponse>(`/sessions/${sessionId}/identity-local/in-person`, {
+/**
+ * Сотрудник подтвердил личность по документу. Маршрут — по замороженному профилю попытки:
+ * у HYBRID_IDENTITY своя запись допуска (ADR-013), у LOCAL_ONLY — прежняя.
+ */
+export function confirmInPerson(sessionId: string, profile: string | null | undefined = "LOCAL_ONLY"): Promise<LifecycleResponse> {
+  const route = profile === "HYBRID_IDENTITY" ? "identity-hybrid" : "identity-local";
+  return api<LifecycleResponse>(`/sessions/${sessionId}/${route}/in-person`, {
     method: "POST",
     body: JSON.stringify({ document_checked: true }),
     signal: requestSignal(),

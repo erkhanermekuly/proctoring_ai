@@ -36,6 +36,7 @@ from app.models import (
     Severity,
     uuid_str,
 )
+from app.processing_policy import local_processing
 from app.proctor_control_api import router as control_router
 from app.recording_api import router as recording_router
 from app.risk_engine import calculate_risk
@@ -200,7 +201,7 @@ async def ingest_events(
     organization_id = principal.organization_id
     session = await owned_session(db, session_id, principal, lock=True)
     local_event = payload if isinstance(payload, LocalEventInput) else None
-    if session.processing_profile == "LOCAL_ONLY":
+    if local_processing(session.processing_profile):
         if not local_event or local_event.policy_version != session.policy_version:
             raise api_error(422, "LOCAL_EVENT_REQUIRED", "Use the frozen local event schema")
         if session.started_at is None:
@@ -222,7 +223,7 @@ async def ingest_events(
                 )
             ]
         )
-    elif local_event or settings.processing_profile == "LOCAL_ONLY":
+    elif local_event or local_processing(settings.processing_profile):
         raise api_error(409, "POLICY_CONFLICT", "Event profile differs from the attempt profile")
     now = utc_now()
     existing = {

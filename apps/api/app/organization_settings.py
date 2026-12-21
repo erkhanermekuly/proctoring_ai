@@ -15,6 +15,7 @@ from app.event_catalog import CLIENT_EVENT_TYPES
 from app.models import Organization
 from app.processing_policy import (
     LOCAL_ONLY,
+    PROFILES,
     deployment_conflicts,
     effective_profile,
     ensure_pause_allowed,
@@ -89,12 +90,13 @@ class Monitoring(Strict):
 
 
 class Processing(Strict):
-    """Where proctoring signals are processed. LOCAL_ONLY: on the student's device only."""
+    """Where proctoring signals are processed. LOCAL_ONLY: on the student's device only;
+    HYBRID_IDENTITY: identity is checked by the server before admission, then as LOCAL_ONLY."""
 
-    profile: Literal["SERVER_ASSISTED", "LOCAL_ONLY"] = Field(
+    profile: Literal["SERVER_ASSISTED", "LOCAL_ONLY", "HYBRID_IDENTITY"] = Field(
         default_factory=lambda: get_settings().processing_profile
     )
-    # Pilot pause after a critical failure: no new LOCAL_ONLY attempts, the profile stays.
+    # Pilot pause after a critical failure: no new attempts of a local profile, the profile stays.
     paused: bool = False
 
 
@@ -116,12 +118,12 @@ class Update(Strict):
 
 
 def unpack(org):
-    """Stored controls with the effective profile: a LOCAL_ONLY origin is never relaxed, and an
+    """Stored controls with the effective profile: the origin's profile is never relaxed, and an
     unknown stored profile is shown as LOCAL_ONLY (media stays closed until it is corrected)."""
     stored = dict(org.controls or {})
     profile = effective_profile(stored)
     stored["processing"] = {
-        "profile": profile if profile == "SERVER_ASSISTED" else LOCAL_ONLY,
+        "profile": profile if profile in PROFILES else LOCAL_ONLY,
         "paused": stored_pause(stored),
     }
     return Controls.model_validate(stored)
@@ -148,7 +150,7 @@ def output(org, response):
         defaults=Controls(),
         ceiling=settings.ai_questions_max_per_job,
         # What the administrator may choose here: the origin's own profile is a floor, and
-        # LOCAL_ONLY is unavailable while recording or Live View is enabled on the server.
+        # Local profiles are unavailable while recording or Live View is enabled on the server.
         processing=dict(
             deployment=settings.processing_profile,
             conflicts=deployment_conflicts(settings),

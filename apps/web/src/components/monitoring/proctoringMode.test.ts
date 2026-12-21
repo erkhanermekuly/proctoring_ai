@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { awaitingRecordedReview, distinctModes, sessionMode } from "./proctoringMode";
+import { awaitingLocalIdentity, awaitingRecordedReview, distinctModes, sessionMode } from "./proctoringMode";
 
 describe("proctoring mode of a monitored session", () => {
   it("defaults to HYBRID when the server sends no mode", () => {
@@ -26,5 +26,15 @@ describe("proctoring mode of a monitored session", () => {
       "HYBRID",
       "RECORDED_REVIEW",
     ]);
+  });
+
+  it("lists local and hybrid attempts waiting for an in-person identity check", () => {
+    const sessions = [
+      { id: "a", status: "IDENTITY_CHECK", processing_profile: "LOCAL_ONLY" },
+      { id: "b", status: "IDENTITY_CHECK", processing_profile: "HYBRID_IDENTITY" },
+      { id: "c", status: "IDENTITY_CHECK", processing_profile: "SERVER_ASSISTED" },
+      { id: "d", status: "READY", processing_profile: "HYBRID_IDENTITY" },
+    ];
+    expect(awaitingLocalIdentity(sessions).map((session) => session.id)).toEqual(["a", "b"]);
   });
 });

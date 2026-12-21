@@ -15,7 +15,13 @@ from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, current_principal
 from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
-from app.processing_policy import ensure_pilot_running, organization_profile, pilot_paused
+from app.processing_policy import (
+    POLICY_VERSIONS,
+    ensure_pilot_running,
+    local_processing,
+    organization_profile,
+    pilot_paused,
+)
 from app.studies import agents as ai
 from app.studies import assistant_views, graph, monitor, observations, runtime
 from app.studies.analysis import report
@@ -388,7 +394,7 @@ async def home(db: DB, p: Auth, response: Response):
     who = role(p)
     uid = p.user.id
     base = dict(role=who, server_time=utc_now(), protocols=[], tasks=[])
-    local = await organization_profile(db, p.organization_id) == "LOCAL_ONLY"
+    local = local_processing(await organization_profile(db, p.organization_id))
     paused = pilot_paused(
         await db.scalar(select(Organization.controls).where(Organization.id == p.organization_id))
     )
@@ -662,7 +668,7 @@ async def enroll(db, pr, c, p):
     version(c, pr.version)
     ensure(c.consent, "CONSENT_REQUIRED", 422)
     profile = await organization_profile(db, p.organization_id)
-    local = profile == "LOCAL_ONLY"
+    local = local_processing(profile)
     ensure(not local or c.session_id, "EXAM_SESSION_REQUIRED", 422)
     rows = await people(db, pr)
     for a in rows:
@@ -673,7 +679,16 @@ async def enroll(db, pr, c, p):
     await ensure_pilot_running(db, p.organization_id, profile)
     if c.session_id:
         session = await owned_session(db, c.session_id, p)
-        ensure(not local or session.processing_profile == "LOCAL_ONLY", "POLICY_CONFLICT", 409)
+        # Every group of the study works under the same profile and policy version.
+        ensure(
+            not local
+            or (
+                session.processing_profile == profile
+                and session.policy_version == POLICY_VERSIONS[profile]
+            ),
+            "POLICY_CONFLICT",
+            409,
+        )
         ensure(session.status == "COMPLETED", "SESSION_PENDING", 409)
         # One exam session backs one study attempt.
         ensure(

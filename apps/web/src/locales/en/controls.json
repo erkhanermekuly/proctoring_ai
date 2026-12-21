@@ -24,11 +24,13 @@
       "profile": "Processing profile",
       "SERVER_ASSISTED": "Server assisted: snapshots, clips, recording and proctor video",
       "LOCAL_ONLY": "On the student's device only (LOCAL_ONLY)",
-      "hint": "With LOCAL_ONLY the camera, microphone, screen and biometrics are processed on the student's device. The server receives the event journal and the learning answers. Attempts already started keep their profile.",
-      "blocked": "LOCAL_ONLY is unavailable while the server has these enabled: {{settings}}.",
+      "HYBRID_IDENTITY": "Identity checked by the server before admission, then on the device only (HYBRID_IDENTITY)",
+      "hint": "With LOCAL_ONLY the camera, microphone, screen and biometrics are processed on the student's device. The server receives the event journal and the learning answers. Attempts already started keep their profile. HYBRID_IDENTITY works the same way, except that identity is confirmed once by the server or a staff member before admission to the exam.",
+      "blocked": "LOCAL_ONLY and HYBRID_IDENTITY are unavailable while the server has these enabled: {{settings}}.",
       "fixed": "This address of the system works in LOCAL_ONLY only. It cannot be changed here.",
+      "fixedHybrid": "This address of the system works in HYBRID_IDENTITY. Only it or the stricter LOCAL_ONLY can be chosen here.",
       "paused": "The pilot is paused: no new attempts start",
-      "pausedHint": "Switch on after a critical failure. New attempts and study enrolment stop; attempts in progress continue and are submitted. Participants are not moved to recording or proctor video: the LOCAL_ONLY profile cannot be changed while the pause is on.",
+      "pausedHint": "Switch on after a critical failure. New attempts and study enrolment stop; attempts in progress continue and are submitted. Participants are not moved to recording or proctor video: the profile cannot be changed while the pause is on.",
       "pausedOrigin": "The pilot is paused at the server level (PILOT_PAUSED). This pause cannot be lifted here: the server administrator switches it off."
     }
   }

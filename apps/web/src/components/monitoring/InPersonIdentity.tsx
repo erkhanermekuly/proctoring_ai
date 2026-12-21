@@ -9,16 +9,16 @@ import { Modal } from "../Modal";
 import { awaitingLocalIdentity, type MonitorSession } from "./proctoringMode";
 
 interface InPersonIdentityProps {
-  /** Попытки экзамена: показываются ожидающие проверки личности в режиме LOCAL_ONLY. */
+  /** Попытки экзамена: показываются ожидающие проверки личности в LOCAL_ONLY и HYBRID_IDENTITY. */
   sessions: readonly MonitorSession[];
   /** Личность подтверждена: список участников нужно обновить. */
   onChanged: () => void;
 }
 
 /**
- * Очная идентификация для LOCAL_ONLY (план, P0-04): сотрудник в аудитории подтверждает
- * регистрацию устройства кодом студента либо личность по документу. Фото и видео студента
- * сотруднику не передаются — проверка проходит лично.
+ * Очная идентификация для LOCAL_ONLY (план, P0-04) и HYBRID_IDENTITY (ADR-013): сотрудник в
+ * аудитории подтверждает регистрацию устройства кодом студента (только LOCAL_ONLY) либо личность
+ * по документу. Фото и видео студента сотруднику не передаются — проверка проходит лично.
  */
 export function InPersonIdentity({ sessions, onChanged }: InPersonIdentityProps) {
   const { t } = useTranslation();
@@ -92,13 +92,14 @@ function InPersonDialog({ session, onClose, onConfirmed }: InPersonDialogProps) 
 
   const confirmPerson = () =>
     run(async () => {
-      await confirmInPerson(session.id);
+      await confirmInPerson(session.id, session.processing_profile);
       onConfirmed();
     });
 
   return (
     <Modal open onClose={onClose} title={t("localIdentity.staff.dialogTitle", { name: session.student_name })}>
       {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
+      {session.processing_profile === "LOCAL_ONLY" && (
       <form
         className="in-person-block"
         onSubmit={(event) => {
@@ -126,9 +127,12 @@ function InPersonDialog({ session, onClose, onConfirmed }: InPersonDialogProps) 
         </div>
         {deviceUntil && <Alert tone="success">{t("localIdentity.staff.deviceConfirmed", { date: deviceUntil })}</Alert>}
       </form>
+      )}
       <div className="in-person-block">
         <h4>{t("localIdentity.staff.personTitle")}</h4>
-        <p className="muted small-text">{t("localIdentity.staff.personHint")}</p>
+        <p className="muted small-text">
+          {t(session.processing_profile === "HYBRID_IDENTITY" ? "localIdentity.staff.personHintHybrid" : "localIdentity.staff.personHint")}
+        </p>
         <label className="choice consent-choice" htmlFor={documentId}>
           <input id={documentId} type="checkbox" checked={documentChecked} onChange={(event) => setDocumentChecked(event.target.checked)} />
           <span>{t("localIdentity.staff.documentChecked")}</span>

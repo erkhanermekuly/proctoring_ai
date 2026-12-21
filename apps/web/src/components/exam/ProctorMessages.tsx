@@ -7,7 +7,7 @@ import { formatTime } from "../../lib/format";
 import type { SocketMessage } from "../../lib/sessionSocket";
 import type { StudentIdentityStatus, StudentMessage } from "../../lib/types/proctoring";
 import { requestSignal } from "../../proctoring/net";
-import { isLocalOnly } from "../../proctoring/sessionPolicy";
+import { isLocalAttempt } from "../../proctoring/sessionPolicy";
 import { Alert } from "../Alert";
 import { IdentityCheckStep } from "./IdentityCheckStep";
 
@@ -45,7 +45,7 @@ export function ProctorMessages({ sessionId, identityMaxBytes }: ProctorMessages
         if (!mounted.current) return;
         setMessages(list);
         // LOCAL_ONLY: снимок на сервер не отправляется никогда — повторная съёмка не предлагается.
-        setRecapture(identity.recapture_required && !isLocalOnly(sessionId));
+        setRecapture(identity.recapture_required && !isLocalAttempt(sessionId));
       } catch (cause) {
         if (!isAbortError(cause)) {
           /* сообщения — вспомогательная функция: экзамен продолжается без них */

@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import {
   attemptPolicy,
+  isLocalProfile,
   confirmAttemptPolicy,
   forgetAttemptPolicy,
-  isLocalOnly,
+  isLocalAttempt,
   isServerAssisted,
   parsePolicy,
   rememberAttemptPolicy,
@@ -32,14 +33,14 @@ describe("frozen attempt policy", () => {
   });
 
   it("remembers the policy and treats any later difference as a loss", () => {
-    expect(isLocalOnly("s1")).toBe(false);
+    expect(isLocalAttempt("s1")).toBe(false);
     expect(rememberAttemptPolicy("s1", LOCAL)).not.toBeNull();
-    expect(isLocalOnly("s1")).toBe(true);
+    expect(isLocalAttempt("s1")).toBe(true);
     expect(confirmAttemptPolicy("s1", LOCAL)).toBe(true);
     // The server reports another configuration for the same attempt: the policy is lost.
     expect(confirmAttemptPolicy("s1", { ...LOCAL, config_hash: "b".repeat(64) })).toBe(false);
     expect(attemptPolicy("s1")).toBeNull();
-    expect(isLocalOnly("s1")).toBe(false);
+    expect(isLocalAttempt("s1")).toBe(false);
   });
 
   it("never falls back to another profile when the answer is unknown", () => {
@@ -84,5 +85,32 @@ describe("frozen attempt policy", () => {
     stop();
     forgetAttemptPolicy("s6");
     expect(seen).toEqual(["LOCAL_ONLY", null, "LOCAL_ONLY"]);
+  });
+
+  const HYBRID = { processing_profile: "HYBRID_IDENTITY", policy_version: "hybrid-1", config_hash: "e".repeat(64) };
+
+  it("treats HYBRID_IDENTITY as a local attempt of its own version (ADR-013)", () => {
+    expect(parsePolicy(HYBRID)?.profile).toBe("HYBRID_IDENTITY");
+    expect(parsePolicy({ ...HYBRID, policy_version: "local-1" })).toBeNull();
+    expect(parsePolicy({ processing_profile: "HYBRID_IDENTITY" })).toBeNull();
+    expect(isLocalProfile("HYBRID_IDENTITY") && isLocalProfile("LOCAL_ONLY")).toBe(true);
+    expect(isLocalProfile("SERVER_ASSISTED") || isLocalProfile("FUTURE") || isLocalProfile(null)).toBe(false);
+    setDeploymentProfile("SERVER_ASSISTED");
+    rememberAttemptPolicy("h1", HYBRID);
+    expect(isLocalAttempt("h1")).toBe(true);
+    // No server channel for the attempt, even on a server-assisted origin.
+    expect(isServerAssisted("h1")).toBe(false);
+    // Neither a relaxed answer nor the other local profile replaces the frozen one.
+    forgetAttemptPolicy("h1");
+    expect(rememberAttemptPolicy("h1", SERVER)).toBeNull();
+    rememberAttemptPolicy("h2", HYBRID);
+    expect(confirmAttemptPolicy("h2", LOCAL)).toBe(false);
+  });
+
+  it("closes the server channel on a hybrid origin", () => {
+    setDeploymentProfile("HYBRID_IDENTITY");
+    expect(serverMediaAllowed()).toBe(false);
+    expect(rememberAttemptPolicy("h3", SERVER)).toBeNull();
+    expect(rememberAttemptPolicy("h4", HYBRID)).not.toBeNull();
   });
 });

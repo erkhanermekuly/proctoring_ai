@@ -7,7 +7,15 @@
  * события не ставятся в очередь и ничего не отправляется. Расхождение с ранее запомненной
  * политикой («политика потеряна») обрабатывается так же — интерфейс предлагает восстановление.
  */
-export type ProcessingProfile = "SERVER_ASSISTED" | "LOCAL_ONLY";
+export type ProcessingProfile = "SERVER_ASSISTED" | "LOCAL_ONLY" | "HYBRID_IDENTITY";
+
+/**
+ * Профили с обработкой на устройстве (ADR-013): после допуска HYBRID_IDENTITY ведёт себя как
+ * LOCAL_ONLY — ни записи, ни Live View, ни медиа на сервер, только закрытая схема событий.
+ */
+export function isLocalProfile(profile: string | null | undefined): profile is "LOCAL_ONLY" | "HYBRID_IDENTITY" {
+  return profile === "LOCAL_ONLY" || profile === "HYBRID_IDENTITY";
+}
 
 export interface AttemptPolicy {
   profile: ProcessingProfile;
@@ -26,10 +34,11 @@ export interface PolicyFields {
 export const POLICY_VERSIONS: Readonly<Record<ProcessingProfile, string>> = {
   SERVER_ASSISTED: "server-1",
   LOCAL_ONLY: "local-1",
+  HYBRID_IDENTITY: "hybrid-1",
 };
 
 const policies = new Map<string, AttemptPolicy>();
-/** Попытки, которые в этой вкладке уже были LOCAL_ONLY: обратно в серверный режим они не идут. */
+/** Попытки, которые в этой вкладке уже были локальными: обратно в серверный режим они не идут. */
 const localAttempts = new Set<string>();
 let deployment: ProcessingProfile | null = null;
 const watchers = new Map<string, Set<(policy: AttemptPolicy | null) => void>>();
@@ -69,7 +78,7 @@ export function deploymentProfile(): ProcessingProfile | null {
  * интерфейс попытки предлагает восстановление.
  */
 export function restrictDeploymentToLocal(): void {
-  if (deployment === "LOCAL_ONLY") return;
+  if (isLocalProfile(deployment)) return;
   deployment = "LOCAL_ONLY";
   for (const [sessionId, policy] of [...policies]) {
     if (policy.profile === "SERVER_ASSISTED") store(sessionId, null);
@@ -85,7 +94,7 @@ export function serverMediaAllowed(): boolean {
 }
 
 export function parseProfile(value: unknown): ProcessingProfile | null {
-  return value === "SERVER_ASSISTED" || value === "LOCAL_ONLY" ? value : null;
+  return value === "SERVER_ASSISTED" || value === "LOCAL_ONLY" || value === "HYBRID_IDENTITY" ? value : null;
 }
 
 /**
@@ -96,7 +105,7 @@ export function parsePolicy(fields: PolicyFields | null | undefined): AttemptPol
   const profile = parseProfile(fields?.processing_profile);
   if (!profile) return null;
   const policyVersion = fields?.policy_version ?? null;
-  if (profile === "LOCAL_ONLY" ? policyVersion !== POLICY_VERSIONS.LOCAL_ONLY : policyVersion !== null && policyVersion !== POLICY_VERSIONS.SERVER_ASSISTED) {
+  if (isLocalProfile(profile) ? policyVersion !== POLICY_VERSIONS[profile] : policyVersion !== null && policyVersion !== POLICY_VERSIONS.SERVER_ASSISTED) {
     return null;
   }
   return { profile, policyVersion, configHash: fields?.config_hash ?? null };
@@ -113,12 +122,12 @@ export function samePolicy(left: AttemptPolicy, right: AttemptPolicy): boolean {
 export function rememberAttemptPolicy(sessionId: string, fields: PolicyFields | null | undefined): AttemptPolicy | null {
   const next = parsePolicy(fields);
   const known = policies.get(sessionId);
-  const downgraded = next?.profile === "SERVER_ASSISTED" && (localAttempts.has(sessionId) || deployment === "LOCAL_ONLY");
+  const downgraded = next?.profile === "SERVER_ASSISTED" && (localAttempts.has(sessionId) || isLocalProfile(deployment));
   if (!next || downgraded || (known && !samePolicy(known, next))) {
     store(sessionId, null);
     return null;
   }
-  if (next.profile === "LOCAL_ONLY") localAttempts.add(sessionId);
+  if (isLocalProfile(next.profile)) localAttempts.add(sessionId);
   store(sessionId, next);
   return policies.get(sessionId) ?? null;
 }
@@ -133,8 +142,9 @@ export function attemptPolicy(sessionId: string): AttemptPolicy | null {
   return policies.get(sessionId) ?? null;
 }
 
-export function isLocalOnly(sessionId: string): boolean {
-  return policies.get(sessionId)?.profile === "LOCAL_ONLY";
+/** Попытка с обработкой на устройстве: LOCAL_ONLY или HYBRID_IDENTITY (закрытая схема событий). */
+export function isLocalAttempt(sessionId: string): boolean {
+  return isLocalProfile(policies.get(sessionId)?.profile);
 }
 
 /** Серверный канал (пакеты событий, клипы, запись, Live View) — только при известной политике. */

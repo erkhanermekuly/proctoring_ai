@@ -35,10 +35,18 @@
       "alternativeText": "Show your ID to the staff member in the room. After they confirm it, the exam continues automatically.",
       "note": "Only the result goes to the server: a signature of the enrolled device key or the staff member's confirmation."
     },
+    "hybrid": {
+      "intro": "Your identity is confirmed before the exam starts. After admission the camera and microphone work on this device only; photos and video are not sent to the server.",
+      "badge": "Check before admission",
+      "staffTitle": "Show your ID to a staff member",
+      "staffText": "Show your ID to the staff member in the room. After they confirm it, the exam continues automatically.",
+      "waiting": "Waiting for confirmation. There is no need to reload the page.",
+      "note": "The camera is not turned on at this step and nothing is sent. The server receives only the staff member's confirmation."
+    },
     "staff": {
       "title_one": "Waiting for an in-person identity check: {{count}} student",
       "title_other": "Waiting for an in-person identity check: {{count}} students",
-      "intro": "LOCAL_ONLY mode: the student's photo and video are not sent to you. Check the ID in person.",
+      "intro": "LOCAL_ONLY and HYBRID_IDENTITY modes: the student's photo and video are not sent to you. Check the ID in person.",
       "open": "Confirm",
       "dialogTitle": "In-person identification: {{name}}",
       "deviceTitle": "Device enrollment",
@@ -49,7 +57,8 @@
       "personTitle": "Identity confirmation by ID",
       "personHint": "Use it when the device is not enrolled or the on-device check is unavailable. Valid for this attempt only.",
       "documentChecked": "I have personally compared the student's ID with their face",
-      "confirmPerson": "Confirm identity"
+      "confirmPerson": "Confirm identity",
+      "personHintHybrid": "Compare the ID with the student's face. The confirmation applies to this attempt only."
     }
   },
   "errors": {

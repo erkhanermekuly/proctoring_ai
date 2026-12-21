@@ -657,7 +657,9 @@ class LocalEventInput(BaseModel):
     offset_ms: int = Field(ge=0, le=604800000)
     duration_ms: int = Field(ge=0, le=86400000)
     model_version: Literal["browser-1", "face-1", "identity-1", "obj-1", "audio-1"]
-    policy_version: Literal["local-1"]
+    # The closed schema is shared by LOCAL_ONLY (local-1) and HYBRID_IDENTITY (hybrid-1); the
+    # server compares the value with the attempt's frozen version.
+    policy_version: Literal["local-1", "hybrid-1"]
 
     @model_validator(mode="after")
     def check_client_id(self) -> "LocalEventInput":

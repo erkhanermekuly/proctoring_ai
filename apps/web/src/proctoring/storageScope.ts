@@ -16,7 +16,7 @@
  * Вкладку со старой сборкой клиент остановить не может — её запросы закрывает сервер
  * (`403 MEDIA_DISABLED`, `app.middleware.LocalOnlyMediaMiddleware`).
  */
-import { deploymentProfile, restrictDeploymentToLocal, type ProcessingProfile } from "./sessionPolicy";
+import { deploymentProfile, isLocalProfile, restrictDeploymentToLocal, type ProcessingProfile } from "./sessionPolicy";
 
 /** Базы режима LOCAL_ONLY: журнал неподтверждённых событий и защищённый шаблон устройства. */
 export const LOCAL_SCOPE_DATABASES = ["proctoring-local-events", "proctoring-identity"] as const;
@@ -64,7 +64,7 @@ async function legacyQueues(): Promise<string[]> {
  * обработки ничего не делает. Старые очереди только перечисляются по имени.
  */
 export async function isolateLocalOrigin(): Promise<ScopeReport> {
-  if (deploymentProfile() !== "LOCAL_ONLY") return { serviceWorkers: 0, legacyQueues: [] };
+  if (!isLocalProfile(deploymentProfile())) return { serviceWorkers: 0, legacyQueues: [] };
   const [serviceWorkers, queues] = await Promise.all([unregisterServiceWorkers(), legacyQueues()]);
   return { serviceWorkers, legacyQueues: queues };
 }
@@ -82,7 +82,7 @@ export function shareDeploymentProfile(): () => void {
     return () => undefined;
   }
   channel.onmessage = (event: MessageEvent<ProfileMessage>) => {
-    if (event.data?.type === "profile" && event.data.profile === "LOCAL_ONLY") restrictDeploymentToLocal();
+    if (event.data?.type === "profile" && isLocalProfile(event.data.profile)) restrictDeploymentToLocal();
   };
   const profile = deploymentProfile();
   if (profile) channel.postMessage({ type: "profile", profile } satisfies ProfileMessage);

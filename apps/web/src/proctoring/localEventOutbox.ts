@@ -16,6 +16,7 @@
 import { syncServerClock, serverClockOffsetMs } from "./clock";
 import type { ClientEvent, ProctoringEventType } from "./events";
 import { PROCTORING_REQUEST_TIMEOUT_MS, requestSignal } from "./net";
+import { POLICY_VERSIONS, isLocalProfile } from "./sessionPolicy";
 
 export type LocalModelVersion = "browser-1" | "face-1" | "identity-1" | "obj-1" | "audio-1";
 
@@ -300,7 +301,7 @@ export async function fetchLocalSyncState(sessionId: string, apiBaseUrl: string,
   const state = (await response.json()) as LocalSyncState;
   syncServerClock(state.server_time, Date.now(), Date.now() - sentAt);
   const startedAtMs = localMs(state.started_at ?? null);
-  if (state.processing_profile !== "LOCAL_ONLY" || !state.policy_version) {
+  if (!isLocalProfile(state.processing_profile) || state.policy_version !== POLICY_VERSIONS[state.processing_profile]) {
     contexts.delete(sessionId);
     throw new LocalPolicyLostError("POLICY_CONFLICT");
   }

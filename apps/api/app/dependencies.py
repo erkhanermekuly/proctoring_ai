@@ -30,15 +30,17 @@ def _role_codes(raw: str) -> frozenset[str]:
 
 
 def mfa_required_role_codes(profile: str | None = None) -> frozenset[str]:
-    """Roles with mandatory MFA. LOCAL_ONLY adds students: the university account with MFA
-    replaces the reference photo upload (it proves access to the account, not the person)."""
+    """Roles with mandatory MFA. LOCAL_ONLY and HYBRID_IDENTITY add students: the university
+    account with MFA replaces the reference photo upload at first login (it proves access to the
+    account, not the person)."""
     settings = get_settings()
     roles = _role_codes(settings.mfa_required_roles)
     return roles | {"STUDENT"} if _local_only(profile) else roles
 
 
 def face_required_role_codes(profile: str | None = None) -> frozenset[str]:
-    """Roles that must upload a reference photo at first login; nobody under LOCAL_ONLY."""
+    """Roles that must upload a reference photo at first login; nobody under a local profile
+    (the HYBRID_IDENTITY reference comes from an approved source, not from self-capture)."""
     if _local_only(profile):
         return frozenset()
     return _role_codes(get_settings().face_enrollment_required_roles)

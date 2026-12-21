@@ -76,7 +76,7 @@ Rate limit логина: `LOGIN_RATE_LIMIT_PER_MINUTE` (10) попыток на 
 PUBLISHED; поле `questions` пустое до `starts_at`.
 
 `POST /sessions {assignment_id}` → `SessionResponse`. 409 `PILOT_PAUSED`, если пилот
-`LOCAL_ONLY` приостановлен (начатые попытки продолжаются). 409 если экзамен ещё не начался
+`LOCAL_ONLY` или `HYBRID_IDENTITY` приостановлен (начатые попытки продолжаются). 409 если экзамен ещё не начался
 (`starts_at`), окно закрыто, есть незавершённая попытка или попытки исчерпаны.
 
 Жизненный цикл:
@@ -89,6 +89,16 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
    `Content-Length` ≤ 2 МБ, заголовок `X-Content-Sha256`). Снимок сохраняется в
    закрытом MinIO, сессия → `READY`. Ответ `LifecycleResponse`.
 4. `POST /sessions/{id}/start` → `LifecycleResponse` с `server_deadline`.
+
+Профиль `HYBRID_IDENTITY` (ADR-013, версия политики `hybrid-1`): проверка личности обязательна
+независимо от экзамена — `system-check` всегда ведёт в `IDENTITY_CHECK`. Маршруты шага 3 и
+`identity-local` для такой попытки закрыты (403 `MEDIA_DISABLED`, 409 `POLICY_CONFLICT`). Личность
+подтверждает сотрудник: `POST /sessions/{id}/identity-hybrid/in-person {document_checked: true}`
+(право `identity.review`, не сам студент: 403 `SELF_CONFIRMATION_FORBIDDEN`) → `READY`; вне шага
+проверки — 409 `SESSION_STATE_INVALID`, для другого профиля — 409 `POLICY_CONFLICT`. `start`
+допускает попытку только по серверной записи допуска этой попытки, иначе 409
+`IDENTITY_CHECK_REQUIRED`. События после старта — закрытая схема `LOCAL_ONLY` с
+`policy_version: "hybrid-1"`.
 5. `GET /sessions/{id}` → `SessionDetailResponse` (exam с вопросами только в
    `IN_PROGRESS`/`TEMP_OFFLINE`, `answers`, `server_time`).
 6. `PATCH /sessions/{id}/answers {question_id, value, expected_version,

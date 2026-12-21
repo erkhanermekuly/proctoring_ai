@@ -217,8 +217,10 @@ class LargeBodyAuthMiddleware:
 
 
 # Маршруты, которые принимают, отдают или пересылают медиа студента. На развёртывании
-# LOCAL_ONLY они закрыты целиком (план, P0-02). Вложения вопросов (GET /media/<token>) сюда
-# не входят: это учебный материал, его вид проверяет сам маршрут.
+# LOCAL_ONLY и HYBRID_IDENTITY они закрыты целиком (план, P0-02; ADR-013): серверная проверка
+# личности HYBRID идёт только через свой маршрут identity-hybrid, а не через эти. Вложения
+# вопросов (GET /media/<token>) сюда не входят: это учебный материал, его вид проверяет сам
+# маршрут.
 MEDIA_ROUTES: tuple[tuple[str, str], ...] = (
     ("PUT", "/sessions/{session_id}/identity-check"),
     ("POST", "/sessions/{session_id}/identity-probe"),
@@ -246,7 +248,8 @@ def _media_patterns(prefix: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
 
 
 class LocalOnlyMediaMiddleware:
-    """Развёртывание LOCAL_ONLY: медиа-маршруты отвечают ``403 MEDIA_DISABLED`` до чтения тела.
+    """Развёртывание с локальным профилем: медиа-маршруты отвечают ``403 MEDIA_DISABLED`` до
+    чтения тела (любой профиль, кроме ``SERVER_ASSISTED``, в том числе ``HYBRID_IDENTITY``).
 
     Проверки в самих маршрутах (``require_server_media``) остаются и работают по замороженному
     профилю попытки. Здесь — заслон уровня origin: FastAPI разбирает тело раньше зависимостей

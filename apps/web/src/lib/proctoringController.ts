@@ -23,7 +23,7 @@ import {
   type AudioMonitorHandle,
   type ClientEvent,
 } from "./proctoringCore";
-import { rememberAttemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
+import { isLocalProfile, rememberAttemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
 import type { ProctoringSettings } from "./types";
 
 /** Битрейт видео полной записи, если сервер его не прислал (~1 МБ в минуту). */
@@ -165,7 +165,7 @@ export class ProctoringController {
       });
       return;
     }
-    this.local = attempt.profile === "LOCAL_ONLY";
+    this.local = isLocalProfile(attempt.profile);
     this.started = true;
     if (!this.local) this.evidence ??= new EvidenceSession(this.sessionId);
     const feedback = this.settings.monitoring;

@@ -176,6 +176,20 @@ describe("LOCAL_ONLY event outbox", () => {
     expect(other.sent).toEqual([]);
   });
 
+  it("sends HYBRID_IDENTITY events with the attempt's own version", async () => {
+    await enqueueLocalEvent(session(), phone(2_000));
+    const hybrid = syncState({ processing_profile: "HYBRID_IDENTITY", policy_version: "hybrid-1" });
+    const { fetcher, sent } = server((wire) => json({ accepted: 1, last_confirmed_sequence: wire.seq }), hybrid);
+    expect(await syncLocalOutbox(session(), "/api/v1", fetcher)).toBe(1);
+    expect(sent.map((wire) => wire.policy_version)).toEqual(["hybrid-1"]);
+    resetLocalOutboxState();
+    // A version that does not belong to the profile is a lost policy: nothing is sent.
+    await enqueueLocalEvent(session(), phone(3_000));
+    const mixed = server(() => json({ accepted: 1 }), syncState({ processing_profile: "HYBRID_IDENTITY", policy_version: "local-1" }));
+    await expect(syncLocalOutbox(session(), "/api/v1", mixed.fetcher)).rejects.toBeInstanceOf(LocalPolicyLostError);
+    expect(mixed.sent).toEqual([]);
+  });
+
   it("does not send before the attempt has started", async () => {
     await enqueueLocalEvent(session(), phone(1_000));
     const { fetcher, sent } = server(() => json({ accepted: 1 }), syncState({ started_at: null }));
