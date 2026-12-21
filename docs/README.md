@@ -83,6 +83,7 @@
 | [ADR-010](adr/ADR-010-refresh-token-cookie.md) | Refresh-токен в HttpOnly cookie, access в памяти (ранее ADR-005) | безопасность сеанса |
 | [ADR-011](adr/ADR-011-same-origin-media-delivery.md) | Выдача медиа через `/api/v1/media/{token}` вместо presigned URL | закрытый MinIO, аудит доступа |
 | [ADR-012](adr/ADR-012-mysql-datetime6-read-committed.md) | `DATETIME(6)` UTC и READ COMMITTED в MySQL | точность времени, отсутствие взаимоблокировок |
+| [ADR-013](adr/ADR-013-hybrid-identity.md) | Профиль `HYBRID_IDENTITY`: серверная проверка личности до допуска, локальный прокторинг (предложено) | план доработки v2.0, пилот PhD |
 
 ## Эксплуатация
 
@@ -101,6 +102,9 @@
 - [operations/local-only-network.md](operations/local-only-network.md) — сетевой протокол
   `LOCAL_ONLY` без сырых данных: разрешённые запросы, что остаётся на сервере и в браузере,
   проверка трафика в тестах и на стенде.
+- [operations/hybrid-identity-baseline.md](operations/hybrid-identity-baseline.md) — исходное
+  состояние перед профилем `HYBRID_IDENTITY` (HYB-00): базовый SHA, результаты тестов,
+  расхождения с ADR-013, статусы H00–H12 и T01–T06.
 - Инфраструктура: `infra/docker/compose.yml`, `infra/docker/compose.ha.yml`, `infra/backup/`,
   `infra/tls/`, мониторинг — `infra/monitoring/` (профиль compose `monitoring`).
 
