@@ -21,6 +21,7 @@ import math
 import os
 import queue
 import struct
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
@@ -221,7 +222,12 @@ def _executor() -> ThreadPoolExecutor:
 
 async def analyze_face(engine: FaceEngine, image: bytes) -> FaceAnalysis:
     """Анализ в отдельном пуле: не больше FACE_ANALYSIS_CONCURRENCY снимков на процесс."""
-    return await asyncio.get_running_loop().run_in_executor(_executor(), engine.analyze, image)
+    return await in_face_pool(engine.analyze, image)
+
+
+async def in_face_pool[T](task: Callable[[bytes], T], image: bytes) -> T:
+    """Вывод модели лица (распознавание, PAD) в общем ограниченном пуле потоков."""
+    return await asyncio.get_running_loop().run_in_executor(_executor(), task, image)
 
 
 def match_decision(similarity: float) -> str:

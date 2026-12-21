@@ -1594,6 +1594,30 @@
         "title": "CameraFeedback",
         "type": "object"
       },
+      "ChallengeResponse": {
+        "properties": {
+          "attempts_left": {
+            "title": "Attempts Left",
+            "type": "integer"
+          },
+          "challenge": {
+            "title": "Challenge",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge",
+          "expires_at",
+          "attempts_left"
+        ],
+        "title": "ChallengeResponse",
+        "type": "object"
+      },
       "Change": {
         "additionalProperties": false,
         "properties": {
@@ -5491,6 +5515,96 @@
           }
         },
         "title": "HeartbeatRequest",
+        "type": "object"
+      },
+      "HybridAttemptView": {
+        "properties": {
+          "admitted": {
+            "title": "Admitted",
+            "type": "boolean"
+          },
+          "algorithm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Algorithm Version"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "pad_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pad Version"
+          },
+          "policy_version": {
+            "title": "Policy Version",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Used At"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "used_at",
+          "outcome",
+          "reason",
+          "policy_version",
+          "algorithm_version",
+          "pad_version",
+          "admitted"
+        ],
+        "title": "HybridAttemptView",
         "type": "object"
       },
       "IdentityCheckResponse": {
@@ -13336,6 +13450,46 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VerifyResponse": {
+        "properties": {
+          "attempts_left": {
+            "title": "Attempts Left",
+            "type": "integer"
+          },
+          "outcome": {
+            "enum": [
+              "VERIFIED",
+              "RETRY",
+              "MANUAL_REVIEW",
+              "UNAVAILABLE"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "attempts_left",
+          "status"
+        ],
+        "title": "VerifyResponse",
         "type": "object"
       },
       "WatchRequest": {
@@ -22753,6 +22907,104 @@
         ]
       }
     },
+    "/api/v1/sessions/{session_id}/identity-hybrid": {
+      "get": {
+        "operationId": "hybrid_history_api_v1_sessions__session_id__identity_hybrid_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HybridAttemptView"
+                  },
+                  "title": "Response Hybrid History Api V1 Sessions  Session Id  Identity Hybrid Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hybrid History",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-hybrid/challenge": {
+      "post": {
+        "operationId": "hybrid_challenge_api_v1_sessions__session_id__identity_hybrid_challenge_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hybrid Challenge",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
     "/api/v1/sessions/{session_id}/identity-hybrid/in-person": {
       "post": {
         "description": "Утверждённая альтернатива: сотрудник проверил личность студента без передачи биометрии.",
@@ -22806,6 +23058,53 @@
           }
         ],
         "summary": "Hybrid In Person",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-hybrid/verify": {
+      "post": {
+        "operationId": "hybrid_verify_api_v1_sessions__session_id__identity_hybrid_verify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hybrid Verify",
         "tags": [
           "identity"
         ]

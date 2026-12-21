@@ -240,6 +240,16 @@ MEDIA_ROUTES: tuple[tuple[str, str], ...] = (
 MEDIA_DISABLED_BODY = json.dumps(
     {"detail": {"code": "MEDIA_DISABLED", "message": "Media processing is disabled"}}
 ).encode()
+# Единственный маршрут пробы лица HYBRID_IDENTITY (ADR-013 §4). Он не входит в MEDIA_ROUTES:
+# на origin LOCAL_ONLY закрыт целиком, на остальных пропускается только с Content-Length в
+# пределах лимита. Профиль, фаза и challenge проверяются в самом маршруте до чтения тела.
+HYBRID_PROBE_ROUTE = ("POST", "/sessions/{session_id}/identity-hybrid/verify")
+CAPTURE_TOO_LARGE_BODY = json.dumps(
+    {"detail": {"code": "IDENTITY_CAPTURE_TOO_LARGE", "message": "Probe exceeds size limit"}}
+).encode()
+CONTENT_LENGTH_REQUIRED_BODY = json.dumps(
+    {"detail": {"code": "CONTENT_LENGTH_REQUIRED", "message": "Content-Length is required"}}
+).encode()
 
 
 @functools.cache
@@ -261,22 +271,25 @@ class LocalOnlyMediaMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and self._refused(scope):
-            await send(
-                {
-                    "type": "http.response.start",
-                    "status": 403,
-                    "headers": [
-                        (b"content-type", b"application/json"),
-                        (b"content-length", str(len(MEDIA_DISABLED_BODY)).encode()),
-                        (b"cache-control", b"no-store"),
-                        # Тело запроса не читается: соединение закрывается после ответа.
-                        (b"connection", b"close"),
-                    ],
-                }
-            )
-            await send({"type": "http.response.body", "body": MEDIA_DISABLED_BODY})
-            return
+        if scope["type"] == "http":
+            refusal = (403, MEDIA_DISABLED_BODY) if self._refused(scope) else _probe_refusal(scope)
+            if refusal is not None:
+                status, body = refusal
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": status,
+                        "headers": [
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode()),
+                            (b"cache-control", b"no-store"),
+                            # Тело запроса не читается: соединение закрывается после ответа.
+                            (b"connection", b"close"),
+                        ],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
         await self.app(scope, receive, send)
 
     @staticmethod
@@ -290,6 +303,30 @@ class LocalOnlyMediaMiddleware:
             method == allowed and pattern.match(path)
             for allowed, pattern in _media_patterns(settings.api_prefix)
         )
+
+
+def _probe_refusal(scope: Scope) -> tuple[int, bytes] | None:
+    """Проба лица HYBRID: отказ до чтения тела по профилю origin и заявленному размеру."""
+    settings = get_settings()
+    method, path = HYBRID_PROBE_ROUTE
+    if str(scope.get("method", "")).upper() != method:
+        return None
+    if not _probe_pattern(settings.api_prefix).match(str(scope.get("path") or "")):
+        return None
+    if settings.processing_profile == "LOCAL_ONLY":
+        return 403, MEDIA_DISABLED_BODY
+    try:
+        length = int(_header(scope, b"content-length") or "")
+    except ValueError:
+        return 411, CONTENT_LENGTH_REQUIRED_BODY
+    if length <= 0 or length > settings.identity_check_max_bytes:
+        return 413, CAPTURE_TOO_LARGE_BODY
+    return None
+
+
+@functools.cache
+def _probe_pattern(prefix: str) -> re.Pattern[str]:
+    return compile_path(prefix + HYBRID_PROBE_ROUTE[1])[0]
 
 
 class CorrelationIdMiddleware:

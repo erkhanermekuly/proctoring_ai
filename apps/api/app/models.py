@@ -734,9 +734,41 @@ class FaceReference(Base):
     model_version: Mapped[str] = mapped_column(String(100))
     consent_version: Mapped[str] = mapped_column(String(64))
     details_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Утверждённый источник эталона (ADR-013 §7.2), пишет только сервер по решению сотрудника:
+    # NULL — снимок самого студента при первом входе; для допуска HYBRID_IDENTITY он не годится.
+    # details_json для этого не используется: туда попадают сведения клиента.
+    source: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
     revoked_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class HybridIdentityAttempt(Base):
+    """Серверная проверка личности перед попыткой HYBRID_IDENTITY (ADR-013): одноразовый
+    challenge и итог одной пробы. Изображение, признаки лица и сходство не хранятся.
+
+    ``admitted_session_id`` заполняется только у пробы, которая допустила попытку: уникальность
+    даёт не больше одного серверного допуска на попытку даже при гонке запросов.
+    """
+
+    __tablename__ = "hybrid_identity_attempts"
+    __table_args__ = (Index("ix_hybrid_identity_attempts_session", "session_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.id"), index=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("exam_sessions.id"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    # SHA-256 одноразового значения challenge; само значение знает только клиент.
+    challenge_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    policy_version: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    reason: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    algorithm_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    pad_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    admitted_session_id: Mapped[str | None] = mapped_column(String(36), nullable=True, unique=True)
 
 
 class ProctoringEvent(Base):

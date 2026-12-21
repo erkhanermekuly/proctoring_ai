@@ -92,12 +92,32 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
 
 Профиль `HYBRID_IDENTITY` (ADR-013, версия политики `hybrid-1`): проверка личности обязательна
 независимо от экзамена — `system-check` всегда ведёт в `IDENTITY_CHECK`. Маршруты шага 3 и
-`identity-local` для такой попытки закрыты (403 `MEDIA_DISABLED`, 409 `POLICY_CONFLICT`). Личность
-подтверждает сотрудник: `POST /sessions/{id}/identity-hybrid/in-person {document_checked: true}`
-(право `identity.review`, не сам студент: 403 `SELF_CONFIRMATION_FORBIDDEN`) → `READY`; вне шага
-проверки — 409 `SESSION_STATE_INVALID`, для другого профиля — 409 `POLICY_CONFLICT`. `start`
-допускает попытку только по серверной записи допуска этой попытки, иначе 409
-`IDENTITY_CHECK_REQUIRED`. События после старта — закрытая схема `LOCAL_ONLY` с
+`identity-local` для такой попытки закрыты (403 `MEDIA_DISABLED`, 409 `POLICY_CONFLICT`). Серверная
+проверка 1:1 (HYB-02):
+
+- `POST /sessions/{id}/identity-hybrid/challenge` → `{challenge, expires_at, attempts_left}`;
+  challenge одноразовый, 120 с, на сервере хранится только его SHA-256. Отказы до приёма пробы:
+  409 `IDENTITY_SERVER_CHECK_UNAVAILABLE` с `reason` (`ENGINE_UNAVAILABLE`, `PAD_UNAVAILABLE`,
+  `NO_APPROVED_REFERENCE`, `REFERENCE_INCOMPATIBLE`) — проба не снимается, дальше решает сотрудник;
+  409 `IDENTITY_ATTEMPTS_EXHAUSTED` после 3 проб; 429 при частых запросах.
+- `POST /sessions/{id}/identity-hybrid/verify`, заголовок `X-Identity-Challenge`, тело — один кадр
+  JPEG/PNG (`Content-Length` обязателен, не больше `IDENTITY_CHECK_MAX_BYTES`: иначе 411/413 до
+  чтения тела; на origin `LOCAL_ONLY` — 403 `MEDIA_DISABLED`). Неизвестный или чужой challenge —
+  422 `IDENTITY_CHALLENGE_INVALID`, истёкший — 422 `IDENTITY_CHALLENGE_EXPIRED`; challenge
+  забирается до чтения тела, повтор того же challenge возвращает прежний итог без нового решения.
+  Ответ `{outcome, attempts_left, receipt_id, status}`: `VERIFIED` (→ `READY`, `receipt_id` —
+  квитанция допуска), `RETRY`, `MANUAL_REVIEW` (подозрение на подмену или исчерпаны пробы),
+  `UNAVAILABLE`. Сходство, порог и признаки клиенту не возвращаются; проба не сохраняется.
+  Эталон учитывается только с подтверждённым источником (`face_references.source`:
+  `IN_PERSON` или `UNIVERSITY_REGISTRY`); эталон, снятый самим студентом, не годится.
+- `GET /sessions/{id}/identity-hybrid` (право `identity.review`) — история проверок попытки:
+  итог, причина, версии алгоритма и PAD, без изображений и сходства.
+
+Личность может подтвердить и сотрудник: `POST /sessions/{id}/identity-hybrid/in-person
+{document_checked: true}` (право `identity.review`, не сам студент: 403
+`SELF_CONFIRMATION_FORBIDDEN`) → `READY`; вне шага проверки — 409 `SESSION_STATE_INVALID`, для
+другого профиля — 409 `POLICY_CONFLICT`. `start` допускает попытку только по серверной записи допуска
+этой попытки (`SERVER_1TO1` или `IN_PERSON`), иначе 409 `IDENTITY_CHECK_REQUIRED`. События после старта — закрытая схема `LOCAL_ONLY` с
 `policy_version: "hybrid-1"`.
 5. `GET /sessions/{id}` → `SessionDetailResponse` (exam с вопросами только в
    `IN_PROGRESS`/`TEMP_OFFLINE`, `answers`, `server_time`).

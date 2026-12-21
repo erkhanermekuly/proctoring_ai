@@ -353,6 +353,8 @@
       "identity.reviewed": "Жеке басын тексеру бойынша шешім",
       "identity.confirmed_locally": "Жеке бас студенттің құрылғысында расталды",
       "identity.confirmed_in_person": "Жеке басты қызметкер бетпе-бет растады",
+      "identity.hybrid_verified": "Жеке басты сервер растады (1:1), әрекетке рұқсат берілді",
+      "identity.hybrid_attempt": "Жеке басты серверде тексеру, рұқсатсыз",
       "device_enrollment.created": "Құрылғы тіркеуге жіберілді",
       "device_enrollment.confirmed": "Құрылғыны тіркеу бетпе-бет расталды",
       "device_enrollment.revoked": "Құрылғыны тіркеу кері қайтарылды",
