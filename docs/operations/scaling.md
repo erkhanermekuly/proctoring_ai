@@ -92,5 +92,9 @@ VU, 60 s hold, k6 v2.3.0 with the dev CA via `SSL_CERT_FILE`): 40 sessions start
 p95 22 ms, readiness p95 6.5 ms - all thresholds green. This validates the script and the stack
 wiring only; acceptance for ТЗ §24 needs the `pilot`…`large` profiles on production-like hardware.
 
+`HYBRID_IDENTITY` (`seed.py load-hybrid`, `MFA_SECRET`, `PROBE_IMAGE`, `SUBMIT_TOGETHER=1`), restarts of
+Redis and MySQL under load and the recovery drill run on the closed stand:
+[load-and-recovery.md](load-and-recovery.md).
+
 CI (`load-test-smoke`) validates the script with `k6 inspect` on every run; on `workflow_dispatch`
 it starts the full TLS stack, seeds 6 students and runs a 5-VU exam smoke.

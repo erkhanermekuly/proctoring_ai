@@ -99,6 +99,8 @@
   восстановление, учения.
 - [operations/scaling.md](operations/scaling.md) — масштабирование, HA-профиль, нагрузочное
   тестирование.
+- [operations/load-and-recovery.md](operations/load-and-recovery.md) — нагрузка, сбои и
+  восстановление `HYBRID_IDENTITY`, план ёмкости, условия Production (HYB-12).
 - [operations/tls.md](operations/tls.md) — сертификаты и TLS на шлюзе.
 - [operations/monitoring.md](operations/monitoring.md) — метрики, дашборды и алерты (профиль
   compose `monitoring`).

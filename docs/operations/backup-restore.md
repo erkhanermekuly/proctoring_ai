@@ -18,6 +18,7 @@ between stacks):
 | `evidence/blobs/aa/<sha256>.age` | objects of the evidence bucket, **encrypted one by one** (identity photos are biometric data), content-addressed and shared by all stamps (no daily full copies) |
 | `evidence/index.tsv` | cache (key, etag, size, mtime → sha256, Content-Type): only new/changed objects are downloaded |
 | `stamps/<stamp>/evidence.tsv` | the objects that exist at `<stamp>` (key, sha256, size, Content-Type). Deleted objects are absent: the list has "mirror --remove" semantics |
+| `stamps/<stamp>/revoked-references` | ids of the face references revoked by `<stamp>`; no person and no template can be derived from them |
 | `stamps/<stamp>/meta` | project, MySQL version, `server_uuid`, dump binlog coordinates, encryption, object count/bytes, exact row counts taken right after the dump |
 | `stamps/<stamp>/manifest.sha256` | SHA-256 of the dump, meta, evidence list and the binlogs archived in this run |
 
@@ -110,6 +111,14 @@ not exist at the stamp (`--keep-extra-objects` disables that) and finally runs
 another stamp, e.g. the newest one before a PITR target), `--skip-evidence`, `--evidence-only`
 (objects only, database untouched - used for MinIO KMS key rotation, deployment.md),
 `--force-evidence`.
+
+<a id="revoked-faces"></a>**Revoked face references stay revoked.** A dump taken before an administrator
+reset a face (or a student withdrew consent) still holds the encrypted template. `restore.sh` and
+`pitr.sh` read the lists of **all** stamps in the root and of the current database, if it still
+answers, revoke those references again, wipe the templates and remove their photos. Not covered: a
+reset after the last backup when the database is lost (RPO window; repeat those resets by hand from
+the request log of the staff) and stamps written before this version (the script warns). Templates
+stay in the encrypted dumps until `BACKUP_RETENTION_DAYS` removes them.
 
 After a restore: sessions that were `IN_PROGRESS` are marked `TEMP_OFFLINE` by the worker's first
 cycle and finalized after deadline + grace - inform the affected students and proctors. Redis is

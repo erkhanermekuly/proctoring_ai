@@ -183,9 +183,9 @@ class Load:
         dump(folder / "result.json", {**result, "stats": self.stats})
         return result
 
-    def stored(self, exam: str) -> dict:
-        """What the database holds of this exam, counted by the server of MySQL."""
-        sessions = f"SELECT id FROM exam_sessions WHERE exam_id = '{exam}'"
+    def stored(self, since: str) -> dict:
+        """What the database holds of the attempts created after ``since`` (time of MySQL)."""
+        sessions = f"SELECT id FROM exam_sessions WHERE created_at >= '{since}'"
         queries = dict(
             revisions=f"SELECT COUNT(*) FROM answer_revisions WHERE session_id IN ({sessions})",
             # The current answer of every question is its last confirmed revision.
@@ -201,7 +201,8 @@ class Load:
         )
         found = {name: int(self.stand.sql(query)[0][0]) for name, query in queries.items()}
         by_status = self.stand.sql(
-            f"SELECT status, COUNT(*) FROM exam_sessions WHERE exam_id = '{exam}' GROUP BY status"
+            f"SELECT status, COUNT(*) FROM exam_sessions WHERE created_at >= '{since}' "
+            "GROUP BY status"
         )
         return {**found, "sessions": {status: int(number) for status, number in by_status}}
 
@@ -240,16 +241,22 @@ def test_load_failures_and_recovery(stand, tmp_path):
     load = Load(stand, out)
     report = dict(versions=stand.versions(), limits=CPUS | MEMORY, started=datetime.now(UTC))
 
+    def now() -> str:
+        return stand.sql("SELECT UTC_TIMESTAMP(6)")[0][0]
+
+    # One exam with five attempts per student: every part below is a new attempt.
+    load.seed(VUS + 1)
+
     # 1. A whole group signs in, is checked, works and submits at the same moment.
-    exam = load.seed(VUS + 1)
+    since = now()
     report["load"] = load.run("load", VUS, RAMP_UP="2s", DURATION="150s", RAMP_DOWN="20s")
-    report["load"]["stored"] = load.stored(exam)
+    report["load"]["stored"] = load.stored(since)
     report["load"]["metrics"] = load.metric("identity_check")
     report["load"]["media"] = stand.media()
     dump(out / "report.json", report)
 
     # 2. Redis and MySQL restart in the middle of an exam.
-    exam = load.seed(VUS + 1)
+    since = now()
     report["failures"] = load.run(
         "failures",
         max(10, VUS // 3),
@@ -258,7 +265,7 @@ def test_load_failures_and_recovery(stand, tmp_path):
         DURATION="150s",
         RAMP_DOWN="20s",
     )
-    report["failures"]["stored"] = load.stored(exam)
+    report["failures"]["stored"] = load.stored(since)
     dump(out / "report.json", report)
 
     # 3. Total loss, restore of an older backup, a point in time, and no revoked face returns.
@@ -275,11 +282,13 @@ def test_load_failures_and_recovery(stand, tmp_path):
         # confirmations means that an answer was saved and its confirmation was lost on the way.
         assert part["stored"]["revisions"] >= part["answers_confirmed"] > 0
         assert part["stored"]["events"] >= part["events_confirmed"] > 0
+        assert part["stored"]["admissions"] == part["sessions"]["started"] > 0
         assert part["stored"]["stale"] == part["stored"]["gaps"] == 0
     assert first["stored"]["revisions"] == first["answers_confirmed"]
     assert first["stored"]["events"] == first["events_confirmed"]
     assert first["media"]["objects"] == 0
-    assert set(second["stored"]["sessions"]) <= {"COMPLETED", "IN_PROGRESS", "TEMP_OFFLINE"}
+    # Nobody lost the attempt in the restarts.
+    assert second["stored"]["sessions"] == {"COMPLETED": second["students"]}
 
 
 def restarts(stand) -> list[dict]:
