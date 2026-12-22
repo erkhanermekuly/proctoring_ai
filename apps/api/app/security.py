@@ -1,6 +1,10 @@
+import asyncio
+import functools
 import hashlib
 import secrets
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -8,7 +12,6 @@ from typing import Any
 import jwt
 from pwdlib import PasswordHash
 from pwdlib.hashers.argon2 import Argon2Hasher
-from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 
@@ -63,12 +66,25 @@ def verify_password_constant_time(password: str, encoded: str | None) -> bool:
 
 # Argon2 занимает десятки миллисекунд CPU: в event loop это блокировало бы все запросы
 # процесса (500 студентов входят одновременно), поэтому хеширование — в пуле потоков.
+@functools.lru_cache(maxsize=1)
+def _password_pool() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(
+        max_workers=get_settings().password_hash_concurrency, thread_name_prefix="password"
+    )
+
+
+async def _in_password_pool[**P, T](task: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
+    """Отдельный малый пул: в общем (40 потоков) 40 входов сразу занимали бы 2,5 ГБ памяти."""
+    call = functools.partial(task, *args, **kwargs)
+    return await asyncio.get_running_loop().run_in_executor(_password_pool(), call)
+
+
 async def hash_password_async(password: str) -> str:
-    return await run_in_threadpool(hash_password, password)
+    return await _in_password_pool(hash_password, password)
 
 
 async def verify_password_async(password: str, encoded: str | None) -> bool:
-    return await run_in_threadpool(verify_password_constant_time, password, encoded)
+    return await _in_password_pool(verify_password_constant_time, password, encoded)
 
 
 # Сгенерированные временные пароли (≈95 бит случайности, действуют до первой смены) хешируются
@@ -81,7 +97,7 @@ _temporary_password_hash = PasswordHash(
 
 
 async def hash_temporary_password_async(password: str) -> str:
-    return await run_in_threadpool(_temporary_password_hash.hash, password)
+    return await _in_password_pool(_temporary_password_hash.hash, password)
 
 
 def temporary_password_deadline() -> datetime | None:
