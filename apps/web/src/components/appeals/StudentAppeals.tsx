@@ -4,6 +4,7 @@ import { useAsyncData } from "../../hooks/useAsyncData";
 import { describeError } from "../../lib/errors";
 import { formatDateTime } from "../../lib/format";
 import type { StudentIncident } from "../../lib/types/proctoring";
+import { isLocalProfile } from "../../proctoring/sessionPolicy";
 import { Alert } from "../Alert";
 import { StatusBadge } from "../StatusBadge";
 import { eventTypeLabel } from "../monitoring/incidentText";
@@ -27,15 +28,20 @@ export function StudentAppeals({ sessionId }: { sessionId: string }) {
   const items = incidents.data ?? [];
   if (incidents.error !== null) return <Alert tone="error">{describeError(incidents.error, t)}</Alert>;
   if (!incidents.data || items.length === 0) return null;
+  const noVideo = isLocalProfile(items[0].processing_profile);
   return (
     <section className="content-card student-appeals" aria-labelledby={`appeals-${sessionId}`}>
       <h3 id={`appeals-${sessionId}`}>{t("appeals.student.title")}</h3>
       <p className="muted">{t("appeals.student.intro")}</p>
+      {noVideo && <Alert tone="info">{t("appeals.student.noVideo")}</Alert>}
       <ul className="review-history">
         {items.map((incident) => (
           <li key={incident.id}>
             <b>{title(t, incident)}</b> <StatusBadge kind="plain" value={t(`appeals.student.state.${incident.appeal_status ?? incident.status}`, { defaultValue: incident.status })} />
             <p className="muted small">{formatDateTime(incident.started_at, i18n.language)}</p>
+            {incident.decision_rationale && (
+              <p>{t("appeals.student.basis", { time: formatDateTime(incident.decided_at, i18n.language), text: incident.decision_rationale })}</p>
+            )}
             {incident.appeal_rationale && <p>{t("appeals.student.yourRationale", { text: incident.appeal_rationale })}</p>}
             {incident.resolution_rationale && (
               <Alert tone="info">
@@ -48,7 +54,7 @@ export function StudentAppeals({ sessionId }: { sessionId: string }) {
             )}
             {incident.status === "CONFIRMED" && !incident.appeal_id && (
               <>
-                {incident.appeal_until && <p className="muted small">{t("appeals.student.until", { time: formatDateTime(incident.appeal_until, i18n.language) })}</p>}
+                {incident.appeal_until && <p className="muted small">{t(noVideo ? "appeals.student.untilNoVideo" : "appeals.student.until", { time: formatDateTime(incident.appeal_until, i18n.language) })}</p>}
                 <StudentAppealForm incidentId={incident.id} onSubmitted={incidents.reload} />
               </>
             )}

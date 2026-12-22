@@ -107,6 +107,8 @@ export interface AppealDetail extends AppealSummary {
   incident: Incident;
   reviews: AppealReview[];
   evidence: AppealEvidence[];
+  processing_profile?: string | null;
+  identity_source?: string | null;
   session: {
     id: string;
     exam_id: string;
@@ -135,4 +137,8 @@ export interface StudentIncident {
   resolved_at?: string | null;
   /** CONFIRMED without an appeal: the appeal can be filed until this moment (= evidence retention). */
   appeal_until?: string | null;
+  processing_profile?: string | null;
+  /** Local profiles only: why and when the episode was confirmed, without the reviewer's name. */
+  decision_rationale?: string | null;
+  decided_at?: string | null;
 }

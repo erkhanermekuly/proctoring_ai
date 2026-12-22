@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useAsyncData } from "../../hooks/useAsyncData";
 import { describeError } from "../../lib/errors";
 import { formatDateTime, formatNumber } from "../../lib/format";
+import { isLocalProfile } from "../../proctoring/sessionPolicy";
 import { Alert } from "../Alert";
 import { StatusBadge } from "../StatusBadge";
 import { EvidencePlayer } from "../monitoring/EvidencePlayer";
+import { identitySourceText } from "../monitoring/identitySource";
 import { eventMetrics, eventTypeLabel, incidentTitle } from "../monitoring/incidentText";
 import { AppealDecisionForm } from "./AppealDecisionForm";
 import { fetchAppeal } from "./appealsApi";
@@ -55,7 +57,13 @@ export function AppealDetailView({ appealId, onResolved }: { appealId: string; o
       </ul>
       <h3>{t("evidence.title")}</h3>
       {data.evidence.length === 0 ? (
-        <p className="muted">{t("appeals.noEvidence")}</p>
+        isLocalProfile(data.processing_profile) ? (
+          <Alert tone="info">
+            {t("appeals.noVideo", { identity: identitySourceText(t, data.identity_source ?? "UNAVAILABLE", null, i18n.language) })}
+          </Alert>
+        ) : (
+          <p className="muted">{t("appeals.noEvidence")}</p>
+        )
       ) : (
         <ul className="evidence-list">
           {data.evidence.map((item) => {

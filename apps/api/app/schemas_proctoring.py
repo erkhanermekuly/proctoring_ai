@@ -213,6 +213,9 @@ class AppealDetailResponse(AppealSummaryResponse):
     reviews: list[AppealReviewEntry]
     evidence: list[AppealEvidenceItem]
     session: AppealSessionInfo
+    # Нет видео по политике — не довод против студента; личность — отдельный вопрос.
+    processing_profile: str | None = None
+    identity_source: str | None = None
 
 
 class AppealResolveRequest(BaseModel):

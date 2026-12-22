@@ -30,6 +30,9 @@ export type Bank = {
   rubric: Record<string, Pair>;
   items: Record<string, Item>;
 };
+/** Текст согласия, который утверждают вместе с протоколом. */
+export type ConsentText = Pair & { version: string };
+export type SamplePlan = { error_b: number; effect_pp: number; alpha: number; power: number; dropout: number };
 export type Ref = { id: string; version: number; state: string };
 type Issue = { agent: string; code: string; item: string; fragment: string };
 export type Protocol = Ref & {
@@ -45,6 +48,15 @@ export type Protocol = Ref & {
   agent_issues?: Issue[];
   dictionary_version?: string;
   check?: { unconfirmed?: number; status: string; failure?: string; model?: string; issues: Issue[] };
+  consent?: ConsentText | null;
+  /** Основная выборка: входной экзамен и балл, с которого уровень L2. */
+  baseline?: { exam_id: string; cutoff: number } | null;
+  sample?: (SamplePlan & { complete_per_group: number; per_group: number; total: number }) | null;
+  /** Что не готово к утверждению основной выборки: «baseline», «sample», «draft: …». */
+  unsettled?: string[];
+  /** Студенту: уровень выбирает он сам (пилот), набор закрыт. */
+  level_required?: boolean;
+  full?: boolean;
   /** Утверждённый граф переходов диалога. */
   graph?: { version: string; digest: string };
   /** Теневая модель, которую утверждают вместе с протоколом; `null` — ответы видят только люди. */
@@ -137,6 +149,7 @@ export interface Home {
   role: string;
   server_time: string;
   template?: Bank;
+  consent_template?: ConsentText;
   /** Версия настроек протокола; более старый черновик сохраняют заново. */
   algorithm?: string;
   protocols: Protocol[];

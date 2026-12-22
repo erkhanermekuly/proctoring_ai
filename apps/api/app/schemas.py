@@ -833,6 +833,11 @@ class StudentIncidentResponse(BaseModel):
     resolved_at: datetime | None = None
     # CONFIRMED без апелляции: до какого момента её можно подать (= срок хранения записи).
     appeal_until: datetime | None = None
+    # Профиль попытки: в LOCAL_ONLY и HYBRID_IDENTITY видео нет по политике, а не потому, что оно
+    # пропало. Для них же студент видит, почему и когда эпизод подтвердили.
+    processing_profile: str | None = None
+    decision_rationale: str | None = None
+    decided_at: datetime | None = None
 
 
 class IncidentAppealRequest(BaseModel):

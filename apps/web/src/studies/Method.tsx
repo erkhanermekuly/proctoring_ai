@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AuthorAssistant } from "./Assistants";
 import { useCopy } from "./copy";
+import { StudyDesign, emptyDesign } from "./StudyDesign";
 import { VoiceLines } from "./VoiceLines";
 import { linesOf } from "./voiceLinesModel";
 import { useManifest } from "./useManifest";
@@ -17,7 +18,7 @@ import {
   reference,
   removeKnowledgeItem,
 } from "./knowledgeSet";
-import type { Bank, Protocol, Send, Pair } from "./types";
+import type { Bank, ConsentText, Protocol, Send, Pair } from "./types";
 
 export function Method({
   record,
@@ -26,6 +27,7 @@ export function Method({
   initial,
   editable,
   algorithm,
+  consentTemplate,
   send,
 }: {
   record?: Protocol;
@@ -35,6 +37,8 @@ export function Method({
   editable: boolean;
   /** Текущая версия настроек протокола на сервере. */
   algorithm?: string;
+  /** Черновик согласия для нового протокола. */
+  consentTemplate?: ConsentText;
   send: Send;
 }) {
   const t = useCopy();
@@ -47,6 +51,7 @@ export function Method({
   const [voice, setVoice] = useState(source?.voice_trial ?? false);
   const [voiceSeconds, setVoiceSeconds] = useState(source?.voice_seconds ?? 30);
   const [days, setDays] = useState(source?.practice_window_days ?? 7);
+  const [design, plan] = useState(() => emptyDesign(source, consentTemplate));
   const spoken = mode === "PILOT" && voice;
   const manifest = useManifest(spoken && editable);
   const item = bank.items[slot] ?? bank.items.E01;
@@ -86,6 +91,7 @@ export function Method({
         minutes !== record.minutes ||
         days !== record.practice_window_days || voice !== Boolean(record.voice_trial) ||
         voiceSeconds !== (record.voice_seconds ?? 30) ||
+        JSON.stringify(design) !== JSON.stringify(emptyDesign(source, consentTemplate)) ||
         mode !== record.mode));
   return (
     <form
@@ -104,6 +110,10 @@ export function Method({
           }),
           voice_seconds: voiceSeconds,
           practice_window_days: days,
+          ...(design.consent && { consent_text: design.consent }),
+          // Входной экзамен и размер выборки утверждают только для основного этапа.
+          ...(mode === "MAIN" && design.baseline.exam_id && { baseline: design.baseline }),
+          ...(mode === "MAIN" && design.sample && { sample: design.sample }),
         });
       }}
     >
@@ -230,6 +240,7 @@ export function Method({
             "A targeted recommendation shows the lecture version, section, page and the exercise for the weakest part: E explanation, A application, T transfer, R consolidation.",
           )}
         </p>
+        <StudyDesign value={design} change={plan} main={mode === "MAIN"} record={record} />
         {pair(t("Результат обучения", "Оқу нәтижесі", "Learning outcome"), (d) => d.outcome)}
         {pair(t("Материал", "Материал", "Lesson"), (d) => d.lesson)}
         {["E", "A", "T"].map((s) => (

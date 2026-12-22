@@ -58,6 +58,8 @@
 
 ## AI
 
+- [research/study-protocol.md](research/study-protocol.md) — проект протокола исследования SQL.JOIN.01
+  для подписи (HYB-10): ход, показатели, размер выборки, согласие, апелляции.
 - [ai/t04-protocol.md](ai/t04-protocol.md) — проект протокола испытаний моделей T04 (HYB-07):
   кандидат PAD, набор данных, критерии, порядок, замеры ресурсов.
 - [ai/semantics-protocol.md](ai/semantics-protocol.md) — разметка ответов A07/A08 (HYB-09): что умеют

@@ -55,7 +55,11 @@
         "UPHELD": "Decision upheld",
         "OVERTURNED": "Appeal granted"
       },
-      "until": "An appeal can be filed until {{time}}. After that the exam recording is deleted and the dispute is no longer possible."
-    }
+      "until": "An appeal can be filed until {{time}}. After that the exam recording is deleted and the dispute is no longer possible.",
+      "basis": "Why the episode was confirmed ({{time}}): {{text}}",
+      "noVideo": "No video was recorded in this exam: the rules say so. A missing recording does not prove a violation. A failure of the camera, microphone, network or identity check is not a violation and is considered separately.",
+      "untilNoVideo": "You can appeal until {{time}}. Describe what was happening at that time."
+    },
+    "noVideo": "The policy of this attempt does not require video. Its absence is no argument against the student: decide by the event journal, the student's explanation and the reviewer's rationale. Identity: {{identity}} is a separate question and neither confirms nor refutes the episode."
   }
 }

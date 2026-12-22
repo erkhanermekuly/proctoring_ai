@@ -685,6 +685,17 @@
             "title": "Id",
             "type": "string"
           },
+          "identity_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Source"
+          },
           "incident": {
             "$ref": "#/components/schemas/IncidentResponse"
           },
@@ -714,6 +725,17 @@
               }
             ],
             "title": "Primary Event Type"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "rationale": {
             "title": "Rationale",
@@ -12575,6 +12597,29 @@
             ],
             "title": "Appeal Until"
           },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_rationale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Rationale"
+          },
           "ended_at": {
             "format": "date-time",
             "title": "Ended At",
@@ -12598,6 +12643,17 @@
               }
             ],
             "title": "Primary Event Type"
+          },
+          "processing_profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processing Profile"
           },
           "resolution_rationale": {
             "anyOf": [

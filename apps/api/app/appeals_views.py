@@ -6,6 +6,7 @@ from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.evidence_api import evidence_media_url
+from app.identity_sources import identity_summary
 from app.incidents import incident_responses
 from app.models import (
     Appeal,
@@ -19,6 +20,7 @@ from app.models import (
     ProctoringIncident,
     User,
 )
+from app.processing_policy import attempt_profile
 from app.schemas_proctoring import (
     AppealDetailResponse,
     AppealEvidenceItem,
@@ -157,6 +159,8 @@ async def appeal_detail(
         incident=(await incident_responses(db, [incident]))[0],
         reviews=reviews,
         evidence=evidence,
+        processing_profile=attempt_profile(session),
+        identity_source=(await identity_summary(db, session)).source,
         session=AppealSessionInfo(
             id=session.id,
             exam_id=session.exam_id,

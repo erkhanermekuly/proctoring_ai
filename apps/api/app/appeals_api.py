@@ -25,10 +25,12 @@ from app.models import (
     AppealStatus,
     Exam,
     ExamSession,
+    IncidentReview,
     IncidentStatus,
     ProctoringIncident,
     uuid_str,
 )
+from app.processing_policy import attempt_profile, local_processing
 from app.schemas import (
     IncidentAppealRequest,
     IncidentResolveRequest,
@@ -54,8 +56,31 @@ STUDENT_VISIBLE_INCIDENT_STATUSES = (
 APPEAL_STATUSES = {item.value for item in AppealStatus}
 
 
+async def confirmations(
+    db: AsyncSession, session: ExamSession, incident_ids: list[str]
+) -> dict[str, IncidentReview]:
+    """Почему эпизод подтвердили — для студента, без имени проверяющего.
+
+    Только профили без видео: там это единственное основание, которое можно показать. В
+    SERVER_ASSISTED прежние обоснования писались для комиссии, задним числом их не открываем."""
+    if not incident_ids or not local_processing(attempt_profile(session)):
+        return {}
+    rows = await db.scalars(
+        select(IncidentReview)
+        .where(
+            IncidentReview.incident_id.in_(incident_ids),
+            IncidentReview.decision == IncidentStatus.CONFIRMED,
+        )
+        .order_by(IncidentReview.created_at)
+    )
+    return {row.incident_id: row for row in rows}
+
+
 def student_incident(
-    incident: ProctoringIncident, appeal: Appeal | None, session: ExamSession | None = None
+    incident: ProctoringIncident,
+    appeal: Appeal | None,
+    session: ExamSession | None = None,
+    confirmed: IncidentReview | None = None,
 ) -> StudentIncidentResponse:
     appeal_until = (
         appeal_window_end(session, incident)
@@ -77,6 +102,9 @@ def student_incident(
         resolution_rationale=appeal.resolution_rationale if appeal else None,
         resolved_at=appeal.resolved_at if appeal else None,
         appeal_until=appeal_until,
+        processing_profile=attempt_profile(session) if session is not None else None,
+        decision_rationale=confirmed.rationale if confirmed else None,
+        decided_at=confirmed.created_at if confirmed else None,
     )
 
 
@@ -104,7 +132,11 @@ async def my_session_incidents(
         appeal.incident_id: appeal
         for appeal in await db.scalars(select(Appeal).where(Appeal.session_id == session.id))
     }
-    return [student_incident(item, appeals.get(item.id), session) for item in incidents]
+    reasons = await confirmations(db, session, [item.id for item in incidents])
+    return [
+        student_incident(item, appeals.get(item.id), session, reasons.get(item.id))
+        for item in incidents
+    ]
 
 
 @router.post("/incidents/{incident_id}/appeal", response_model=StudentIncidentResponse)
@@ -161,7 +193,8 @@ async def appeal_incident(
     db.add(appeal)
     incident.status = IncidentStatus.APPEALED
     incident.updated_at = appeal.created_at
-    result = student_incident(incident, appeal, session)
+    reasons = await confirmations(db, session, [incident.id])
+    result = student_incident(incident, appeal, session, reasons.get(incident.id))
     add_audit_log(
         db,
         request=request,

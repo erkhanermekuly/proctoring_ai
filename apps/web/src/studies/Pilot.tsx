@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { OralAnswer, type VoiceProblem } from "../components/results/OralAnswer";
 import { buildAnswer, nextCommand, type AnswerMethod } from "./answerCommand";
 import { graphCurrent } from "./classifyAnswer";
+import { useTranslation } from "react-i18next";
 import { api, ApiError } from "../api";
 import { approvedLine, type QuestionFormat } from "../speech/questionVoice";
 import { uuid } from "../lib/uuid";
@@ -21,6 +22,8 @@ function Status({ value }: { value: string }) {
 
 function Enrollment({ r, send }: { r: Protocol; send: Send }) {
   const t = useCopy();
+  const { i18n } = useTranslation();
+  const [language, speak] = useState<"ru" | "kk">(i18n.language.startsWith("kk") ? "kk" : "ru");
   if (r.paused)
     return (
       <p role="status">
@@ -28,6 +31,16 @@ function Enrollment({ r, send }: { r: Protocol; send: Send }) {
           "Пилот приостановлен: новые участники временно не принимаются. Начатые попытки продолжаются. Загляните позже.",
           "Пилот тоқтатылды: жаңа қатысушылар уақытша қабылданбайды. Басталған әрекеттер жалғасады. Кейінірек қайта кіріңіз.",
           "The pilot is paused: new participants are not accepted for now. Attempts in progress continue. Please come back later.",
+        )}
+      </p>
+    );
+  if (r.full)
+    return (
+      <p role="status">
+        {t(
+          "Набор участников завершён: утверждённый размер выборки достигнут.",
+          "Қатысушыларды қабылдау аяқталды: бекітілген іріктеме көлемі толды.",
+          "Recruitment is over: the approved sample size has been reached.",
         )}
       </p>
     );
@@ -66,11 +79,12 @@ function Enrollment({ r, send }: { r: Protocol; send: Send }) {
       <div className="pilot-grid">
         <label>
           {t("Язык", "Тіл", "Language")}
-          <select name="language">
+          <select name="language" value={language} onChange={(e) => speak(e.target.value === "kk" ? "kk" : "ru")}>
             <option value="ru">Русский</option>
             <option value="kk">Қазақша</option>
           </select>
         </label>
+        {r.level_required !== false && (
         <label>
           {t(
             "Входной уровень по предварительной оценке",
@@ -82,10 +96,35 @@ function Enrollment({ r, send }: { r: Protocol; send: Send }) {
             <option>L2</option>
           </select>
         </label>
+        )}
       </div>
+      {r.level_required === false && (
+        <p className="pilot-note">
+          {t(
+            "Исходный уровень определяется по вашему входному экзамену.",
+            "Бастапқы деңгей сіздің кіру емтиханыңыз бойынша анықталады.",
+            "Your entry level comes from the entry exam.",
+          )}
+        </p>
+      )}
+      {r.consent && (
+        <blockquote lang={language}>
+          {r.consent[language]}
+          <br />
+          <small>
+            {t("Версия текста", "Мәтін нұсқасы", "Text version")}: {r.consent.version}
+          </small>
+        </blockquote>
+      )}
       <label>
         <input type="checkbox" required />{" "}
-        {t(
+        {r.consent
+          ? t(
+              "Текст прочитан, согласие на участие даю.",
+              "Мәтінді оқыдым, қатысуға келісім беремін.",
+              "I have read the text and agree to take part.",
+            )
+          : t(
           "Согласен участвовать в учебной симуляции. Могу прекратить участие. В ведомость оценки не передаются.",
           "Оқу симуляциясына қатысуға келісемін. Бас тарта аламын. Баға ведомосқа берілмейді.",
           "I consent to a simulation. I can withdraw. Results stay outside the gradebook.",
@@ -576,6 +615,18 @@ export default function Pilot({ uid }: { uid: string }) {
                   "Тек тапсырмадағы өрістермен SELECT енгізіңіз.",
                   "Use SELECT with the fields from the prompt.",
                 )
+              : error === "DESIGN_UNSETTLED"
+                ? t(
+                    "Основную выборку нельзя утвердить на черновиках. Чего не хватает, показано в разделе «Дизайн исследования».",
+                    "Негізгі іріктемені жобалық материалдармен бекітуге болмайды. Не жетіспейтіні «Зерттеу дизайны» бөлімінде.",
+                    "The main sample cannot be approved on drafts. See what is missing in «Study design».",
+                  )
+              : error === "BASELINE_REQUIRED" || error === "BASELINE_PENDING"
+                ? t(
+                    "Сначала завершите входной экзамен и дождитесь его проверки.",
+                    "Алдымен кіру емтиханын аяқтап, тексерілуін күтіңіз.",
+                    "First finish the entry exam and wait until it is graded.",
+                  )
               : error === "VOICE_LINES_REQUIRED"
                 ? t(
                     "Для голосового пилота нужна запись каждой реплики на двух языках. Список — в разделе «Голосовые реплики».",
@@ -626,6 +677,7 @@ export default function Pilot({ uid }: { uid: string }) {
                 allowMain={allowMain}
                 editable
                 algorithm={home.algorithm}
+                consentTemplate={home.consent_template}
                 send={send}
               />
             </details>
@@ -672,6 +724,7 @@ export default function Pilot({ uid }: { uid: string }) {
                     allowMain={allowMain}
                     editable={r.own && r.state === "DRAFT"}
                     algorithm={home.algorithm}
+                    consentTemplate={home.consent_template}
                     send={send}
                   />
                 </details>

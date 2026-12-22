@@ -257,6 +257,7 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
         <aside className="review-side">
           {selected ? (
             <IncidentCard
+              rationaleShown={isLocalProfile(detail.processing_profile)}
               key={selected.id}
               incident={selected}
               decision={decision}

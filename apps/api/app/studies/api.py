@@ -14,7 +14,17 @@ from app.authz import authorize_session, owned_session
 from app.config import get_settings
 from app.db import get_db
 from app.dependencies import Principal, current_principal
-from app.models import AuditLog, Organization, Role, User, UserStatus, uuid_str
+from app.models import (
+    AuditLog,
+    Exam,
+    ExamSession,
+    GradingStatus,
+    Organization,
+    Role,
+    User,
+    UserStatus,
+    uuid_str,
+)
 from app.processing_policy import (
     POLICY_VERSIONS,
     ensure_pilot_running,
@@ -23,8 +33,8 @@ from app.processing_policy import (
     pilot_paused,
 )
 from app.studies import agents as ai
-from app.studies import assistant_views, graph, monitor, observations, runtime, voice
-from app.studies.analysis import report
+from app.studies import assistant_views, design, graph, monitor, observations, runtime, voice
+from app.studies.analysis import EXPORT_COLUMNS, report
 from app.studies.bank import (
     EXERCISES,
     coverage,
@@ -110,6 +120,29 @@ class VoiceLine(Strict):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ConsentText(Strict):
+    version: str = Field(min_length=1, max_length=64)
+    ru: str = Field(min_length=40, max_length=6000)
+    kk: str = Field(min_length=40, max_length=6000)
+
+
+class Baseline(Strict):
+    """The entry exam of the main sample and the score from which the level is L2."""
+
+    exam_id: str = Field(min_length=1, max_length=36)
+    cutoff: int = Field(ge=1, le=100)
+
+
+class SamplePlan(Strict):
+    """Assumptions approved before recruitment; the size follows from them."""
+
+    error_b: float = Field(gt=0, lt=1)
+    effect_pp: float = Field(gt=0, lt=100)
+    alpha: float = Field(default=0.05, gt=0, le=0.2)
+    power: float = Field(default=0.8, ge=0.5, lt=1)
+    dropout: float = Field(default=0.2, ge=0, le=0.8)
+
+
 class Command(Strict):
     idempotency_key: str = Field(pattern=r"^[a-zA-Z0-9_-]{8,64}$")
     expected_version: int = Field(ge=0)
@@ -162,6 +195,10 @@ class Command(Strict):
     )
     # How the participant got the question: the approved recording, a voice of the device, not
     # played by choice, or no voice at all.
+    # The design of the study, approved with the protocol (plan HYB-10).
+    consent_text: ConsentText | None = None
+    baseline: Baseline | None = None
+    sample: SamplePlan | None = None
     question_voice: Literal["RECORDED", "DEVICE", "NOT_PLAYED", "UNAVAILABLE"] | None = None
     fragments: list[str] | None = Field(default=None, min_length=3, max_length=3)
 
@@ -192,6 +229,7 @@ def protocol_view(p, uid):
         agent_issues=ai.inspect_bank(p.manifest["bank"]),
         dictionary_version=ai.DICTIONARY,
         voice_missing=voice.missing(p.manifest),
+        unsettled=design.unsettled(p.manifest),
         **p.manifest,
         **issues,
     )
@@ -287,6 +325,22 @@ def dataset(p, people):
         d = a.data
         w = d["works"][0] if d["works"] else {}
         ratings = w.get("ratings", [])
+        if a.state == "WITHDRAWN":
+            # The assignment stays, or the groups would look balanced when they are not. What the
+            # person did is not used: that is what the consent promises.
+            rows.append(
+                {
+                    **dict.fromkeys(EXPORT_COLUMNS),
+                    "code": digest([p.fingerprint, a.id])[:24],
+                    "arm": d["arm"],
+                    "language": d["language"],
+                    "level": d["level"],
+                    "status": a.state,
+                    "missing": "WITHDRAWN",
+                    "feedback": d.get("feedback"),
+                }
+            )
+            continue
         rows.append(
             dict(
                 code=digest([p.fingerprint, a.id])[:24],
@@ -362,7 +416,8 @@ def dataset(p, people):
             "feedback": "assigned recommendation: GENERAL or TARGET",
             "repeat_opened": "the day 30 work was opened",
             "repeat_day": "whole days from the recommendation to the submitted day 30 work",
-            "missing": "prediction gap or planned omission",
+            "missing": "prediction gap or planned omission; WITHDRAWN: no data of the person",
+            "level": "entry level: see allocation.level_source in settings",
             "practice_missing": "initial practice gap",
             "followup_missing": "day 30 gap",
             "clarifications": "clarifying questions asked in the dialogue",
@@ -436,6 +491,7 @@ async def home(db: DB, p: Auth, response: Response):
     )
     if who in (AUTHOR, ADMIN):
         base["template"] = template()
+        base["consent_template"] = design.consent_template()
         base["algorithm"] = ALGORITHM
         base["protocols"] = [
             dict(protocol_view(pr, uid), check=await assistant_views.checks(db, pr))
@@ -465,6 +521,10 @@ async def home(db: DB, p: Auth, response: Response):
                         mode=pr.manifest["mode"],
                         voice_trial=pr.manifest.get("voice_trial", False),
                         session_required=local,
+                        consent=pr.manifest.get("consent"),
+                        # The server takes the level from the entry exam and asks nobody.
+                        level_required=not pr.manifest.get("baseline"),
+                        full=await sample_full(db, pr),
                         paused=local and paused,
                     )
                 )
@@ -560,6 +620,20 @@ async def edit(db, pr, c, p, who, uid):
         ensure(not issues["missing_slots"] and not issues["duplicate_items"], "BANK_INVALID", 422)
         knowledge = knowledge_summary(c.bank)
         ensure(knowledge["valid"] >= MIN_KNOWLEDGE, "KNOWLEDGE_SET_REQUIRED", 422)
+        ensure(c.mode == "MAIN" or not (c.baseline or c.sample), "MAIN_ONLY", 422)
+        if c.baseline:
+            # A new protocol is still incomplete here and must not be written by this query.
+            with db.no_autoflush:
+                known = await db.scalar(
+                    select(Exam.id).where(
+                        Exam.id == c.baseline.exam_id, Exam.organization_id == p.organization_id
+                    )
+                )
+            ensure(known, "BASELINE_EXAM_NOT_FOUND", 422)
+        try:
+            sample = design.frozen_sample(c.sample.model_dump() if c.sample else None)
+        except ValueError:
+            raise HTTPException(422, detail={"code": "SAMPLE_INVALID"}) from None
         pr.manifest = dict(
             bank=c.bank,
             # The number and the comparability of the knowledge items the reviewers approve.
@@ -569,11 +643,14 @@ async def edit(db, pr, c, p, who, uid):
             allocation=dict(
                 arms=list("ABC"),
                 strata=["language", "level"],
-                level_source="REPORTED_BY_PARTICIPANT",
+                level_source="BASELINE_EXAM" if c.baseline else "REPORTED_BY_PARTICIPANT",
                 recommendation=["GENERAL", "TARGET"],
                 recommendation_strata=["arm"],
             ),
             exercises=EXERCISES,
+            consent=c.consent_text.model_dump() if c.consent_text else design.consent_template(),
+            baseline=c.baseline.model_dump() if c.baseline else None,
+            sample=sample,
             threshold=c.threshold,
             minutes=c.minutes,
             practice_cutoff=5,
@@ -621,7 +698,8 @@ async def edit(db, pr, c, p, who, uid):
         # Frozen settings of an earlier version cannot be opened; a reviewer returns them to
         # the author, who saves the protocol again with an approved knowledge set.
         outdated = pr.state == "FROZEN" and (
-            pr.manifest.get("algorithm") != ALGORITHM or bool(voice.missing(pr.manifest))
+            pr.manifest.get("algorithm") != ALGORITHM
+            or bool(voice.missing(pr.manifest) or design.unsettled(pr.manifest))
         )
         ensure(
             who in (ADMIN, AUTHOR)
@@ -686,6 +764,7 @@ async def edit(db, pr, c, p, who, uid):
         ensure(pr.manifest.get("algorithm") == ALGORITHM, "RESAVE", 409)
         # Voice is approved as a whole or switched off: no half-recorded dialogue.
         ensure(not voice.missing(pr.manifest), "VOICE_LINES_REQUIRED", 409)
+        ensure(not design.unsettled(pr.manifest), "DESIGN_UNSETTLED", 409)
     if c.action in ("publish", "approve", "freeze"):
         ensure(not ai.inspect_bank(pr.manifest["bank"]), "AGENT_ISSUES", 409)
         check = await assistant_views.checks(db, pr)
@@ -693,6 +772,33 @@ async def edit(db, pr, c, p, who, uid):
         ensure(check["status"] in ("OK", "FALLBACK"), "CHECK_PENDING", 409)
     pr.version += 1
     return pr
+
+
+async def sample_full(db, pr):
+    """The size is fixed before recruitment: nobody stops or goes on after a look at the data."""
+    sample = pr.manifest.get("sample")
+    return bool(sample) and len(await people(db, pr)) >= sample["total"]
+
+
+async def baseline_attempt(db, pr, p):
+    """The first attempt of the entry exam: a later one would let the level be chosen."""
+    session = await db.scalar(
+        select(ExamSession).where(
+            ExamSession.organization_id == p.organization_id,
+            ExamSession.student_id == p.user.id,
+            ExamSession.exam_id == pr.manifest["baseline"]["exam_id"],
+            ExamSession.attempt_number == 1,
+        )
+    )
+    ensure(session and session.status == "COMPLETED", "BASELINE_REQUIRED", 409)
+    ensure(
+        session.grading_status == GradingStatus.GRADED
+        and session.score_earned is not None
+        and session.score_possible,
+        "BASELINE_PENDING",
+        409,
+    )
+    return session
 
 
 async def enroll(db, pr, c, p):
@@ -710,6 +816,13 @@ async def enroll(db, pr, c, p):
             return a
     # A paused pilot recruits nobody; the attempts already started go on.
     await ensure_pilot_running(db, p.organization_id, profile)
+    ensure(not await sample_full(db, pr), "SAMPLE_FULL", 409)
+    level = c.level
+    if pr.manifest.get("baseline"):
+        entry = await baseline_attempt(db, pr, p)
+        level = design.entry_level(
+            entry.score_earned, entry.score_possible, pr.manifest["baseline"]["cutoff"]
+        )
     if c.session_id:
         session = await owned_session(db, c.session_id, p)
         # Every group of the study works under the same profile and policy version.
@@ -734,15 +847,16 @@ async def enroll(db, pr, c, p):
     ordered = delivered_items(pr.manifest["bank"], c.language)
     ensure(ordered, "KNOWLEDGE_SET_REQUIRED", 409)
     prior = sorted(
-        [a.data for a in rows if a.data["language"] == c.language and a.data["level"] == c.level],
+        [a.data for a in rows if a.data["language"] == c.language and a.data["level"] == level],
         key=lambda x: x["position"],
     )
     d = dict(
         language=c.language,
-        level=c.level,
+        level=level,
         arm=block([x["arm"] for x in prior], "ABC"),
         position=len(prior) + 1,
         consent_at=utc_now().isoformat(),
+        consent=design.consent_receipt(pr.manifest, c.language),
         local_dialogue=local or pr.manifest.get("voice_trial", False),
         # Voice needs the protocol's trial and the participant's own consent.
         voice_trial=pr.manifest.get("voice_trial", False) and c.voice_consent,
@@ -1184,6 +1298,9 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
                     "voice_trial",
                     "voice_seconds",
                     "voice_lines",
+                    "consent_text",
+                    "baseline",
+                    "sample",
                 }
             ),
             "DRAFT_ONLY",
@@ -1201,6 +1318,9 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
                 "voice_seconds",
                 "voice_consent",
                 "voice_lines",
+                "consent_text",
+                "baseline",
+                "sample",
                 "question_voice",
                 "branch",
                 "answer_method",

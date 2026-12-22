@@ -105,7 +105,8 @@
         "CONFIRMED": "violation confirmed",
         "REJECTED": "false positive",
         "INCONCLUSIVE": "inconclusive"
-      }
+      },
+      "commentShown": "The student will see this rationale. Write what was recorded; a signal of a model alone does not prove a violation."
     },
     "events": {
       "title": "All events · {{count}}",

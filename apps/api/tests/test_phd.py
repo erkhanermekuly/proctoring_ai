@@ -125,7 +125,10 @@ async def test_sql_pilot_flow(
     from app.main import app
     from app.models import Role, User, uuid_str
     from app.studies.api import router
+    from app.studies.design import consent_template
     from tests.conftest import bearer, login
+    from tests.helpers import assign, create_published_exam, start_session
+    from tests.helpers_exams import save
     from tests.helpers_study import knowledge_answer
 
     api = FastAPI()
@@ -248,7 +251,6 @@ async def test_sql_pilot_flow(
     if forced == "C":
         from app.models import ExamSession, SessionRisk
         from app.risk_engine import calculate_risk
-        from tests.helpers import assign, create_published_exam, start_session
         from tests.test_risk_engine import event
 
         exam = create_published_exam(client, teacher)
@@ -306,7 +308,17 @@ async def test_sql_pilot_flow(
     old = deepcopy(bank)
     bank["items"]["E01"]["ru"] = "Почему LEFT JOIN оставляет студента без работ в другой таблице?"
     bank["rubric"]["E"]["ru"] = "Edited revision"
-    next_rev = send(teacher, "save", bank=bank, mode="MAIN", threshold=71)
+    # The main sample needs approved materials, an entry exam and a size fixed in advance.
+    bank["lecture_version"] = "lecture-2027-1"
+    for item in bank["items"].values():
+        item["version"] = "bank-2027-1"
+    entry = create_published_exam(client, teacher, with_essay=False)
+    design = dict(
+        consent_text=dict(consent_template(), version="consent-2027-1"),
+        baseline=dict(exam_id=entry["exam_id"], cutoff=60),
+        sample=dict(error_b=0.3, effect_pp=15.0),
+    )
+    next_rev = send(teacher, "save", bank=bank, mode="MAIN", threshold=71, **design)
     assert get(teacher)["protocols"][1]["bank"]["rubric"]["E"]["ru"] != "Edited revision"
     send(student, "start", part, status=409)
     for text in ["LEFT OUTER JOIN", "потому что LEFT", "всегда одна строка", "3", "SELECT"]:
@@ -482,7 +494,9 @@ async def test_sql_pilot_flow(
     with monkeypatch.context() as patch:
         patch.setattr(module, "people", duplicate)
         assert send(admin, "export", closed, status=409)["detail"] == "DUPLICATE"
-    assert all(row["K"] == 100 for row in result["rows"])
+    for row in result["rows"]:
+        # What a person did before leaving the study is not used.
+        assert row["K"] == (None if row["status"] == "WITHDRAWN" else 100)
     if forced == "C":
         absent = next(row for row in result["rows"] if row["status"] == "MISSING")
         assert (
@@ -501,6 +515,12 @@ async def test_sql_pilot_flow(
     send(student, "join", main, consent=True, status=403)
     if forced != "C":
         assert get(another)["protocols"][0]["mode"] == "MAIN"
+        send(another, "join", main, consent=True, status=409)
+        assignment = assign(client, teacher, entry["exam_id"], "student-a2")
+        sid = start_session(client, another, assignment)["session_id"]
+        save(client, another, sid, entry["question_id"], entry["correct_option_id"], "entry-exam")
+        done = client.post(f"/api/v1/sessions/{sid}/submit", headers=bearer(another))
+        assert done.status_code == 200, done.text
         send(another, "join", main, consent=True)
     assert "Ivanov" not in str(result)
     if forced in ("B", "C"):

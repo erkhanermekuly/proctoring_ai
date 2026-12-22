@@ -31,6 +31,8 @@ interface IncidentCardProps {
   canControl: boolean;
   /** «Проверка по записи», попытка ещё идёт: решения — после её завершения. */
   reviewAfterExam: boolean;
+  /** Профиль без видео: обоснование решения увидит студент. */
+  rationaleShown?: boolean;
   onReviewed: () => void;
 }
 
@@ -39,7 +41,7 @@ interface IncidentCardProps {
  * (подтвердить / ложное срабатывание). «Неясно» и эскалация спрятаны в одно раскрытие «Другие
  * действия». Без цветовых акцентов по серьёзности: уровень назван словом.
  */
-export function IncidentCard({ incident, decision, origin, clips, activeClipId, onClipSelect, canControl, reviewAfterExam, onReviewed }: IncidentCardProps) {
+export function IncidentCard({ incident, decision, origin, clips, activeClipId, onClipSelect, canControl, reviewAfterExam, rationaleShown = false, onReviewed }: IncidentCardProps) {
   const { t, i18n } = useTranslation();
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState<Decision | null>(null);
@@ -185,6 +187,7 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
           <small id={hintId} className={showShort && tooShort ? "form-error" : "muted"}>
             {showShort && tooShort ? t("incidents.rationaleTooShort") : t("review.incident.commentHint")}
           </small>
+          {rationaleShown && <small className="muted">{t("review.incident.commentShown")}</small>}
           {error !== null && <Alert tone="error">{describeError(error, t)}</Alert>}
           <div className="decision-buttons">
             <button type="button" className="btn btn-primary decision" disabled={busy !== null} onClick={() => void submit("CONFIRMED")}>
