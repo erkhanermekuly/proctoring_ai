@@ -25,10 +25,13 @@
 алгоритма не означает нарушения.
 """
 
+import asyncio
 import hashlib
 import logging
 import secrets
+import time
 from datetime import datetime, timedelta
+from threading import BoundedSemaphore
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -90,6 +93,10 @@ MAX_ATTEMPTS = 3
 CHALLENGE_SECONDS = 120
 CHALLENGES_PER_MINUTE = 10
 CHALLENGE_HEADER = "x-identity-challenge"
+# Студенты начинают экзамен одновременно. Проба ждёт свободного места, а не уходит сразу к
+# сотруднику; ожидание и число ждущих проб (память: каждая до 2 МБ) ограничены.
+SLOT_WAIT_SECONDS = 10.0
+MAX_WAITING_PROBES = 64
 # Источники эталона, которые сервер признаёт для допуска (их записывает HYB-03). Снимок самого
 # студента (source = NULL) сюда не входит.
 APPROVED_REFERENCE_SOURCES = frozenset({"IN_PERSON", "UNIVERSITY_REGISTRY"})
@@ -246,6 +253,33 @@ def stored_result(
     )
 
 
+class ProbeQueue:
+    """Короткая очередь к общему пулу моделей в одном процессе API."""
+
+    def __init__(self) -> None:
+        self.waiting = 0
+
+    async def enter(self, slots: BoundedSemaphore) -> bool:
+        """True — место занято (освобождает вызывающий); False — очередь полна или истёк срок."""
+        if slots.acquire(blocking=False):
+            return True
+        if self.waiting >= MAX_WAITING_PROBES:
+            return False
+        self.waiting += 1
+        try:
+            deadline = time.monotonic() + SLOT_WAIT_SECONDS
+            while time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+                if slots.acquire(blocking=False):
+                    return True
+            return False
+        finally:
+            self.waiting -= 1
+
+
+probe_queue = ProbeQueue()
+
+
 async def assess(
     engine: FaceEngine, pad: PadEngine, template: tuple[float, ...], image: bytes
 ) -> tuple[str, str | None]:
@@ -338,7 +372,7 @@ async def hybrid_verify(
             )
             raise
         slots = probe_slots()
-        if not slots.acquire(blocking=False):
+        if not await probe_queue.enter(slots):
             upload.close()
             outcome, reason = UNAVAILABLE, "BUSY"
         else:
