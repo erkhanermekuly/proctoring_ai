@@ -35,11 +35,13 @@ start_tools "$work" -e MC_HOST_src
 
 mysql_exec "SELECT object_key FROM \`$MYSQL_DB\`.identity_checks WHERE deleted_at IS NULL
   UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.evidence_artifacts WHERE deleted_at IS NULL AND status <> 'DELETED'
-  UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.media_files WHERE deleted_at IS NULL AND status <> 'DELETED'" \
+  UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.media_files WHERE deleted_at IS NULL AND status <> 'DELETED'
+  UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.face_references WHERE object_key IS NOT NULL AND status <> 'REVOKED'" \
   | LC_ALL=C sort -u > "$work/live"
 mysql_exec "SELECT object_key FROM \`$MYSQL_DB\`.identity_checks WHERE deleted_at IS NULL
   UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.evidence_artifacts WHERE deleted_at IS NULL AND status = 'AVAILABLE'
-  UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.media_files WHERE deleted_at IS NULL AND status = 'AVAILABLE'" \
+  UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.media_files WHERE deleted_at IS NULL AND status = 'AVAILABLE'
+  UNION ALL SELECT object_key FROM \`$MYSQL_DB\`.face_references WHERE object_key IS NOT NULL AND status = 'ACTIVE'" \
   | LC_ALL=C sort -u > "$work/expected"
 tools_exec mc ls --recursive --json "src/$BUCKET" \
   | tools_exec jq -r 'select(.status == "success" and .type == "file") | .key' \

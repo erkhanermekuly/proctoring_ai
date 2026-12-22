@@ -59,6 +59,12 @@ from app.face_engine import (
 from app.face_pad import ATTACK, LIVE, PadEngine, assess_presentation, get_pad_engine
 from app.identity_baseline import probe_slots
 from app.identity_sources import DOCUMENT_RECHECK
+from app.metrics import (
+    IDENTITY_CHECK_DURATION,
+    IDENTITY_CHECK_WAIT,
+    IDENTITY_CHECKS_WAITING,
+    record_identity_check,
+)
 from app.models import (
     ACTIVE_SESSION_STATUSES,
     ExamSession,
@@ -274,6 +280,7 @@ class ProbeQueue:
         if self.waiting >= MAX_WAITING_PROBES:
             return False
         self.waiting += 1
+        IDENTITY_CHECKS_WAITING.inc()
         try:
             deadline = time.monotonic() + SLOT_WAIT_SECONDS
             while time.monotonic() < deadline:
@@ -283,6 +290,7 @@ class ProbeQueue:
             return False
         finally:
             self.waiting -= 1
+            IDENTITY_CHECKS_WAITING.dec()
 
 
 probe_queue = ProbeQueue()
@@ -380,7 +388,10 @@ async def hybrid_verify(
             )
             raise
         slots = probe_slots()
-        if not await probe_queue.enter(slots):
+        arrived = time.monotonic()
+        entered = await probe_queue.enter(slots)
+        IDENTITY_CHECK_WAIT.observe(time.monotonic() - arrived)
+        if not entered:
             upload.close()
             outcome, reason = UNAVAILABLE, "BUSY"
         else:
@@ -394,6 +405,7 @@ async def hybrid_verify(
             finally:
                 slots.release()
                 upload.close()
+                IDENTITY_CHECK_DURATION.observe(time.monotonic() - arrived)
     return await record(
         db,
         principal,
@@ -478,6 +490,7 @@ async def record(
         },
     )
     await db.commit()
+    record_identity_check(outcome, reason)
     if admitted:
         await publish_status(session, "student", "review")
     return VerifyResponse(

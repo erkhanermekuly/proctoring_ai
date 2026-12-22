@@ -10,6 +10,7 @@ import hashlib
 import logging
 
 import pytest
+from prometheus_client import REGISTRY, generate_latest
 from sqlalchemy import func, select
 
 from app.config import get_settings
@@ -492,3 +493,26 @@ def test_student_learns_how_the_identity_was_confirmed(
     assert verify(client, student_tokens, pending, token, frame()).json()["outcome"] == "VERIFIED"
     after = client.get(url, headers=student).json()
     assert after["session_status"] == "READY" and after["confirmation_method"] == "SERVER_1TO1"
+
+
+def test_checks_are_counted_without_the_student(
+    client, student_tokens, pending, pad, session_factory
+):
+    """HYB-12: outcomes and time for the operators, no attempt, person or similarity."""
+
+    def counted(outcome, reason):
+        labels = {"outcome": outcome, "reason": reason}
+        return REGISTRY.get_sample_value("proctoring_identity_checks_total", labels) or 0
+
+    add_reference(session_factory)
+    before = counted("verified", "none"), counted("retry", "no_match")
+    for person in ("bob", "alice"):
+        token = challenge(client, student_tokens, pending).json()["challenge"]
+        verify(client, student_tokens, pending, token, frame(person))
+    assert (counted("verified", "none"), counted("retry", "no_match")) == (
+        before[0] + 1,
+        before[1] + 1,
+    )
+    assert REGISTRY.get_sample_value("proctoring_identity_checks_waiting") == 0
+    text = generate_latest().decode()
+    assert pending not in text and "student-a" not in text

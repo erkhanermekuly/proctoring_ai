@@ -78,6 +78,7 @@ gateway → 404). Mapping of the ТЗ §25 list:
 | minio_capacity_used | MinIO's own metrics (`minio_bucket_usage_total_bytes`, `minio_cluster_capacity_usable_*`), scraped from `minio:9000` on the internal network |
 | client_ai_fallback_rate | `proctoring_heartbeats_total{ai_engine}` (helper `record_heartbeat`): share of heartbeats whose engine is not `mediapipe`/`webgpu` |
 | camera_loss_rate | `proctoring_heartbeats_total{camera="lost"}` share, plus `CAMERA_LOST` events |
+| identity checks (`HYBRID_IDENTITY`) | `proctoring_identity_checks_total{outcome,reason}`, `proctoring_identity_check_duration_seconds`, `proctoring_identity_check_wait_seconds`, `proctoring_identity_checks_waiting`; no student, attempt or similarity |
 | reconnect_rate | `rate(proctoring_ws_connections_opened_total)` and `sync-state` calls per minute |
 
 Also: `proctoring_dependency_up{dependency}` (MySQL/Redis/MinIO probes), `proctoring_build_info`,
@@ -126,6 +127,10 @@ ssh -L 3000:127.0.0.1:3000 -L 9090:127.0.0.1:9090 ops@exam-server   # Grafana / 
   `dc logs api | grep '"level": "error"'`; use the `correlation_id` from a user's error message.
 - <a id="latency"></a>**Latency**: check MySQL connections/pool saturation, Redis memory, CPU
   limits (`API_CPUS`); scale API replicas ([scaling.md](scaling.md)).
+- <a id="identity-checks"></a>**Identity checks** (`HYBRID_IDENTITY`): `BUSY` means the queue is full or
+  the wait exceeded 10 s; the students go to a staff member. Send more staff to the room, then raise
+  `API_CPUS`, `FACE_ANALYSIS_CONCURRENCY` or the number of replicas. `ENGINE_ERROR`: check the API log
+  (`hybrid identity check failed`) and set the pause if it lasts. Never switch the profile.
 - <a id="worker"></a>**Worker**: without it sessions are not auto-submitted after the deadline and
   retention stops. `dc logs worker`; the healthcheck restarts nothing by itself - `dc restart worker`.
 - <a id="disk"></a>**Disk**: MySQL binlogs (`MYSQL_BINLOG_EXPIRE_SECONDS`), MinIO data, Docker logs,

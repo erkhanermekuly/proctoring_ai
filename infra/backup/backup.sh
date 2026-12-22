@@ -9,6 +9,8 @@
 #                                       server starts a new directory: file names never collide)
 #   evidence/blobs/aa/SHA256.age        encrypted, content-addressed objects of the evidence bucket
 #   stamps/STAMP/evidence.tsv           objects that exist at STAMP (key, sha256, size, Content-Type)
+#   stamps/STAMP/revoked-references     ids of revoked face references (no biometrics): a restore
+#                                       of an older stamp must not bring their templates back
 #   stamps/STAMP/meta                   project, versions, binlog coordinates, counts
 #   stamps/STAMP/manifest.sha256        SHA-256 of the dump, meta, evidence list and new binlogs
 #
@@ -128,6 +130,12 @@ for table in $tables; do
 done
 [ -z "$counts_sql" ] || mysql_exec "$counts_sql" > "$work/row-counts.tsv"
 
+# --- revoked face references -----------------------------------------------------------------------
+# Taken after the dump, so nothing revoked before the dump is missing. Only random ids: neither the
+# person nor the template can be derived from them.
+revoked_references > "$stamp_dir/revoked-references"
+log "Revoked face references listed: $(wc -l < "$stamp_dir/revoked-references")"
+
 # --- binary logs (closed ones), archived per server_uuid -----------------------------------------
 archived=()
 if [ "$log_bin" = "1" ]; then
@@ -184,7 +192,7 @@ fi
 } > "$stamp_dir/meta"
 (
   cd "$root"
-  files=("$dump_rel" "stamps/$stamp/meta")
+  files=("$dump_rel" "stamps/$stamp/meta" "stamps/$stamp/revoked-references")
   [ ! -f "stamps/$stamp/evidence.tsv" ] || files+=("stamps/$stamp/evidence.tsv")
   # Binlogs have individual checksums: retention can remove logs predating the oldest
   # snapshot without invalidating the manifest of a retained SQL/evidence snapshot.

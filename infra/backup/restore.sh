@@ -9,6 +9,8 @@
 # Then: DROP/CREATE the database and load the dump (sql_log_bin=0, so PITR replay stays clean),
 # restore exactly the objects listed for the stamp (SHA-256 checked, original Content-Type) and
 # remove bucket objects that did not exist at the stamp, finally reconcile bucket vs database.
+# Face references revoked after the stamp are revoked again: their templates and photos do not
+# come back (lists of all stamps in BACKUP_ROOT and of the current database, if it answers).
 #
 # Options:
 #   --evidence-stamp S   restore evidence of another stamp (e.g. the newest one before a PITR target)
@@ -101,7 +103,9 @@ fi
 require_running mysql
 [ "$skip_evidence" = "1" ] || require_running minio
 
-trap stop_tools EXIT
+work=$(mktemp -d)
+trap 'stop_tools; rm -rf "$work"' EXIT
+[ "$evidence_only" = "1" ] || collect_revocations "$root" "$work/revoked"
 if [ "$skip_evidence" = "1" ]; then start_tools "$root"; else start_tools "$root" -e MC_HOST_dst; fi
 
 started=$(date +%s)
@@ -114,6 +118,7 @@ else
     | gunzip -c \
     | compose exec -T -e MYSQL_PWD mysql mysql --user=root --default-character-set=utf8mb4 \
         --init-command='SET SESSION sql_log_bin=0' "$MYSQL_DB"
+  apply_revocations "$work/revoked"
   log "MySQL restored in $(($(date +%s) - started)) s"
 fi
 
@@ -121,6 +126,16 @@ if [ "$skip_evidence" != "1" ]; then
   evidence_started=$(date +%s)
   summary=$(tools_exec bash /opt/backup/evidence-restore.sh "$evidence_stamp" "$BUCKET" "$encryption" "$prune" "$force")
   log "Evidence (stamp $evidence_stamp): $summary in $(($(date +%s) - evidence_started)) s"
+  # The stamp may list photos of references that are revoked now: they do not stay.
+  mysql_exec "SELECT object_key FROM \`$MYSQL_DB\`.face_references WHERE status='REVOKED' AND object_key IS NOT NULL" \
+    | LC_ALL=C sort -u > "$work/revoked-objects"
+  tools_exec mc ls --recursive --json "dst/$BUCKET" \
+    | tools_exec jq -r 'select(.status == "success" and .type == "file") | .key' \
+    | LC_ALL=C sort -u | LC_ALL=C comm -12 - "$work/revoked-objects" > "$work/revoked-present"
+  if [ -s "$work/revoked-present" ]; then
+    sed "s|^|dst/$BUCKET/|" "$work/revoked-present" | tools_exec mc rm --force --stdin >/dev/null
+    log "Removed $(wc -l < "$work/revoked-present") photo(s) of revoked face references"
+  fi
   stop_tools
   reconcile_args=()
   [ "${RESTORE_DELETE_ORPHANS:-0}" != "1" ] || reconcile_args+=(--delete-orphans)

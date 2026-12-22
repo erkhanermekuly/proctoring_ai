@@ -85,6 +85,26 @@ HEARTBEATS = Counter(
     ["ai_engine", "camera"],
 )
 
+# HYBRID_IDENTITY: серверная проверка лица до допуска. Только итоги и время, без студентов.
+IDENTITY_CHECKS = Counter(
+    f"{PREFIX}_identity_checks_total",
+    "Server identity checks before admission by outcome and reason.",
+    ["outcome", "reason"],
+)
+IDENTITY_CHECK_DURATION = Histogram(
+    f"{PREFIX}_identity_check_duration_seconds",
+    "Wait for a model slot plus the models of one identity check.",
+    buckets=(0.1, 0.25, 0.5, 1, 2.5, 5, 10, 15, 30),
+)
+IDENTITY_CHECK_WAIT = Histogram(
+    f"{PREFIX}_identity_check_wait_seconds",
+    "Wait of one identity check for a model slot.",
+    buckets=(0.01, 0.1, 0.5, 1, 2.5, 5, 7.5, 10),
+)
+IDENTITY_CHECKS_WAITING = Gauge(
+    f"{PREFIX}_identity_checks_waiting", "Identity checks waiting for a model slot now."
+)
+
 # --- Состояние (обновляет app.observability) ------------------------------------------------
 EXAM_SESSIONS = Gauge(
     f"{PREFIX}_exam_sessions", "Not finished exam sessions by status.", ["status"]
@@ -125,6 +145,28 @@ _KNOWN_AI_ENGINES = frozenset({"mediapipe", "shape-detection", "webgpu", "wasm",
 _KNOWN_UPLOAD_KINDS = frozenset({"evidence", "identity", "face_reference", "question", "answer"})
 _KNOWN_FAILURE_REASONS = frozenset(
     {"storage_error", "checksum_mismatch", "too_large", "invalid_media", "rejected", "other"}
+)
+
+
+_KNOWN_IDENTITY_OUTCOMES = frozenset({"verified", "retry", "manual_review", "unavailable"})
+_KNOWN_IDENTITY_REASONS = frozenset(
+    {
+        "busy",
+        "engine_error",
+        "engine_unavailable",
+        "pad_unavailable",
+        "pad_uncertain",
+        "pad_attack_suspected",
+        "no_approved_reference",
+        "reference_incompatible",
+        "reference_revoked",
+        "capture_invalid",
+        "no_match",
+        "no_face",
+        "multiple_faces",
+        "face_too_small",
+        "image_invalid",
+    }
 )
 
 
@@ -199,6 +241,15 @@ def record_heartbeat(sensors: Mapping[str, Any] | None) -> None:
     else:
         camera = "unknown"
     HEARTBEATS.labels(engine, camera).inc()
+
+
+@_safe
+def record_identity_check(outcome: str, reason: str | None) -> None:
+    """Учесть итог серверной проверки личности; неизвестная причина — ``other``."""
+    IDENTITY_CHECKS.labels(
+        _bounded(outcome, _KNOWN_IDENTITY_OUTCOMES),
+        _bounded(reason, _KNOWN_IDENTITY_REASONS) if reason else "none",
+    ).inc()
 
 
 def ws_connection_opened() -> None:

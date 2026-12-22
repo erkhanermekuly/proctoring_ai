@@ -71,6 +71,54 @@ mysql_exec() {
   compose exec -T -e MYSQL_PWD mysql mysql --user=root --batch --skip-column-names -e "$1"
 }
 
+# --- deleted biometrics -----------------------------------------------------------------------
+# A face reference that was revoked (reset by an administrator, withdrawn consent, replaced) must
+# stay revoked after a restore of an older stamp, whose dump still holds its encrypted template.
+revoked_references() {
+  local known
+  known=$(mysql_exec "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$MYSQL_DB' AND table_name='face_references'")
+  [ "$known" = "1" ] || return 0
+  mysql_exec "SELECT id FROM \`$MYSQL_DB\`.face_references WHERE status='REVOKED' ORDER BY id"
+}
+
+# collect_revocations ROOT FILE: the ids of every stamp in the root and of the database that is
+# about to be replaced (when it still answers). Call it before anything is changed.
+collect_revocations() {
+  local root=$1 out=$2 list rel lists=0
+  : > "$out.all"
+  for list in "$root"/stamps/*/revoked-references; do
+    [ -f "$list" ] || continue
+    rel=${list#"$root"/}
+    grep -F "  $rel" "$root/$(dirname "$rel")/manifest.sha256" | (cd "$root" && sha256sum --quiet --strict -c -) \
+      || die "Checksum verification failed for $rel"
+    cat "$list" >> "$out.all"
+    lists=$((lists + 1))
+  done
+  [ "$lists" != 0 ] || log "WARNING: no stamp lists revoked face references (backups of an older version): check them by hand"
+  revoked_references >> "$out.all" 2>/dev/null || log "NOTE: the current database does not answer; revocations are taken from the stamps only"
+  LC_ALL=C sort -u "$out.all" > "$out"
+  rm -f "$out.all"
+  if grep -qvE '^[0-9a-f-]{36}$' "$out"; then die "Unexpected id in the list of revoked references"; fi
+  log "Revoked face references to keep revoked: $(wc -l < "$out")"
+}
+
+# apply_revocations FILE: revokes them again in the restored database and wipes the templates.
+apply_revocations() {
+  local batch
+  [ -s "$1" ] || return 0
+  while IFS= read -r batch; do
+    cat <<SQL
+UPDATE face_references SET status='REVOKED', revoked_at=COALESCE(revoked_at, UTC_TIMESTAMP(6)), embedding_encrypted=NULL
+  WHERE id IN ($batch) AND (status <> 'REVOKED' OR embedding_encrypted IS NOT NULL);
+UPDATE users SET face_enrolled_at=NULL WHERE face_enrolled_at IS NOT NULL
+  AND id IN (SELECT user_id FROM face_references WHERE id IN ($batch))
+  AND id NOT IN (SELECT user_id FROM face_references WHERE status='ACTIVE');
+SQL
+  done < <(sed "s/.*/'&'/" "$1" | xargs -d '\n' -n 500 | tr ' ' ',') \
+    | compose exec -T -e MYSQL_PWD mysql mysql --user=root --init-command='SET SESSION sql_log_bin=0' "$MYSQL_DB"
+  log "Face references revoked after the backup stay revoked"
+}
+
 urlencode() {
   local input=$1 out="" i ch
   for ((i = 0; i < ${#input}; i++)); do

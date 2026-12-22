@@ -8,9 +8,16 @@ MFA) of the bootstrap administrator:
       exec -T -e LOAD_STUDENT_PASSWORD api python - load 50 < tests/load/seed.py
     docker compose ... exec -T api python - drill < tests/load/seed.py
 
+``load-hybrid`` also needs LOAD_MFA_SECRET (base32, shared by the students: MFA is mandatory in the
+local profiles) and LOAD_FACE_B64 (a JPEG of a synthetic face; its template becomes the approved
+reference of every student, the same picture is PROBE_IMAGE of k6). An environment variable of
+``docker exec`` is limited to 128 KB, so put a larger picture in front of the script:
+``(echo "import os; os.environ['LOAD_FACE_B64']='$(base64 -w0 face.jpg)'"; cat tests/load/seed.py)``.
+
 Modes (organization: SEED_ORGANIZATION_SLUG, default "university", created by bootstrap):
   load N   N students ``load-<i>@example.edu`` (password from LOAD_STUDENT_PASSWORD, >= 12 chars),
            a published exam open for 3 hours without camera/identity requirements, assignments.
+  load-hybrid N  the same for a HYBRID_IDENTITY stack: MFA and an approved face reference.
   drill    staff + two students, an exam, a submitted session (answers, events, evidence clip in
            MinIO) and an in-progress session with identity photos: representative data for
            infra/backup drills (Cyrillic names included).
@@ -18,6 +25,8 @@ Prints one JSON line with the created identifiers.
 """
 
 import asyncio
+import base64
+import functools
 import hashlib
 import io
 import json
@@ -30,6 +39,8 @@ from sqlalchemy import select
 
 from app.db import SessionFactory
 from app.evidence_storage import get_evidence_storage
+from app.face_engine import get_face_engine, seal_embedding
+from app.mfa import MfaState, seal_state
 from app.models import (
     AnswerOption,
     AnswerRevision,
@@ -40,6 +51,7 @@ from app.models import (
     ExamSection,
     ExamSession,
     ExamStatus,
+    FaceReference,
     IdentityCheck,
     Organization,
     ProctoringEvent,
@@ -67,6 +79,12 @@ async def organization_and_roles(db) -> tuple[Organization, dict[str, Role]]:  #
     return organization, roles
 
 
+@functools.lru_cache(maxsize=4)
+def password_hash(password: str) -> str:
+    # One hash for all load accounts: thousands of them share the password anyway.
+    return hash_password(password)
+
+
 async def user(db, organization, role, email: str, name: str, password: str) -> User:  # noqa: ANN001
     existing = await db.scalar(
         select(User).where(User.organization_id == organization.id, User.email == email)
@@ -77,7 +95,7 @@ async def user(db, organization, role, email: str, name: str, password: str) -> 
         organization_id=organization.id,
         email=email,
         full_name=name,
-        password_hash=hash_password(password),
+        password_hash=password_hash(password),
         roles=[role],
     )
     db.add(created)
@@ -136,10 +154,34 @@ async def exam_with_questions(db, organization, author, title: str, count: int, 
     return exam, questions
 
 
-async def seed_load(count: int) -> dict:
+def approved_face() -> dict:
+    """The approved reference (HYB-03) made from LOAD_FACE_B64: a template without the photo."""
+    picture = base64.b64decode(os.environ.get("LOAD_FACE_B64", ""))
+    engine = get_face_engine()
+    analysis = engine.analyze(picture) if engine and picture else None
+    if analysis is None or analysis.embedding is None:
+        raise SystemExit("LOAD_FACE_B64 with one clear face and the face models are required")
+    return dict(
+        status="ACTIVE",
+        object_key=None,
+        media_type="image/jpeg",
+        sha256=hashlib.sha256(picture).hexdigest(),
+        size_bytes=len(picture),
+        embedding_encrypted=seal_embedding(analysis.embedding),
+        model_version=engine.model_version,
+        consent_version="load-test",
+        source="IN_PERSON",
+    )
+
+
+async def seed_load(count: int, *, hybrid: bool = False) -> dict:
     password = os.environ.get("LOAD_STUDENT_PASSWORD", "")
     if len(password) < 12:
         raise SystemExit("LOAD_STUDENT_PASSWORD (>= 12 characters) is required")
+    secret = os.environ.get("LOAD_MFA_SECRET", "")
+    if hybrid and not secret:
+        raise SystemExit("LOAD_MFA_SECRET (base32) is required")
+    face = approved_face() if hybrid else None
     async with SessionFactory() as db:
         organization, roles = await organization_and_roles(db)
         teacher = await user(
@@ -165,6 +207,10 @@ async def seed_load(count: int) -> dict:
                 f"Load Student {index}",
                 password,
             )
+            if face and student.mfa_enabled_at is None:
+                student.mfa_secret_encrypted = seal_state(MfaState(secret=secret))
+                student.mfa_enabled_at = student.face_enrolled_at = utc_now()
+                db.add(FaceReference(organization_id=organization.id, user_id=student.id, **face))
             db.add(
                 ExamAssignment(
                     organization_id=organization.id,
@@ -325,13 +371,13 @@ async def seed_drill() -> dict:
 
 def main() -> None:
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode == "load":
+    if mode in ("load", "load-hybrid"):
         count = int(sys.argv[2]) if len(sys.argv) > 2 else 20
-        print(json.dumps(asyncio.run(seed_load(count))))
+        print(json.dumps(asyncio.run(seed_load(count, hybrid=mode == "load-hybrid"))))
     elif mode == "drill":
         print(json.dumps(asyncio.run(seed_drill())))
     else:
-        raise SystemExit("usage: python - load N | drill  (see the module docstring)")
+        raise SystemExit("usage: python - load N | load-hybrid N | drill  (see the module docstring)")
 
 
 if __name__ == "__main__":

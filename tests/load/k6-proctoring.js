@@ -27,6 +27,12 @@
  *   SUBMIT             0 leaves sessions open for the worker to finalize (default 1)
  *   READINESS_VUS      VUs of the readiness scenario (default VUs/100, min 1)
  *
+ *   MFA_SECRET         base32 TOTP secret shared by the load accounts (seed.py load-hybrid): the
+ *                      local profiles make MFA mandatory for students
+ *   PROBE_IMAGE        path of the JPEG sent to the identity check of HYBRID_IDENTITY attempts
+ *   SUBMIT_TOGETHER=1  every student submits at the end of the hold stage (mass submit) and then
+ *                      stops; without it each one works EXAM_SECONDS and may take another attempt
+ *
  * The script defines `scenarios`, so use `-e VUS=1 -e DURATION=10s` instead of --vus/--duration.
  */
 import http from "k6/http";
@@ -61,6 +67,9 @@ const hasCredentials = Boolean(emailPattern && studentPassword);
 const requestedScenario = (__ENV.SCENARIO || (hasCredentials ? "all" : "readiness")).toLowerCase();
 const examSeconds = positiveInt(__ENV.EXAM_SECONDS, toSeconds(duration), "EXAM_SECONDS");
 const autosaveSeconds = positiveInt(__ENV.AUTOSAVE_SECONDS, 15, "AUTOSAVE_SECONDS");
+const mfaSecret = __ENV.MFA_SECRET || "";
+const probeImage = __ENV.PROBE_IMAGE ? open(__ENV.PROBE_IMAGE, "b") : null;
+const submitTogether = __ENV.SUBMIT_TOGETHER === "1";
 const submitAtEnd = (__ENV.SUBMIT || "1") !== "0";
 const readinessVus = positiveInt(__ENV.READINESS_VUS, readinessVusDefault, "READINESS_VUS");
 
@@ -90,6 +99,13 @@ const eventConflicts = new Counter("event_sequence_conflicts");
 const loginRateLimited = new Counter("login_rate_limited");
 const sessionsStarted = new Counter("sessions_started");
 const sessionsSubmitted = new Counter("sessions_submitted");
+// Answers and events the server confirmed: compare them with the database after the run.
+const answersConfirmed = new Counter("answers_confirmed");
+const eventsConfirmed = new Counter("events_confirmed");
+const identityLatency = new Trend("identity_latency", true);
+const identityVerified = new Counter("identity_verified");
+const identityToStaff = new Rate("identity_to_staff");
+const submitLatency = new Trend("submit_latency", true);
 const idleIterations = new Counter("idle_iterations_no_assignment");
 
 // ---------------------------------------------------------------------------------------------
@@ -139,6 +155,13 @@ if (scenarios.exam) {
     sessions_started: ["count>0"],
     "http_reqs{kind:autosave}": ["count>0"],
   });
+  if (probeImage) {
+    Object.assign(thresholds, {
+      identity_latency: ["p(95)<5000"],
+      identity_to_staff: ["rate<0.01"],
+      identity_verified: ["count>0"],
+    });
+  }
 }
 
 export const options = {
@@ -277,6 +300,56 @@ function request(method, path, body, opts = {}) {
   return response;
 }
 
+function base32(text) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const bytes = [];
+  let bits = 0;
+  let value = 0;
+  for (const letter of text.toUpperCase()) {
+    value = (value << 5) | alphabet.indexOf(letter);
+    bits += 5;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((value >>> bits) & 0xff);
+      value &= (1 << bits) - 1;
+    }
+  }
+  return new Uint8Array(bytes).buffer;
+}
+
+/** RFC 6238; the server accepts each 30-second step once per account. */
+function totp() {
+  const message = new Uint8Array(8);
+  let step = Math.floor(serverNow() / 30000);
+  for (let index = 7; index >= 0; index--) {
+    message[index] = step & 0xff;
+    step = Math.floor(step / 256);
+  }
+  const digest = new Uint8Array(crypto.hmac("sha1", base32(mfaSecret), message.buffer, "binary"));
+  const offset = digest[19] & 0x0f;
+  const code = ((digest[offset] & 0x7f) << 24) | (digest[offset + 1] << 16) | (digest[offset + 2] << 8) | digest[offset + 3];
+  return String(code % 1000000).padStart(6, "0");
+}
+
+function secondFactor(mfaToken) {
+  if (!mfaSecret) throw new Error("the accounts use MFA: set MFA_SECRET");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const response = request(
+      "POST",
+      "/auth/mfa/verify",
+      { mfa_token: mfaToken, code: totp() },
+      { name: "POST /auth/mfa/verify", tag: "mfa", auth: false, expected: [200, 401] },
+    );
+    if (response.status === 200) {
+      setTokens(response.json());
+      return true;
+    }
+    sleep(30); // the code of this step was already used by a previous sign-in
+  }
+  failures.add(1);
+  return false;
+}
+
 function login() {
   const email = studentEmail();
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -287,7 +360,9 @@ function login() {
       { name: "POST /auth/login", tag: "login", auth: false, expected: [200, 429] },
     );
     if (response.status === 200) {
-      setTokens(response.json());
+      const body = response.json();
+      if (body.mfa_token) return secondFactor(body.mfa_token);
+      setTokens(body);
       return true;
     }
     if (response.status === 429) {
@@ -421,6 +496,40 @@ function sessionDetail(sessionId) {
   return response.json();
 }
 
+/**
+ * HYBRID_IDENTITY: a one-time challenge and one picture, at most three times. Returns the next
+ * status, or null when a staff member has to confirm the identity (the attempt stays there).
+ */
+function hybridIdentity(session) {
+  if (!probeImage) throw new Error("HYBRID_IDENTITY attempts need PROBE_IMAGE");
+  for (let probe = 0; probe < 3; probe++) {
+    const issued = request("POST", `/sessions/${session.id}/identity-hybrid/challenge`, null, {
+      name: "POST /sessions/{id}/identity-hybrid/challenge",
+      tag: "challenge",
+      expected: [200, 409],
+    });
+    if (issued.status !== 200) break;
+    const response = request("POST", `/sessions/${session.id}/identity-hybrid/verify`, probeImage, {
+      raw: true,
+      kind: "identity",
+      headers: { "Content-Type": "image/jpeg", "X-Identity-Challenge": issued.json().challenge },
+      name: "POST /sessions/{id}/identity-hybrid/verify",
+      tag: "probe",
+    });
+    identityLatency.add(response.timings.duration);
+    if (response.status !== 200) break;
+    const body = response.json();
+    if (body.outcome === "VERIFIED") {
+      identityVerified.add(1);
+      identityToStaff.add(false);
+      return body.status;
+    }
+    if (body.outcome !== "RETRY") break;
+  }
+  identityToStaff.add(true);
+  return null;
+}
+
 /** Drive the session to IN_PROGRESS following the contract lifecycle. */
 function bringToInProgress(session, exam) {
   let status = session.status;
@@ -465,6 +574,11 @@ function bringToInProgress(session, exam) {
         break;
       }
       case "IDENTITY_CHECK": {
+        if (session.processing_profile === "HYBRID_IDENTITY") {
+          status = hybridIdentity(session);
+          if (status === null) return false;
+          break;
+        }
         const response = request("PUT", `/sessions/${session.id}/identity-check`, IDENTITY_JPEG, {
           raw: true,
           headers: { "Content-Type": "image/jpeg", "X-Content-Sha256": IDENTITY_JPEG_SHA256 },
@@ -554,6 +668,7 @@ function autosave(session, questions, versions) {
   autosaveLatency.add(response.timings.duration);
   if (response.status === 200) {
     versions[question.id] = response.json().version;
+    answersConfirmed.add(1);
     return "ok";
   }
   const body = safeJson(response);
@@ -568,7 +683,34 @@ function autosave(session, questions, versions) {
   return "error";
 }
 
+/** Closed event of the local profiles: one JSON object per request, no source or payload. */
+function sendLocalEvent(session, cursor) {
+  const types = ["TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "NETWORK_LOST"];
+  const response = request(
+    "POST",
+    `/sessions/${session.id}/events`,
+    {
+      client_id: `evt-${cursor.next}`,
+      seq: cursor.next,
+      event_type: types[Math.floor(Math.random() * types.length)],
+      offset_ms: Date.now() - cursor.startedAt,
+      duration_ms: Math.floor(Math.random() * 2000),
+      model_version: "browser-1",
+      policy_version: session.processing_profile === "HYBRID_IDENTITY" ? "hybrid-1" : "local-1",
+    },
+    { name: "POST /sessions/{id}/events", tag: "events", expected: [200] },
+  );
+  if (response.status !== 200) {
+    failures.add(1); // the same event is sent again on the next turn: the server keeps one
+    return false;
+  }
+  eventsConfirmed.add(1);
+  cursor.next += 1;
+  return true;
+}
+
 function sendEvents(session, cursor) {
+  if (session.processing_profile && session.processing_profile !== "SERVER_ASSISTED") return sendLocalEvent(session, cursor);
   const count = 1 + Math.floor(Math.random() * 3);
   const events = [];
   for (let i = 0; i < count; i++) {
@@ -599,6 +741,7 @@ function sendEvents(session, cursor) {
   );
   if (response.status === 200) {
     const body = response.json();
+    eventsConfirmed.add(count);
     if (typeof body.last_confirmed_sequence === "number") cursor.next = Math.max(cursor.next, body.last_confirmed_sequence + 1);
     return true;
   }
@@ -641,6 +784,7 @@ function submit(session) {
     tag: "submit",
     expected: [200, 409],
   });
+  submitLatency.add(response.timings.duration);
   if (response.status === 200) {
     sessionsSubmitted.add(1);
     return true;
@@ -649,7 +793,12 @@ function submit(session) {
   return false;
 }
 
-export function examSession() {
+export function examSession(data) {
+  if (state.finished) {
+    sleep(5);
+    return;
+  }
+  const submitAt = data.startedAt + (toSeconds(rampUp) + toSeconds(duration)) * 1000;
   if (!ensureAccessToken()) {
     sleep(15 + Math.random() * 15);
     return;
@@ -695,6 +844,12 @@ export function examSession() {
     session = created.json();
   }
 
+  if (!session.processing_profile) {
+    const known = sessionDetail(session.id);
+    if (!known) return;
+    session.processing_profile = known.processing_profile;
+  }
+
   if (!bringToInProgress(session, assignment.exam)) {
     sleep(10);
     return;
@@ -707,7 +862,7 @@ export function examSession() {
   for (const answer of detail.answers || []) {
     if (answer && answer.question_id !== undefined) versions[answer.question_id] = answer.version || 0;
   }
-  const cursor = { next: 1 };
+  const cursor = { next: 1, startedAt: Date.now() };
   syncState(session, cursor, versions); // contract: next = max(local_next, last_confirmed + 1)
 
   check(questions, { "session exposes questions": (list) => list.length > 0 });
@@ -715,7 +870,7 @@ export function examSession() {
   const loopStartedAt = Date.now();
   let tick = 0;
   let stop = false;
-  while (!stop && Date.now() - loopStartedAt < examSeconds * 1000) {
+  while (!stop && (submitTogether ? Date.now() < submitAt : Date.now() - loopStartedAt < examSeconds * 1000)) {
     if (!ensureAccessToken()) break;
     if (tick % HEARTBEAT_EVERY === 0) {
       const status = heartbeat(session);
@@ -733,10 +888,12 @@ export function examSession() {
       stop = true; // submit before the server deadline like a real client
     }
     tick += 1;
-    sleep(TICK_SECONDS * (0.8 + Math.random() * 0.4));
+    const pause = TICK_SECONDS * (0.8 + Math.random() * 0.4);
+    sleep(submitTogether ? Math.max(0, Math.min(pause, (submitAt - Date.now()) / 1000)) : pause);
   }
 
   if (submitAtEnd) submit(session);
+  state.finished = submitTogether;
   sleep(1 + Math.random() * 2);
 }
 
@@ -776,5 +933,5 @@ export function setup() {
   console.log(
     `profile=${profile} vus=${vus} duration=${duration} scenario=${requestedScenario} base=${base} students=${hasCredentials ? studentCount : 0} offset=${studentOffset}`,
   );
-  return {};
+  return { startedAt: Date.now() };
 }

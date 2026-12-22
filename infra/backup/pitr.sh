@@ -76,6 +76,7 @@ require_running mysql
 
 work_rel=.pitr-$$-$(date +%s)
 mkdir -m 0700 "$root/$work_rel"
+[ "$dry_run" = 1 ] || collect_revocations "$root" "$root/$work_rel/revoked"
 cleanup() {
   stop_tools
   rm -rf "${root:?}/$work_rel"
@@ -115,4 +116,6 @@ started=$(date +%s)
 binlog "${paths[@]}" \
   | compose exec -T -e MYSQL_PWD mysql mysql --user=root --default-character-set=utf8mb4 \
       --init-command='SET SESSION sql_log_bin=0'
+# A reference created and revoked after the stamp comes back when --until lies between the two.
+apply_revocations "$root/$work_rel/revoked"
 log "PITR applied in $(($(date +%s) - started)) s. Next: infra/backup/evidence-reconcile.sh, then 'up migrate' and 'up -d'."

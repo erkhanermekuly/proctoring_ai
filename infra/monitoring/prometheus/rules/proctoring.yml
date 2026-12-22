@@ -48,6 +48,33 @@ groups:
           summary: "Autosave p95 latency {{ $value | humanizeDuration }} exceeds 800 ms (ТЗ §24)"
           runbook: docs/operations/monitoring.md#latency
 
+  # HYBRID_IDENTITY: the server checks a face before admission (docs/operations/load-and-recovery.md).
+  # A student who gets no answer goes to a staff member: these alerts call for more staff or for
+  # a pause, never for another profile.
+  - name: proctoring-identity
+    rules:
+      - alert: ProctoringIdentityChecksOverloaded
+        expr: sum(increase(proctoring_identity_checks_total{outcome="unavailable",reason="busy"}[5m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "The server is too busy to check faces: {{ $value | humanize }} student(s) were sent to the staff in 5 minutes"
+          runbook: docs/operations/monitoring.md#identity-checks
+      - alert: ProctoringIdentityChecksFailing
+        expr: sum(increase(proctoring_identity_checks_total{outcome="unavailable",reason=~"engine_error|engine_unavailable"}[5m])) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "The face model fails: identity is confirmed only by the staff"
+          runbook: docs/operations/monitoring.md#identity-checks
+      - alert: ProctoringIdentityCheckLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(proctoring_identity_check_duration_seconds_bucket[5m]))) > 5
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Identity check p95 {{ $value | humanizeDuration }} exceeds 5 s"
+          runbook: docs/operations/monitoring.md#identity-checks
+
   - name: proctoring-worker
     rules:
       - alert: ProctoringWorkerDown
