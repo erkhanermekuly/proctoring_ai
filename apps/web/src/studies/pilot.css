@@ -148,3 +148,20 @@
   border-inline-start: 2px solid var(--line);
   padding-inline-start: 12px;
 }
+
+.voice-lines {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+.voice-lines li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.voice-lines li > :last-child {
+  flex: none;
+}

@@ -387,7 +387,9 @@ def test_the_fixed_export_reproduces_the_report(capsys):
     assert stored["rows"] == generated["rows"]
     assert (stored["hash"], stored["protocol"]) == (generated["hash"], generated["protocol"])
     assert verify(stored) == []
-    assert all(tuple(row) == EXPORT_COLUMNS for row in stored["rows"])
+    # The file is older than the column of question deviations (HYB-08) and is still verified.
+    older = tuple(name for name in EXPORT_COLUMNS if name != "question_deviations")
+    assert all(tuple(row) == older for row in stored["rows"])
     stats = stored["stats"]
     # T06: B = 12/40 and C = 8/40 give C − B = −10 percentage points.
     assert (stats["B"]["errors"], stats["B"]["full"]) == (12, 40)

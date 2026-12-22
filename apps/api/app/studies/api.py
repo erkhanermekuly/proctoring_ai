@@ -23,7 +23,7 @@ from app.processing_policy import (
     pilot_paused,
 )
 from app.studies import agents as ai
-from app.studies import assistant_views, graph, monitor, observations, runtime
+from app.studies import assistant_views, graph, monitor, observations, runtime, voice
 from app.studies.analysis import report
 from app.studies.bank import (
     EXERCISES,
@@ -103,6 +103,13 @@ class BranchProposal(Strict):
     step: Literal["CLARIFY", "ADVANCE"]
 
 
+class VoiceLine(Strict):
+    """A recorded question as the manifest of the web application describes it."""
+
+    file: str = Field(pattern=voice.FILE)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class Command(Strict):
     idempotency_key: str = Field(pattern=r"^[a-zA-Z0-9_-]{8,64}$")
     expected_version: int = Field(ge=0)
@@ -149,6 +156,13 @@ class Command(Strict):
     voice_seconds: int = Field(default=30, ge=5, le=30)
     # A separate consent of the participant to answer by voice (plan P1-02).
     voice_consent: bool = False
+    # Recordings of the questions the author offers for approval (plan HYB-08).
+    voice_lines: dict[Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")], VoiceLine] = Field(
+        default_factory=dict, max_length=500
+    )
+    # How the participant got the question: the approved recording, a voice of the device, not
+    # played by choice, or no voice at all.
+    question_voice: Literal["RECORDED", "DEVICE", "NOT_PLAYED", "UNAVAILABLE"] | None = None
     fragments: list[str] | None = Field(default=None, min_length=3, max_length=3)
 
 
@@ -177,6 +191,7 @@ def protocol_view(p, uid):
         digest=p.fingerprint,
         agent_issues=ai.inspect_bank(p.manifest["bank"]),
         dictionary_version=ai.DICTIONARY,
+        voice_missing=voice.missing(p.manifest),
         **p.manifest,
         **issues,
     )
@@ -228,6 +243,8 @@ def student_view(a, p):
             voice_trial=d.get("voice_trial", False),
             voice_seconds=p.manifest.get("voice_seconds", 30),
         )
+        if d.get("voice_trial"):
+            view["voice_line"] = voice.approved_line(p.manifest, d["item"], d["language"])
     if state == "PREDICTED":
         view["practice_until"] = practice_until(d).isoformat()
     if state in ("TEST", "DIALOGUE", "PRACTICE", "REPEAT"):
@@ -297,6 +314,9 @@ def dataset(p, people):
                 else None,
                 voice=bool(d.get("voice_trial")),
                 input_deviations=sum(x["type"] == "INPUT_FORMAT" for x in d.get("deviations", [])),
+                question_deviations=sum(
+                    x["type"] == "QUESTION_FORMAT" for x in d.get("deviations", [])
+                ),
                 disagreements=sum(
                     not t.get("proposal", {}).get("agreed", True) for t in d.get("answers", [])
                 ),
@@ -348,6 +368,7 @@ def dataset(p, people):
             "clarifications": "clarifying questions asked in the dialogue",
             "voice": "spoken answers were enabled for the participant",
             "input_deviations": "text answers in a voice trial (protocol deviation)",
+            "question_deviations": "questions without the approved recording (protocol deviation)",
             "disagreements": "answers where browser and server labels differed (main branch)",
         },
     )
@@ -559,6 +580,12 @@ async def edit(db, pr, c, p, who, uid):
             mode=c.mode,
             voice_trial=c.voice_trial,
             voice_seconds=c.voice_seconds,
+            # The reviewers sign the checksums of the recordings together with the texts.
+            voice_lines=voice.accepted(
+                c.bank, {key: line.model_dump() for key, line in c.voice_lines.items()}
+            )
+            if c.voice_trial
+            else {},
             graph=graph.reference(),
             practice_window_days=c.practice_window_days,
             algorithm=ALGORITHM,
@@ -591,7 +618,9 @@ async def edit(db, pr, c, p, who, uid):
     elif c.action in ("approve", "reject"):
         # Frozen settings of an earlier version cannot be opened; a reviewer returns them to
         # the author, who saves the protocol again with an approved knowledge set.
-        outdated = pr.state == "FROZEN" and pr.manifest.get("algorithm") != ALGORITHM
+        outdated = pr.state == "FROZEN" and (
+            pr.manifest.get("algorithm") != ALGORITHM or bool(voice.missing(pr.manifest))
+        )
         ensure(
             who in (ADMIN, AUTHOR)
             and uid != pr.owner
@@ -653,6 +682,8 @@ async def edit(db, pr, c, p, who, uid):
     if c.action in ("publish", "approve", "freeze", "open"):
         # Settings saved by an earlier version carry no approved knowledge set.
         ensure(pr.manifest.get("algorithm") == ALGORITHM, "RESAVE", 409)
+        # Voice is approved as a whole or switched off: no half-recorded dialogue.
+        ensure(not voice.missing(pr.manifest), "VOICE_LINES_REQUIRED", 409)
     if c.action in ("publish", "approve", "freeze"):
         ensure(not ai.inspect_bank(pr.manifest["bank"]), "AGENT_ISSUES", 409)
         check = await assistant_views.checks(db, pr)
@@ -742,8 +773,12 @@ def answer(a, d, c, pr, rid):
     choices = pr.manifest["bank"]["items"][item].get("choices") if testing else None
     # A closed question takes one of its options: a typo is not a knowledge error.
     ensure(not choices or any(matches_key(text, x) for x in choices), "CHOICE_REQUIRED", 422)
-    voice = not testing and bool(d.get("voice_trial"))
-    ensure(c.answer_method == "TEXT" or voice, "VOICE_TRIAL_ONLY", 409)
+    spoken = not testing and bool(d.get("voice_trial"))
+    ensure(
+        spoken or (c.answer_method == "TEXT" and c.question_voice is None),
+        "VOICE_TRIAL_ONLY",
+        409,
+    )
     proposal = None
     agreed = True
     if not testing and d.get("local_dialogue"):
@@ -779,7 +814,14 @@ def answer(a, d, c, pr, rid):
     )
     if proposal:
         d["answers"][-1]["proposal"] = dict(label=proposal.label, step=proposal.step, agreed=agreed)
-    if voice and c.answer_method != "VOICE_CONFIRMED":
+    if spoken:
+        # None: a client from before this field was open during the update.
+        d["answers"][-1]["question_voice"] = c.question_voice
+    if c.question_voice in voice.QUESTION_DEVIATIONS:
+        d.setdefault("deviations", []).append(
+            dict(type="QUESTION_FORMAT", item=item, method=c.question_voice, at=now)
+        )
+    if spoken and c.answer_method != "VOICE_CONFIRMED":
         # A text answer in a voice trial changes the input format: a protocol deviation.
         d.setdefault("deviations", []).append(
             dict(type="INPUT_FORMAT", item=item, method=c.answer_method, at=now)
@@ -1131,6 +1173,7 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
                     "practice_window_days",
                     "voice_trial",
                     "voice_seconds",
+                    "voice_lines",
                 }
             ),
             "DRAFT_ONLY",
@@ -1147,6 +1190,8 @@ async def command(c: Command, db: DB, p: Auth, response: Response):
                 "voice_trial",
                 "voice_seconds",
                 "voice_consent",
+                "voice_lines",
+                "question_voice",
                 "branch",
                 "answer_method",
             }

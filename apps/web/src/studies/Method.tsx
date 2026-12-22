@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { AuthorAssistant } from "./Assistants";
 import { useCopy } from "./copy";
+import { VoiceLines } from "./VoiceLines";
+import { linesOf } from "./voiceLinesModel";
+import { useManifest } from "./useManifest";
 import {
   FOCI,
   MIN_KNOWLEDGE,
@@ -44,6 +47,8 @@ export function Method({
   const [voice, setVoice] = useState(source?.voice_trial ?? false);
   const [voiceSeconds, setVoiceSeconds] = useState(source?.voice_seconds ?? 30);
   const [days, setDays] = useState(source?.practice_window_days ?? 7);
+  const spoken = mode === "PILOT" && voice;
+  const manifest = useManifest(spoken && editable);
   const item = bank.items[slot] ?? bank.items.E01;
   const update = (fn: (next: Bank) => void) => {
     const next = structuredClone(bank);
@@ -84,14 +89,19 @@ export function Method({
         mode !== record.mode));
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
+        const lines = spoken ? await linesOf(normalizeBank(bank), manifest) : [];
         void send("save", record, {
           bank: normalizeBank(bank),
           minutes,
           threshold,
           mode,
-          voice_trial: mode === "PILOT" && voice,
+          voice_trial: spoken,
+          // Рецензенты утверждают суммы записей вместе с текстами.
+          ...(spoken && {
+            voice_lines: Object.fromEntries(lines.flatMap((l) => (l.recorded ? [[l.key, l.recorded]] : []))),
+          }),
           voice_seconds: voiceSeconds,
           practice_window_days: days,
         });
@@ -226,6 +236,7 @@ export function Method({
           <div key={s}>{pair(s, (d) => d.rubric[s])}</div>
         ))}
       </fieldset>
+      <VoiceLines bank={bank} enabled={spoken} manifest={manifest} approved={editable ? undefined : record?.voice_lines} />
       <h3>{t("Банк заданий", "Тапсырмалар банкі", "Item bank")} · RU / KK</h3>
       <p className="pilot-note">
         {t("Комплект K", "K жинағы", "Knowledge set")}: {summary.total} ·{" "}

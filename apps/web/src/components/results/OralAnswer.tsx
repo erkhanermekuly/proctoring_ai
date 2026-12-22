@@ -10,11 +10,14 @@ import {
   type SpeechCheck,
 } from "../../speech/diagnostics";
 import {
+  EMPTY_MANIFEST,
   loadManifest,
   promptKey,
   recordedAudio,
   voiceSources,
+  type PromptAudioLine,
   type PromptAudioManifest,
+  type QuestionFormat,
   type VoiceSource,
 } from "../../speech/questionVoice";
 import { recognizeLocal } from "../../speech/recognizeLocal";
@@ -42,6 +45,8 @@ function QuestionVoice({
   language,
   text,
   path,
+  approved,
+  onFormat,
   auto,
   speed,
   ended,
@@ -50,6 +55,8 @@ function QuestionVoice({
   language: SpeechLanguage;
   text: string;
   path?: string;
+  approved?: PromptAudioLine | null;
+  onFormat?: (format: QuestionFormat) => void;
   auto: boolean;
   speed: number;
   ended: () => void;
@@ -60,16 +67,22 @@ function QuestionVoice({
   useEffect(() => {
     finish.current = ended;
   }, [ended]);
+  const format = useRef(onFormat);
+  useEffect(() => {
+    format.current = onFormat;
+  }, [onFormat]);
   const player = useRef<Playback | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "playing" | "error">("loading");
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     let playback: Playback | null = null;
+    let kind: VoiceSource["kind"] | null = null;
     const events: PlaybackEvents = {
       onStart: () => {
         playing(true);
         setState("playing");
+        if (kind === "RECORDED" || kind === "DEVICE") format.current?.(kind);
       },
       onStop: (finished) => {
         playing(false);
@@ -79,6 +92,7 @@ function QuestionVoice({
       onError: () => {
         playing(false);
         setState("error");
+        format.current?.("UNAVAILABLE");
       },
     };
     const open = async (source: VoiceSource): Promise<Playback> => {
@@ -93,8 +107,18 @@ function QuestionVoice({
       return devicePlayback(text, voice, speed / 100, events);
     };
     void (async () => {
-      const [manifest, key] = await Promise.all([promptManifest(), promptKey(language, text)]);
-      const sources = voiceSources({ key, manifest, serverPath: path, voices: deviceVoices(), language });
+      const [manifest, key] = await Promise.all([
+        approved === undefined ? promptManifest() : EMPTY_MANIFEST,
+        promptKey(language, text),
+      ]);
+      const sources = voiceSources({
+        key,
+        manifest,
+        approved,
+        serverPath: path,
+        voices: deviceVoices(),
+        language,
+      });
       for (const source of sources) {
         if (signal.aborted) return;
         try {
@@ -104,6 +128,7 @@ function QuestionVoice({
             return;
           }
           playback = player.current = next;
+          kind = source.kind;
           setState("ready");
           // Автовоспроизведение может потребовать жеста пользователя; кнопка остаётся доступной.
           if (auto) await next.start().catch(() => playing(false));
@@ -116,6 +141,7 @@ function QuestionVoice({
       if (!signal.aborted) {
         playing(false);
         setState("error");
+        format.current?.("UNAVAILABLE");
       }
     })();
     return () => {
@@ -123,7 +149,7 @@ function QuestionVoice({
       playback?.dispose();
       player.current = null;
     };
-  }, [language, text, path, auto, playing, speed]);
+  }, [language, text, path, approved, auto, playing, speed]);
   if (state === "error") return <span role="status">{t("results.postTest.audioError")}</span>;
   return (
     <button
@@ -167,11 +193,16 @@ type Props = {
   };
   /** Озвучка сервером стенда (post-test). В исследовании не задаётся. */
   path?: string;
+  /** Исследование: запись вопроса, утверждённая в протоколе, или `null`, если её нет. */
+  approved?: PromptAudioLine | null;
+  /** Чем прозвучал вопрос; не вызывается, пока студент его не слушал и голос доступен. */
+  onQuestionFormat?: (format: QuestionFormat) => void;
   /** Текст вопроса для озвучивания; сам вопрос всегда показан на экране. */
   text?: string;
   number: number;
   auto: boolean;
-  setAuto: (v: boolean) => void;
+  /** Не задано — вопрос звучит только по кнопке, флажка автоозвучки нет. */
+  setAuto?: (v: boolean) => void;
   handsFree: boolean;
   setHandsFree: (v: boolean) => void;
   busy: boolean;
@@ -182,12 +213,16 @@ type Props = {
    * `ANSWER_FAILED` — не удалась запись или распознавание. Дальше ответ вводится текстом.
    */
   onVoiceProblem?: (problem: VoiceProblem | null) => void;
+  /** Надпись кнопки подтверждения; по умолчанию — «дальше» или «завершить» тренировки. */
+  confirmLabel?: string;
   send: (text: string, method: OralMethod) => void;
 };
 
 export function OralAnswer({
   language,
   path,
+  approved,
+  onQuestionFormat,
   text: question,
   number,
   options,
@@ -198,6 +233,7 @@ export function OralAnswer({
   busy,
   textFallback = true,
   onVoiceProblem,
+  confirmLabel,
   send,
 }: Props) {
   const { t } = useTranslation();
@@ -367,6 +403,8 @@ export function OralAnswer({
             language={language}
             text={question}
             path={path ? path + "/speech/" + number : undefined}
+            approved={approved}
+            onFormat={onQuestionFormat}
             auto={auto}
             speed={options.speed}
             playing={playing}
@@ -374,18 +412,20 @@ export function OralAnswer({
               if (options.handsFree && handsFree && !attempted.current) void begin();
             }}
           />
-          <label>
-            <input
-              type="checkbox"
-              checked={auto}
-              onChange={(e) => {
-                setAuto(e.target.checked);
-                playing(e.target.checked);
-                if (!e.target.checked) setHandsFree(false);
-              }}
-            />
-            {label("auto")}
-          </label>
+          {setAuto && (
+            <label>
+              <input
+                type="checkbox"
+                checked={auto}
+                onChange={(e) => {
+                  setAuto(e.target.checked);
+                  playing(e.target.checked);
+                  if (!e.target.checked) setHandsFree(false);
+                }}
+              />
+              {label("auto")}
+            </label>
+          )}
         </div>
       )}
       <div className="oral-panel">
@@ -516,7 +556,7 @@ export function OralAnswer({
                 send(text.trim(), method);
               }}
             >
-              {label(busy ? "saving" : number === options.total ? "finish" : "next")}
+              {busy ? label("saving") : (confirmLabel ?? label(number === options.total ? "finish" : "next"))}
             </button>
           )}
         </div>

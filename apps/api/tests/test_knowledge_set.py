@@ -35,7 +35,9 @@ def take_test(bank, wrong, arm="A", language="ru", threshold=70):
             if item in wrong
             else row["key"]
         )
-        command = SimpleNamespace(text=text, turn_id=data["turn"], answer_method="TEXT")
+        command = SimpleNamespace(
+            text=text, turn_id=data["turn"], answer_method="TEXT", question_voice=None
+        )
         answer(participant, data, command, protocol, str(position))
     return participant, data
 
@@ -153,7 +155,9 @@ def test_a_zero_denominator_is_a_gap_and_not_a_zero():
     participant = SimpleNamespace(state="TEST")
     data = {"arm": "A", "language": "ru", "answers": []}
     turn(data, "K01")
-    command = SimpleNamespace(text="LEFT JOIN", turn_id=data["turn"], answer_method="TEXT")
+    command = SimpleNamespace(
+        text="LEFT JOIN", turn_id=data["turn"], answer_method="TEXT", question_voice=None
+    )
     answer(participant, data, command, protocol, "r")
     assert participant.state == "PREDICTED"
     assert data["prediction"]["K"] is None
@@ -197,13 +201,17 @@ def test_a_closed_question_takes_only_one_of_its_options():
     data = {"arm": "A", "language": "ru", "answers": []}
     turn(data, "K05")
     for text in ("COUNT(w.id )", "count w.id", "5"):
-        command = SimpleNamespace(text=text, turn_id=data["turn"], answer_method="TEXT")
+        command = SimpleNamespace(
+            text=text, turn_id=data["turn"], answer_method="TEXT", question_voice=None
+        )
         with pytest.raises(HTTPException) as refused:
             answer(participant, data, command, protocol, "r")
         assert refused.value.status_code == 422
         assert refused.value.detail == {"code": "CHOICE_REQUIRED"}
     assert data["answers"] == [] and data["item"] == "K05"
-    command = SimpleNamespace(text=" count(W.ID); ", turn_id=data["turn"], answer_method="TEXT")
+    command = SimpleNamespace(
+        text=" count(W.ID); ", turn_id=data["turn"], answer_method="TEXT", question_voice=None
+    )
     answer(participant, data, command, protocol, "r")
     assert data["item"] == "K06" and len(data["answers"]) == 1
 

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import get_settings
 from app.main import app
 from app.models import uuid_str
-from app.studies import graph
+from app.studies import graph, voice
 from app.studies.api import router
 from app.studies.bank import knowledge_items, template
 from app.studies.models import Participation
@@ -15,6 +15,14 @@ from tests.conftest import bearer
 from tests.helpers_proctoring import run
 
 KSET = knowledge_items(template())
+
+
+def recordings(bank):
+    """A manifest of recordings for every question of the dialogue; the files do not exist."""
+    return {
+        key: dict(file=f"{name.rsplit('.', 1)[1]}/{key}.ogg", sha256=key[::-1])
+        for key, name in voice.required(bank).items()
+    }
 
 
 def stored(session_factory, participation_id):
@@ -73,7 +81,10 @@ def build_study(monkeypatch, teacher_tokens, other_teacher_tokens, admin_tokens)
 
     def open_pilot(arm="C", bank=None, **settings):
         monkeypatch.setattr("app.studies.api.block", lambda previous, arms: arm)
-        draft = send(teacher_tokens, "save", bank=bank or template(), **settings)
+        bank = bank or template()
+        if settings.get("voice_trial"):
+            settings.setdefault("voice_lines", recordings(bank))
+        draft = send(teacher_tokens, "save", bank=bank, **settings)
         return send(admin_tokens, "open", approve(draft))
 
     def task(user):

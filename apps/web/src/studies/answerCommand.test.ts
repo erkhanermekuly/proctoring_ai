@@ -23,6 +23,7 @@ describe("answer command of the study dialogue (plan P0-09)", () => {
       text: "Потому что LEFT",
       turn_id: "turn-1",
       answer_method: "VOICE_CONFIRMED",
+      question_voice: "NOT_PLAYED",
       branch: { version: GRAPH.version, label: "PARTIAL", step: "CLARIFY" },
     });
     expect(partial.body).not.toContain("next_item");
@@ -36,6 +37,13 @@ describe("answer command of the study dialogue (plan P0-09)", () => {
     const unknown = buildAnswer(dialogue, "Строка остаётся, справа NULL", "TEXT_FALLBACK", "key-00003");
     expect(unknown.fields.branch).toEqual({ version: GRAPH.version, label: "UNCERTAIN", step: "ADVANCE" });
     expect(unknown.fields.answer_method).toBe("TEXT_FALLBACK");
+  });
+
+  it("names how the question was heard only in a voice trial", () => {
+    const heard = buildAnswer(dialogue, "left", "VOICE_CONFIRMED", "key-00008", "RECORDED");
+    expect(heard.fields.question_voice).toBe("RECORDED");
+    const typed = buildAnswer({ ...dialogue, voice_trial: false }, "left", "TEXT", "key-00009", "UNAVAILABLE");
+    expect(typed.fields).not.toHaveProperty("question_voice");
   });
 
   it("sends no proposal and no method outside a graph-led dialogue", () => {

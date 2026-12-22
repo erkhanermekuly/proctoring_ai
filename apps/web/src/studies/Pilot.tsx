@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { OralAnswer, type VoiceProblem } from "../components/results/OralAnswer";
 import { buildAnswer, nextCommand, type AnswerMethod } from "./answerCommand";
 import { graphCurrent } from "./classifyAnswer";
 import { api, ApiError } from "../api";
+import { approvedLine, type QuestionFormat } from "../speech/questionVoice";
 import { uuid } from "../lib/uuid";
 import { Findings, Comparison, Monitoring, Interpretation } from "./Assistants";
 import { Method } from "./Method";
@@ -105,6 +106,10 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
   const [broken, fail] = useState(false);
   const [inFlight, hold] = useState("");
   const [voiceProblem, noVoice] = useState<VoiceProblem | null>(null);
+  const [questionFormat, heard] = useState<QuestionFormat>("NOT_PLAYED");
+  // Обновление страницы приносит новый объект: запись перезагружается, только если она другая.
+  const { file, sha256 } = task.voice_line ?? {};
+  const line = useMemo(() => approvedLine({ file, sha256 }), [file, sha256]);
   const warn = () => fail(true);
   // Отказ проверки устройства виден организаторам; замеры и звук не передаются.
   const checkFailed = voiceProblem === "CHECK_FAILED";
@@ -137,7 +142,7 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
     if (!ready || !remaining || !confirmed.trim() || outdated) return;
     // В голосовом пилоте текст после отказа голоса помечается отдельно.
     const method = chosen ?? (task.voice_trial && voiceProblem ? "TEXT_FALLBACK" : "TEXT");
-    const fresh = buildAnswer(task, confirmed, method, inFlight || uuid());
+    const fresh = buildAnswer(task, confirmed, method, inFlight || uuid(), questionFormat);
     let command = fresh;
     enable(false);
     try {
@@ -208,15 +213,17 @@ function Step({ task, send, uid, clock }: { task: Task; send: Send; uid: string;
           key={task.turn_id}
           language={task.language ?? "ru"}
           text={task.prompt}
+          approved={line}
+          onQuestionFormat={heard}
           number={1}
           options={{ seconds: task.voice_seconds ?? 30, total: 1, speed: 100, handsFree: false }}
           auto={false}
           handsFree={false}
-          setAuto={() => undefined}
           setHandsFree={() => undefined}
           busy={!ready || !remaining || Boolean(inFlight)}
           textFallback={false}
           onVoiceProblem={noVoice}
+          confirmLabel={t("Подтвердить и отправить", "Растау және жіберу", "Confirm and send")}
           send={(value, method) => {
             set(value);
             void respond(value, method);
@@ -569,6 +576,12 @@ export default function Pilot({ uid }: { uid: string }) {
                   "Тек тапсырмадағы өрістермен SELECT енгізіңіз.",
                   "Use SELECT with the fields from the prompt.",
                 )
+              : error === "VOICE_LINES_REQUIRED"
+                ? t(
+                    "Для голосового пилота нужна запись каждой реплики на двух языках. Список — в разделе «Голосовые реплики».",
+                    "Дауыстық пилот үшін әр репликаның екі тілдегі жазбасы керек. Тізім «Дауыстық репликалар» бөлімінде.",
+                    "A voice trial needs a recording of every line in both languages. See «Voice lines».",
+                  )
               : error === "VERSION_CONFLICT"
                 ? t(
                     "Конфликт версий. Сверьте изменения.",

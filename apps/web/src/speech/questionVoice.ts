@@ -58,6 +58,14 @@ export function parseManifest(value: unknown): PromptAudioManifest {
 type Fetcher = (input: string, init?: RequestInit) => Promise<Response>;
 const SAME_ORIGIN: RequestInit = { mode: "same-origin", redirect: "error", credentials: "omit" };
 
+/** Утверждённая запись из протокола исследования; неизвестная форма — записи нет. */
+export function approvedLine(value: unknown): PromptAudioLine | null {
+  if (!value || typeof value !== "object") return null;
+  const { file, sha256 } = value as { file?: unknown; sha256?: unknown };
+  if (typeof file !== "string" || typeof sha256 !== "string" || !FILE.test(file) || !KEY.test(sha256)) return null;
+  return { file, sha256 };
+}
+
 /** Манифест читается с origin приложения; его отсутствие — обычная ситуация, а не ошибка. */
 export async function loadManifest(fetcher: Fetcher = fetch): Promise<PromptAudioManifest> {
   try {
@@ -88,18 +96,26 @@ export type VoiceSource =
   | { kind: "SERVER"; path: string }
   | { kind: "DEVICE"; voiceURI: string };
 
+/** Чем прозвучал вопрос: идёт в ответ как формат, вариант UNAVAILABLE — голоса не было вовсе. */
+export type QuestionFormat = "RECORDED" | "DEVICE" | "NOT_PLAYED" | "UNAVAILABLE";
+
 export interface VoicePlan {
   key: string;
   manifest: PromptAudioManifest;
+  /**
+   * Исследование: только запись, утверждённая в протоколе (`null` — её нет). Манифест origin
+   * тогда не читается: файл, заменённый после утверждения, не прозвучит.
+   */
+  approved?: PromptAudioLine | null;
   /** Путь озвучки собственным сервером стенда (post-test); в исследовании не задаётся. */
   serverPath?: string;
   voices: readonly DeviceVoice[];
   language: SpeechLanguage;
 }
 
-export function voiceSources({ key, manifest, serverPath, voices, language }: VoicePlan): VoiceSource[] {
+export function voiceSources({ key, manifest, approved, serverPath, voices, language }: VoicePlan): VoiceSource[] {
   const sources: VoiceSource[] = [];
-  const line = manifest.lines[key];
+  const line = approved === undefined ? manifest.lines[key] : approved;
   if (line) sources.push({ kind: "RECORDED", url: PROMPT_AUDIO_DIR + line.file, sha256: line.sha256 });
   if (serverPath) sources.push({ kind: "SERVER", path: serverPath });
   const voice = localVoice(voices, language);

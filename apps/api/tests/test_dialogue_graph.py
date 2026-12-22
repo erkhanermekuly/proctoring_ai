@@ -53,6 +53,7 @@ def say(row, data, text, *, label=None, step=None, version=graph.VERSION, method
         text=text,
         turn_id=data["turn"],
         answer_method=method,
+        question_voice=None,
         branch=BranchProposal(version=version, label=label, step=step or graph.step(kind, label)),
     )
     answer(row, data, command, pr or protocol(), "receipt-" + str(len(data["answers"])))
@@ -181,7 +182,9 @@ def test_uncertainty_and_disagreement_take_the_main_branch():
 
 def test_a_proposal_is_required_and_checked_against_the_graph_and_its_version():
     row, data = participant("C")
-    command = SimpleNamespace(text="left", turn_id="turn-1", answer_method="TEXT", branch=None)
+    command = SimpleNamespace(
+        text="left", turn_id="turn-1", answer_method="TEXT", question_voice=None, branch=None
+    )
     rejected(
         "LOCAL_BRANCH_REQUIRED", 422, lambda: answer(row, data, command, protocol(), "receipt")
     )
@@ -239,7 +242,9 @@ def test_the_answer_method_is_checked_and_a_text_answer_in_a_voice_trial_is_a_de
     # The knowledge test is never answered by voice, even in a voice trial.
     testing = SimpleNamespace(state="TEST")
     test_data = dict(arm="C", item="K01", turn="t", answers=[], voice_trial=True)
-    command = SimpleNamespace(text="LEFT JOIN", turn_id="t", answer_method="VOICE_CONFIRMED")
+    command = SimpleNamespace(
+        text="LEFT JOIN", turn_id="t", answer_method="VOICE_CONFIRMED", question_voice=None
+    )
     rejected(
         "VOICE_TRIAL_ONLY",
         409,

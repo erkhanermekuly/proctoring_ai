@@ -35,6 +35,7 @@ EXPORT_COLUMNS = (
     "clarifications",
     "voice",
     "input_deviations",
+    "question_deviations",
     "disagreements",
     "outcome",
     "first",

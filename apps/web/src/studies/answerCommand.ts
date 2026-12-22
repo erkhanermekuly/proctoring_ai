@@ -1,4 +1,5 @@
 import { GRAPH, classifyAnswer, proposeStep } from "./classifyAnswer";
+import type { QuestionFormat } from "../speech/questionVoice";
 import type { Task } from "./types";
 
 /** Способ ответа: текст, подтверждённая расшифровка или текст после отказа голоса. */
@@ -35,12 +36,20 @@ function command(
  * Команда ответа на текущий шаг. В диалоге, который сервер ведёт по графу, браузер
  * классифицирует подтверждённый текст и предлагает шаг; задание выбирает сервер.
  */
-export function buildAnswer(task: Task, text: string, method: AnswerMethod, token: string): AnswerCommand {
+export function buildAnswer(
+  task: Task,
+  text: string,
+  method: AnswerMethod,
+  token: string,
+  question: QuestionFormat = "NOT_PLAYED",
+): AnswerCommand {
   const action = task.state === "PRACTICE" || task.state === "REPEAT" ? "submit" : "answer";
   const fields: Record<string, unknown> = { text, turn_id: task.turn_id };
   if (task.state === "DIALOGUE" && task.graph_version) {
     const label = classifyAnswer(text);
     fields.answer_method = method;
+    // Чем прозвучал вопрос — часть формата голосового пилота; звук и черновик не передаются.
+    if (task.voice_trial) fields.question_voice = question;
     fields.branch = { version: GRAPH.version, label, step: proposeStep(task.step?.kind ?? "MAIN", label) };
   }
   return command(action, task.id, task.version, token, fields);

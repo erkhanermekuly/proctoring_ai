@@ -1,3 +1,5 @@
+import type { PromptAudioLine } from "../speech/questionVoice";
+
 export type Pair = { ru: string; kk: string };
 export type Item = Pair & {
   choices?: string[];
@@ -33,6 +35,10 @@ type Issue = { agent: string; code: string; item: string; fragment: string };
 export type Protocol = Ref & {
   voice_trial?: boolean;
   voice_seconds?: number;
+  /** Записи вопросов, которые утверждают рецензенты: ключ реплики → файл и сумма. */
+  voice_lines?: Record<string, PromptAudioLine>;
+  /** Реплики без записи, например «E01.kk»; пока список не пуст, голосовой пилот не открыть. */
+  voice_missing?: string[];
   session_required?: boolean;
   /** Пилот приостановлен: запись новых участников закрыта, начатые попытки продолжаются. */
   paused?: boolean;
@@ -69,6 +75,8 @@ export type Task = Ref & {
   voice_trial?: boolean;
   /** Предел записи устного ответа, секунды (настройка попытки, 5–30). */
   voice_seconds?: number;
+  /** Утверждённая запись текущего вопроса. */
+  voice_line?: PromptAudioLine | null;
   turn_id?: string;
   prompt?: string;
   /** Варианты закрытого вопроса теста знаний. */

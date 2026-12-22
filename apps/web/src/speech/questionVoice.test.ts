@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -10,6 +10,7 @@ import * as script from "../../scripts/prompt-audio.mjs";
 import {
   EMPTY_MANIFEST,
   PROMPT_AUDIO_MANIFEST,
+  approvedLine,
   loadManifest,
   localVoice,
   parseManifest,
@@ -130,12 +131,76 @@ describe("question voice without an external service (plan P0-08)", () => {
     const directory = mkdtempSync(join(tmpdir(), "prompt-audio-"));
     const key = script.promptKey("kk", "Шеткі жағдайды қалай тексересіз?");
     mkdirSync(join(directory, "kk"));
-    writeFileSync(join(directory, "kk", `${key}.ogg`), "recorded");
+    writeFileSync(join(directory, "kk", `${key}.ogg`), "OggS recorded");
     const manifest = script.buildManifest(directory);
-    expect(manifest).toEqual({ version: 1, lines: { [key]: { file: `kk/${key}.ogg`, sha256: sha("recorded") } } });
+    expect(manifest).toEqual({ version: 1, lines: { [key]: { file: `kk/${key}.ogg`, sha256: sha("OggS recorded") } } });
     expect(parseManifest(manifest)).toEqual(manifest);
     writeFileSync(join(directory, "kk", "notes.txt"), "x");
     expect(() => script.buildManifest(directory)).toThrow("Unexpected file");
+  });
+
+  it("refuses a file that is not sound of its format", () => {
+    const directory = mkdtempSync(join(tmpdir(), "prompt-audio-"));
+    mkdirSync(join(directory, "ru"));
+    const file = (extension: string) => join(directory, "ru", `${sha("ru\nline")}.${extension}`);
+    const wav = Buffer.from("RIFF\0\0\0\0WAVEfmt ");
+    for (const [extension, bytes] of [
+      ["ogg", wav],
+      ["wav", Buffer.from("OggS")],
+      ["mp3", Buffer.from("<html>")],
+      ["m4a", Buffer.alloc(0)],
+      ["wav", Buffer.concat([wav, Buffer.alloc(5 * 1024 * 1024)])],
+    ] as const) {
+      writeFileSync(file(extension), bytes);
+      expect(() => script.buildManifest(directory), extension).toThrow("Not a usable");
+      rmSync(file(extension));
+    }
+    writeFileSync(file("wav"), wav);
+    expect(Object.keys(script.buildManifest(directory).lines)).toHaveLength(1);
+  });
+
+  it("compares the recordings with the list of lines", () => {
+    const directory = mkdtempSync(join(tmpdir(), "prompt-audio-"));
+    for (const language of ["ru", "kk"]) mkdirSync(join(directory, language));
+    const lines = [
+      { item: "E01", language: "ru", text: QUESTION },
+      { item: "E01", language: "kk", text: "LEFT JOIN кезінде жұмысы жоқ студент неліктен қалады?" },
+    ];
+    const record = (language: string, text: string) =>
+      writeFileSync(join(directory, language, `${script.promptKey(language, text)}.ogg`), "OggS " + text);
+    const manifest = () =>
+      writeFileSync(join(directory, "manifest.json"), JSON.stringify(script.buildManifest(directory)));
+    for (const { language, text } of lines) record(language, text);
+    expect(script.checkRecordings(lines, directory)).toEqual([expect.stringContaining("manifest.json does not match")]);
+    manifest();
+    expect(script.checkRecordings(lines, directory)).toEqual([]);
+    // Текст изменили после записи: новой реплики нет, старая запись лишняя.
+    const changed = [{ ...lines[0], text: QUESTION + " Объясните." }, lines[1]];
+    expect(script.checkRecordings(changed, directory)).toEqual([
+      expect.stringMatching(/^no recording: E01\.ru ru\//),
+      expect.stringMatching(/^no such line: ru\//),
+    ]);
+    // Файл заменили после сборки манифеста.
+    writeFileSync(join(directory, "ru", `${script.promptKey("ru", QUESTION)}.ogg`), "OggS another take");
+    expect(script.checkRecordings(lines, directory)).toEqual([expect.stringContaining("manifest.json")]);
+  });
+
+  it("plays only the line approved in the study protocol", async () => {
+    const key = await promptKey("ru", QUESTION);
+    const file = `ru/${key}.ogg`;
+    const manifest = parseManifest({ version: 1, lines: { [key]: { file, sha256: sha("replaced") } } });
+    const plan = { key, manifest, voices: VOICES, language: "ru" as const };
+    const approved = approvedLine({ file, sha256: sha("approved") });
+    expect(voiceSources({ ...plan, approved })[0]).toEqual({
+      kind: "RECORDED",
+      url: "/audio/prompts/" + file,
+      sha256: sha("approved"),
+    });
+    // Протокол без записи: файл с origin не подставляется вместо утверждённого.
+    expect(voiceSources({ ...plan, approved: null }).map((source) => source.kind)).toEqual(["DEVICE"]);
+    for (const broken of [null, {}, { file, sha256: "x" }, { file: "https://cdn.example/a.ogg", sha256: sha("a") }]) {
+      expect(approvedLine(broken)).toBeNull();
+    }
   });
 
   it("sends the question text nowhere", () => {
