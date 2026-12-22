@@ -161,7 +161,8 @@ test.describe("09 — teacher: manual grading, grade override, reports, CSV", ()
       const report = page.locator("section.content-card").filter({ has: page.locator("dl.report-summary") });
       await expect(report).toContainText(world.users.student.full_name);
       await expect(report).toContainText("Identity check");
-      await expect.soft(report).toContainText("verified");
+      // HYB-05: the report names who confirmed the identity, the server or a person.
+      await expect.soft(report).toContainText(/confirmed by/);
       await expect(report).toContainText(/\d+(\.\d+)? \/ 11/);
     }, "UI-REPORT-SESSION");
 

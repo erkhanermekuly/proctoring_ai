@@ -107,6 +107,8 @@
   маршруты, пауза при критическом отказе, откат, приёмочные проверки.
 - [operations/network-acceptance.md](operations/network-acceptance.md) — сетевая приёмка T01–T03
   на закрытом TLS-стенде (HYB-06): состав, источники данных, запуск, результаты.
+- [operations/pilot-admission.md](operations/pilot-admission.md) — акт допуска пилота (HYB-11):
+  проверенный коммит, режимы, результаты, риски, подписи.
 - [operations/local-only-network.md](operations/local-only-network.md) — сетевой протокол
   `LOCAL_ONLY` без сырых данных: разрешённые запросы, что остаётся на сервере и в браузере,
   проверка трафика в тестах и на стенде.

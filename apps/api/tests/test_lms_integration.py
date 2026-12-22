@@ -359,7 +359,9 @@ def test_failed_delivery_is_retried_later(client, lms, session_factory) -> None:
 
     async def due_now() -> None:
         async with session_factory() as db:
-            await db.execute(update(LmsResultEvent).values(next_attempt_at=utc_now()))
+            # The column keeps whole seconds on MySQL and rounds up: "now" may be in the future.
+            due = utc_now() - timedelta(seconds=1)
+            await db.execute(update(LmsResultEvent).values(next_attempt_at=due))
             await db.commit()
 
     asyncio.run(due_now())

@@ -560,7 +560,7 @@ async function open(camera) {
         "the system check",
       );
       // The simulated microphone beeps with pauses: a check that fell into one is run again.
-      for (let again = 0; STAND && again < 4 && !(await button("Continue").isEnabled({ timeout: 1000 }).catch(() => false)); again += 1) {
+      for (let again = 0; again < 4 && !(await button("Continue").isEnabled({ timeout: 1000 }).catch(() => false)); again += 1) {
         await button("Run the check again").click();
         await page.waitForTimeout(1500);
         await until(
