@@ -39,6 +39,8 @@ VUS = int(os.environ.get("LOAD_VUS", "100"))
 # Processor limits of the stand: the server is shared with other installations.
 CPUS = {"API_CPUS": "2", "MYSQL_CPUS": "1", "REDIS_CPUS": "0.5", "MINIO_CPUS": "0.5"}
 CPUS |= {"WORKER_CPUS": "0.5", "WEB_CPUS": "0.5"}
+# The defaults of a real installation (.env.example), not the smaller ones of the network stand.
+MEMORY = {"API_MEMORY_LIMIT": "768M", "WEB_MEMORY_LIMIT": "128M"}
 
 
 class Load:
@@ -66,7 +68,9 @@ class Load:
         script = f"import os\nos.environ.update({values!r})\n"
         script += (ROOT / "tests/load/seed.py").read_text()
         reply = self.stand.compose(
-            *("exec", "-T", "api", "python", "-", "load-hybrid", str(count)), input=script
+            # Its own container: inside the API it would take the memory that is being measured.
+            *("run", "--rm", "-T", "--no-deps", "api", "python", "-", "load-hybrid", str(count)),
+            input=script,
         )
         return json.loads(reply.stdout.splitlines()[-1])["exam_id"]
 
@@ -211,7 +215,7 @@ class Load:
 
 @pytest.fixture
 def stand(tmp_path):
-    stand = Stand(tmp_path, "HYBRID_IDENTITY", pad_stub=True, **CPUS)
+    stand = Stand(tmp_path, "HYBRID_IDENTITY", pad_stub=True, **CPUS, **MEMORY)
     try:
         stand.up()
         yield stand
@@ -234,7 +238,7 @@ def out_folder(tmp_path: Path) -> Path:
 def test_load_failures_and_recovery(stand, tmp_path):
     out = out_folder(tmp_path)
     load = Load(stand, out)
-    report = dict(versions=stand.versions(), limits=CPUS, started=datetime.now(UTC))
+    report = dict(versions=stand.versions(), limits=CPUS | MEMORY, started=datetime.now(UTC))
 
     # 1. A whole group signs in, is checked, works and submits at the same moment.
     exam = load.seed(VUS + 1)
