@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "../api";
-vi.mock("../api", () => ({ api: vi.fn() }));
+vi.mock("../api", () => ({ api: vi.fn(), apiFetch: vi.fn(), API_BASE: "/api/v1" }));
 
 import type { ClientEvent } from "../proctoring/events";
 import { resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
@@ -431,5 +431,58 @@ describe("on-device identity during a local-only attempt (plan P0-05)", () => {
     expect(mocks.local).toHaveLength(0);
     expect(controller.state.cameraAlerts).not.toContain("identity_mismatch");
     controller.stop();
+  });
+});
+
+describe("identity during a server-assisted attempt", () => {
+  it("asks the server once and then compares the face on the device", async () => {
+    const { startAiPipeline } = await import("./aiPipeline");
+    const { apiFetch } = await import("../api");
+    const monitorModule = await import("../proctoring/identityMonitor");
+    const grab = vi.fn(async () => new Blob(["photo"]));
+    const grabber = vi.spyOn(monitorModule, "createFrameGrabber").mockReturnValue({ grab, close: vi.fn() });
+    let serverDecision = "MATCH";
+    vi.mocked(apiFetch).mockImplementation(async () => new Response(JSON.stringify({ decision: serverDecision, similarity: 0.1 })));
+    vi.stubGlobal("Worker", class {});
+    vi.stubGlobal("document", Object.assign(fakeDocument, { createElement: vi.fn() }));
+    getUserMedia.mockResolvedValue(cameraStream(new FakeTrack()));
+    let options: Parameters<typeof startAiPipeline>[0] | null = null;
+    vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
+      options = given;
+      return { stop: vi.fn(), fps: () => null, faceCrop: async () => new ArrayBuffer(112 * 112 * 4) };
+    });
+    let localDecision = "MATCH";
+    const identity = { status: "ready", verify: vi.fn(async () => ({ decision: localDecision })), forget: vi.fn(), stop: vi.fn() };
+    const controller = new ProctoringController(
+      "assisted-identity",
+      { requiresCamera: true, requiresMicrophone: false, requiresScreenShare: false },
+      vi.fn(),
+      settings(true),
+      "student-1",
+      () => identity as never,
+    );
+    await controller.start();
+    controller.setArmed(true);
+    const frame = async (at: number) => {
+      options!.onObservation?.({
+        faceCount: 1, face: null, confidence: 0.9, quality: 0.9, objects: [], objectsChecked: false,
+        timestampMs: at, modelVersion: "face", models: { face: "face", objects: null }, inferenceMs: 5,
+      });
+      await vi.advanceTimersByTimeAsync(3_000);
+    };
+
+    for (let at = 0; at < 60_000; at += 3_000) await frame(at);
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    expect(identity.verify.mock.calls.length).toBeGreaterThanOrEqual(18);
+    expect(mocks.queued).toHaveLength(0);
+
+    localDecision = serverDecision = "MISMATCH";
+    await frame(60_000);
+    expect(apiFetch).toHaveBeenCalledTimes(2);
+    expect(mocks.queued.map((event) => event.event_type)).toEqual(["IDENTITY_MISMATCH"]);
+    expect(controller.state.cameraAlerts).toContain("identity_mismatch");
+    controller.stop();
+    expect(identity.stop).toHaveBeenCalledOnce();
+    grabber.mockRestore();
   });
 });

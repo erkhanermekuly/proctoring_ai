@@ -98,7 +98,7 @@ x-api-environment: &api-environment
   FACE_MIN_SIZE_PX: ${FACE_MIN_SIZE_PX:-64}
   FACE_ANALYSIS_CONCURRENCY: ${FACE_ANALYSIS_CONCURRENCY:-2}
   FACE_CAPTURE_RATE_LIMIT_PER_MINUTE: ${FACE_CAPTURE_RATE_LIMIT_PER_MINUTE:-10}
-  IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE: ${IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE:-120}
+  IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE: ${IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE:-30}
   # LOCAL_ONLY keeps camera, microphone, screen and biometrics on the student's device (the
   # dissertation pilot); HYBRID_IDENTITY checks identity on the server before admission only
   # (ADR-013). The API refuses to start with either while recording or Live View is on.

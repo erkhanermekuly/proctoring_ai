@@ -939,6 +939,11 @@ READY → IDENTITY_CHECK; в идущей сессии студенту `session
 Студенту `GET /me/sessions/{id}/identity-status` → `{status, check_id, recapture_required,
 reviewed_at}`.
 
+Во время экзамена `POST /sessions/{id}/identity-probe` (JPEG, `X-Content-Sha256`) → `{decision:
+MATCH|MISMATCH|UNUSABLE|UNAVAILABLE, similarity}`; кадр не сохраняется. Лица сравнивает браузер, а
+сервер подтверждает: в начале попытки, при подозрении и раз в 5 минут. Предел —
+`IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE` (30 на студента), дальше 429 с `Retry-After`.
+
 **Апелляции.** `GET /me/sessions/{id}/incidents` (после завершения) → `StudentIncidentResponse`
 + `primary_event_type, appeal_id, appeal_status, appeal_rationale, resolution_rationale,
 resolved_at`. `POST /incidents/{id}/appeal {rationale}` создаёт запись `appeals` (одна на

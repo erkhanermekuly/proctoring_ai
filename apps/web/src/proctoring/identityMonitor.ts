@@ -68,7 +68,6 @@ export class IdentityMonitor<Frame = Blob> {
       return;
     }
     if (this.busy || frame.timestampMs < this.retryAt) return;
-    // Оставляем запас из 120 запросов в минуту для внеочередных сверок.
     // Пока несовпадение подтверждается, следующий пригодный кадр сверяется без ожидания.
     const waiting = this.mismatches > 0 && !this.emitted;
     if (!this.sawGap && !waiting && frame.timestampMs - this.lastProbeAt < (this.options.intervalMs ?? 600)) return;

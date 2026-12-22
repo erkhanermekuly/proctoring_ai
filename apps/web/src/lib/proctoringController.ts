@@ -1,7 +1,8 @@
 import { CameraAlertTracker, sameAlerts, type CameraAlert } from "../proctoring/cameraAlerts";
+import { AssistedIdentity } from "../proctoring/identity/assistedIdentity";
 import { IDENTITY_MODEL_VERSION } from "../proctoring/identity/identityModel";
 import { LocalIdentity } from "../proctoring/identity/localIdentity";
-import { IdentityMonitor, createFrameGrabber, type IdentityFrame } from "../proctoring/identityMonitor";
+import { IdentityMonitor, createFrameGrabber, type IdentityFrame, type IdentityProbeResult } from "../proctoring/identityMonitor";
 import { timeoutSignal } from "./time";
 import { aiEnabled, loadProctoringSettings, normalizeSettings } from "../proctoring/settings";
 import { API_BASE, apiFetch } from "../api";
@@ -58,7 +59,7 @@ const EVENT_FLUSH_MS = 3_000;
 const EVIDENCE_FLUSH_MS = 30_000;
 const FPS_POLL_MS = 5_000;
 const GESTURES = ["pointerdown", "keydown", "touchstart"] as const;
-/** LOCAL_ONLY: сверка на устройстве раз в несколько секунд; событие — после трёх несовпадений подряд. */
+/** Сверка на устройстве раз в несколько секунд; в LOCAL_ONLY событие — после трёх несовпадений подряд. */
 const LOCAL_IDENTITY_INTERVAL_MS = 3_000;
 const LOCAL_IDENTITY_CONFIRMATIONS = 3;
 const LOCAL_IDENTITY_RETRY_MS = 30_000;
@@ -544,7 +545,11 @@ export class ProctoringController {
     });
   }
 
-  /** Сверка лица в кадре с эталоном, снятым перед экзаменом: другой человек — IDENTITY_MISMATCH. */
+  /**
+   * Сверка лица в кадре с эталоном, снятым перед экзаменом: другой человек — IDENTITY_MISMATCH.
+   * Кадры сравнивает устройство; сервер подтверждает личность в начале попытки, при подозрении
+   * и изредка для контроля (`AssistedIdentity`), поэтому нагрузка почти не зависит от числа студентов.
+   */
   private startIdentityMonitor(stream: MediaStream, faceDetectorOn: boolean): void {
     const [track] = stream.getVideoTracks();
     // LOCAL_ONLY: кадр на сервер не отправляется никогда; сверка идёт на устройстве.
@@ -555,7 +560,17 @@ export class ProctoringController {
     if (!faceDetectorOn || !track || typeof document?.createElement !== "function") return;
     const grabber = createFrameGrabber(track);
     this.frameGrabber = grabber;
-    const monitor: IdentityMonitor = new IdentityMonitor({
+    const local = typeof Worker === "undefined" ? null : (this.localIdentity ??= this.createLocalIdentity());
+    const owner = this.identityOwner ?? this.sessionId;
+    const assisted = new AssistedIdentity({
+      // Пока модель загружается, проверка не ждёт её: до готовности решает сервер.
+      verifyLocally: async (crop) =>
+        local?.status === "ready" ? local.verify(owner, crop, true) : { decision: "UNAVAILABLE", reason: "ENGINE" },
+      forgetBaseline: () => local?.forget(),
+      grabPhoto: grabber.grab,
+      askServer: (photo) => this.probeOnServer(photo),
+    });
+    const monitor = new IdentityMonitor<{ crop: ArrayBuffer | null }>({
       emit: (event) => {
         if (this.armed && this.identity === monitor) this.emit(event);
       },
@@ -566,31 +581,32 @@ export class ProctoringController {
         const others = this.state.cameraAlerts.filter((alert) => alert !== "identity_mismatch");
         this.update({ cameraAlerts: active ? ["identity_mismatch", ...others] : others });
       },
-      grabFrame: grabber.grab,
+      grabFrame: async () => ({ crop: (await this.ai?.faceCrop()) ?? null }),
       onActive: (at) => {
         if (this.armed && this.identity === monitor) this.evidence?.extend("IDENTITY_MISMATCH", at);
       },
-      probe: async (frame) => {
-        const response = await apiFetch(`${API_BASE}/sessions/${this.sessionId}/identity-probe`, {
-          method: "POST",
-          headers: { "Content-Type": "image/jpeg", "X-Content-Sha256": await sha256Hex(frame) },
-          body: frame,
-          signal: timeoutSignal(10_000, this.abort.signal),
-        });
-        if (response.status === 429) {
-          const seconds = Number(response.headers.get("Retry-After"));
-          const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1_000 : 1_000;
-          return { decision: "UNAVAILABLE", similarity: null, retryAfterMs };
-        }
-        if (!response.ok) throw new Error(`identity probe ${response.status}`);
-        const body = (await response.json()) as { decision: string; similarity?: number | null };
-        return {
-          decision: body.decision as "MATCH" | "MISMATCH" | "UNUSABLE" | "UNAVAILABLE",
-          similarity: body.similarity ?? null,
-        };
-      },
+      probe: ({ crop }) => assisted.check(crop),
+      intervalMs: LOCAL_IDENTITY_INTERVAL_MS,
     });
     this.identity = monitor;
+  }
+
+  /** Одна серверная сверка снимка с эталоном (`POST /sessions/{id}/identity-probe`). */
+  private async probeOnServer(photo: Blob): Promise<IdentityProbeResult> {
+    const response = await apiFetch(`${API_BASE}/sessions/${this.sessionId}/identity-probe`, {
+      method: "POST",
+      headers: { "Content-Type": "image/jpeg", "X-Content-Sha256": await sha256Hex(photo) },
+      body: photo,
+      signal: timeoutSignal(10_000, this.abort.signal),
+    });
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get("Retry-After"));
+      const retryAfterMs = Number.isFinite(seconds) && seconds > 0 ? seconds * 1_000 : 1_000;
+      return { decision: "UNAVAILABLE", similarity: null, retryAfterMs };
+    }
+    if (!response.ok) throw new Error(`identity probe ${response.status}`);
+    const body = (await response.json()) as { decision: IdentityProbeResult["decision"]; similarity?: number | null };
+    return { decision: body.decision, similarity: body.similarity ?? null };
   }
 
   /**
