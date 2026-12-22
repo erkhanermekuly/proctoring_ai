@@ -5837,6 +5837,17 @@
             ],
             "title": "Check Id"
           },
+          "confirmation_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmation Method"
+          },
           "decision": {
             "anyOf": [
               {
@@ -7620,6 +7631,7 @@
               "MIC_LOST",
               "COPY_PASTE",
               "NETWORK_LOST",
+              "IDENTITY_UNAVAILABLE",
               "PHONE_DETECTED",
               "BOOK_PAPER_DETECTED",
               "VOICE_ACTIVITY",

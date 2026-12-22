@@ -18,6 +18,7 @@
       "CAMERA_LOST": "Camera unavailable",
       "MIC_LOST": "Microphone unavailable",
       "NETWORK_LOST": "Network connection lost",
+      "IDENTITY_UNAVAILABLE": "On-device face check unavailable",
       "PROCTOR_MANUAL": "Proctor note"
     },
     "bar": {
@@ -37,6 +38,8 @@
       "cameraLostTitle": "The camera was disconnected.",
       "cameraOffTitle": "The camera is not connected.",
       "cameraLostText": "Make sure the camera is plugged in and not used by another app, then reconnect it.",
+      "identityUnavailableTitle": "The on-device face check is unavailable.",
+      "identityUnavailableText": "This is not a violation and the exam continues. A staff member may ask to see your ID.",
       "reconnectCamera": "Reconnect camera",
       "reconnecting": "Connecting…",
       "reconnectFailed": "The device could not be connected. Check the browser permissions and try again."

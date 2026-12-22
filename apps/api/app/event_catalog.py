@@ -23,6 +23,9 @@ EVENT_SEVERITY: dict[str, Severity] = {
     "MIC_LOST": Severity.TECHNICAL,
     "COPY_PASTE": Severity.LOW,
     "NETWORK_LOST": Severity.TECHNICAL,
+    # HYBRID_IDENTITY: на устройстве нет опорного шаблона или модели — непрерывность личности
+    # не подтверждается. Это не несовпадение: личность проверяет сотрудник (ADR-013, HYB-04).
+    "IDENTITY_UNAVAILABLE": Severity.TECHNICAL,
     "PHONE_DETECTED": Severity.HIGH,
     "BOOK_PAPER_DETECTED": Severity.MEDIUM,
     "VOICE_ACTIVITY": Severity.LOW,
@@ -66,10 +69,19 @@ LOCAL_MODEL_VERSIONS: dict[str, str] = {
     "MULTIPLE_SPEAKERS": "audio-1",
 }
 
+# Политика `hybrid-1`: справочник `local-1` и событие о потере непрерывности личности. Справочник
+# `local-1` заморожен вместе с режимом LOCAL_ONLY и этим событием не расширяется.
+HYBRID_ONLY_MODEL_VERSIONS: dict[str, str] = {"IDENTITY_UNAVAILABLE": "identity-1"}
+MODEL_VERSIONS_BY_POLICY: dict[str, dict[str, str]] = {
+    "local-1": LOCAL_MODEL_VERSIONS,
+    "hybrid-1": {**LOCAL_MODEL_VERSIONS, **HYBRID_ONLY_MODEL_VERSIONS},
+}
+
 EVENT_TYPES = frozenset(EVENT_SEVERITY)
 # PROCTOR_MANUAL создаёт только проктор (POST /sessions/{id}/incidents), не браузер студента.
 SERVER_ONLY_EVENT_TYPES = frozenset({"PROCTOR_MANUAL"})
-CLIENT_EVENT_TYPES = EVENT_TYPES - SERVER_ONLY_EVENT_TYPES
+# Типы, общие для всех профилей; события `hybrid-1` принимаются только от его попыток.
+CLIENT_EVENT_TYPES = EVENT_TYPES - SERVER_ONLY_EVENT_TYPES - HYBRID_ONLY_MODEL_VERSIONS.keys()
 TECHNICAL_EVENT_TYPES = frozenset(
     name for name, severity in EVENT_SEVERITY.items() if severity == Severity.TECHNICAL
 )

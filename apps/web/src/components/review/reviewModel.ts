@@ -19,6 +19,7 @@ const LANE_OF: Record<string, Lane> = {
   PHONE_DETECTED: "video",
   BOOK_PAPER_DETECTED: "video",
   CAMERA_LOST: "video",
+  IDENTITY_UNAVAILABLE: "video",
   VOICE_ACTIVITY: "audio",
   MULTIPLE_SPEAKERS: "audio",
   MIC_LOST: "audio",

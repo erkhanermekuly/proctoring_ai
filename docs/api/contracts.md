@@ -126,7 +126,9 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
 `SELF_CONFIRMATION_FORBIDDEN`) → `READY`; вне шага проверки — 409 `SESSION_STATE_INVALID`, для
 другого профиля — 409 `POLICY_CONFLICT`. `start` допускает попытку только по серверной записи допуска
 этой попытки (`SERVER_1TO1` или `IN_PERSON`), иначе 409 `IDENTITY_CHECK_REQUIRED`. События после старта — закрытая схема `LOCAL_ONLY` с
-`policy_version: "hybrid-1"`.
+`policy_version: "hybrid-1"`. Дополнительный тип только этой политики — `IDENTITY_UNAVAILABLE`
+(`model_version: "identity-1"`, `technical`): на устройстве нет опорного шаблона или модели; для
+`local-1` — 422, в пакетах `SERVER_ASSISTED` — 422 `EVENT_TYPE_UNKNOWN`.
 5. `GET /sessions/{id}` → `SessionDetailResponse` (exam с вопросами только в
    `IN_PROGRESS`/`TEMP_OFFLINE`, `answers`, `server_time`).
 6. `PATCH /sessions/{id}/answers {question_id, value, expected_version,
@@ -869,7 +871,7 @@ ai_engine, fps, fullscreen, visible}}` → `LifecycleResponse`; датчики �
 latest_allowed}`: клиент перепривязывает часы и перештамповывает только эти события, повторный
 отказ — в карантин (очередь не блокируется). Повтор уже принятой пачки — 200 и после
 дедлайна/сдачи. Ответ `{accepted, last_confirmed_sequence, event_ids, server_time}`. Технические
-события (CAMERA_LOST, MIC_LOST, NETWORK_LOST) образуют инциденты `kind=TECHNICAL`
+события (CAMERA_LOST, MIC_LOST, NETWORK_LOST, IDENTITY_UNAVAILABLE) образуют инциденты `kind=TECHNICAL`
 (AUTO_GROUPED, в очередь review не попадают, подтвердить как нарушение нельзя). Заголовок
 и `primary_event_type` инцидента — по самому серьёзному событию. Риск: факторы сглаживаются
 вместе со score (сумма вкладов = score), чисто технические пачки академический риск не
@@ -937,7 +939,8 @@ review_rationale`), `POST …/{check_id}/review {decision, rationale}`: толь
 `IDENTITY_ALREADY_REVIEWED`), не по удалённому снимку (409 `IDENTITY_CHECK_DELETED`). REJECTED:
 READY → IDENTITY_CHECK; в идущей сессии студенту `session.notice IDENTITY_RECAPTURE_REQUIRED`.
 Студенту `GET /me/sessions/{id}/identity-status` → `{status, check_id, recapture_required,
-reviewed_at}`.
+reviewed_at, decision, session_status, confirmation_method}`; `confirmation_method` — `LOCAL_DEVICE`,
+`IN_PERSON`, `SERVER_1TO1` или `null`.
 
 **Апелляции.** `GET /me/sessions/{id}/incidents` (после завершения) → `StudentIncidentResponse`
 + `primary_event_type, appeal_id, appeal_status, appeal_rationale, resolution_rationale,

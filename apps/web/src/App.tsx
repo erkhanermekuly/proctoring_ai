@@ -11,6 +11,7 @@ import { ExamModeProvider } from "./lib/examMode";
 import { useExamMode } from "./lib/examModeContext";
 import { PERMISSIONS, can, hasRole } from "./lib/permissions";
 import { LoginPage } from "./pages/LoginPage";
+import { releaseAttemptTemplate } from "./proctoring/identity/attemptTemplate";
 import { OverviewPage } from "./pages/OverviewPage";
 import { Icon } from "./components/Icon";
 
@@ -143,6 +144,8 @@ function AppContent() {
     () =>
       auth.onChange((authenticated) => {
         if (authenticated) return;
+        // Опорный шаблон лица попытки HYBRID_IDENTITY не переживает выход из учётной записи.
+        releaseAttemptTemplate();
         if (phaseRef.current === "ready" && !loggingOut.current) setNotice(t("auth.sessionExpired"));
         loggingOut.current = false;
         setUser(null);

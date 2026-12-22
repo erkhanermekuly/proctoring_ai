@@ -190,6 +190,25 @@ describe("identity service", () => {
     expect(await service.verify("u2", crop(1))).toEqual({ decision: "UNAVAILABLE", reason: "NO_TEMPLATE" });
   });
 
+  it("keeps the template of a hybrid attempt in memory only and never starts a new one", async () => {
+    const { service, stored, embed } = setup({ 1: student, 2: sameStudent, 3: stranger });
+    expect(await service.verify("attempt-1", crop(1), { memoryOnly: true })).toEqual({ decision: "UNAVAILABLE", reason: "NO_TEMPLATE" });
+    expect(embed).not.toHaveBeenCalled();
+    expect(await service.remember("attempt-1", [crop(1), crop(3), crop(2)])).toEqual({ ok: false, reason: "INCONSISTENT" });
+    const crops = [crop(1), crop(2), crop(1)];
+    expect(await service.remember("attempt-1", crops)).toEqual({ ok: true });
+    // The frames are wiped, nothing reaches the storage of the device.
+    expect(crops.every((item) => new Uint8Array(item).every((value) => value === 0))).toBe(true);
+    expect(stored.size).toBe(0);
+    expect(service.hasTrustedTemplate).toBe(false);
+    expect((await service.verify("attempt-1", crop(2), { memoryOnly: true })).decision).toBe("MATCH");
+    expect((await service.verify("attempt-1", crop(3), { memoryOnly: true })).decision).toBe("MISMATCH");
+    // Bound to one attempt.
+    expect((await service.verify("attempt-2", crop(1), { memoryOnly: true })).reason).toBe("NO_TEMPLATE");
+    service.forget();
+    expect((await service.verify("attempt-1", crop(1), { memoryOnly: true })).reason).toBe("NO_TEMPLATE");
+  });
+
   it("restarts the start snapshot when another person appears before it is complete", async () => {
     const { service } = setup({ 1: student, 2: sameStudent, 3: stranger });
     await service.verify("u3", crop(1), { baseline: true });

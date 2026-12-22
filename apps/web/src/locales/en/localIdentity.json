@@ -38,10 +38,23 @@
     "hybrid": {
       "intro": "Your identity is confirmed before the exam starts. After admission the camera and microphone work on this device only; photos and video are not sent to the server.",
       "badge": "Check before admission",
-      "staffTitle": "Show your ID to a staff member",
+      "staffTitle": "No photo needed: show your ID to a staff member",
       "staffText": "Show your ID to the staff member in the room. After they confirm it, the exam continues automatically.",
       "waiting": "Waiting for confirmation. There is no need to reload the page.",
-      "note": "The camera is not turned on at this step and nothing is sent. The server receives only the staff member's confirmation."
+      "note": "The camera turns on only after you press the button. If a staff member confirms your identity, the server receives only their confirmation.",
+      "probeTitle": "One photo of your face will be sent to the server.",
+      "probeText": "It is sent only after you press “Send the photo”, compared with your reference and not stored. Sound, video and your screen are not sent. After admission no more photos are sent.",
+      "begin": "Check my face",
+      "preparing": "Preparing the check…",
+      "send": "Send the photo",
+      "sending": "Checking…",
+      "verified": "The server confirmed your identity. The camera of this step is off.",
+      "retryTitle": "Your identity could not be confirmed",
+      "quality": "A clear picture could not be taken. Sit straight, check the lighting and try again. Nothing was sent.",
+      "stale": "The check has expired. Press “Send the photo” again.",
+      "manual": "The server cannot confirm your identity by itself. This is not a violation: a staff member will confirm it.",
+      "retryText_one": "This is not a violation. Adjust the light and your position. {{count}} attempt left, then a staff member confirms your identity.",
+      "retryText_other": "This is not a violation. Adjust the light and your position. {{count}} attempts left, then a staff member confirms your identity."
     },
     "staff": {
       "title_one": "Waiting for an in-person identity check: {{count}} student",

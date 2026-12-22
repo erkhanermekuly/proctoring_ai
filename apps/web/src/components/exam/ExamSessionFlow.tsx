@@ -9,6 +9,7 @@ import { clearLocalSession } from "../../lib/proctoringCore";
 import { useExamModeWhile } from "../../lib/examModeContext";
 import { describeError } from "../../lib/errors";
 import type { IdentityDecision, LifecycleResponse } from "../../lib/types";
+import { releaseAttemptTemplate } from "../../proctoring/identity/attemptTemplate";
 import { Alert } from "../Alert";
 import { ConsentStep } from "./ConsentStep";
 import type { ExamFlowProps } from "./ExamFlow";
@@ -86,12 +87,19 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
     void clearLocalAnswers(sessionId).catch(() => undefined);
     // Журнал событий LOCAL_ONLY хранит только неподтверждённое: после завершения он не нужен.
     void clearLocalSession(sessionId).catch(() => undefined);
+    releaseAttemptTemplate(sessionId);
   }, [finished, sessionId]);
+  // Политика потеряна: опорный шаблон лица этой попытки больше не используется.
+  const policyLost = session.detail !== null && !policyKnown;
+  useEffect(() => {
+    if (policyLost) releaseAttemptTemplate(sessionId);
+  }, [policyLost, sessionId]);
 
   const steps: ExamStep[] = [
     "consent",
     "systemCheck",
-    ...(exam.requires_identity_check ? (["identity"] as ExamStep[]) : []),
+    // HYBRID_IDENTITY требует проверки личности независимо от настроек экзамена (ADR-013).
+    ...(exam.requires_identity_check || session.policy?.profile === "HYBRID_IDENTITY" ? (["identity"] as ExamStep[]) : []),
     "ready",
     "inProgress",
   ];
@@ -199,7 +207,15 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
               />
             )}
             {step === "identity" && session.policy?.profile === "HYBRID_IDENTITY" && (
-              <HybridIdentityStep sessionId={sessionId} onVerified={() => void session.reload()} />
+              <HybridIdentityStep
+                sessionId={sessionId}
+                maxBytes={attemptLimits(detail.exam).identity_check_max_bytes}
+                continuity={exam.requires_camera}
+                onVerified={(byServer) => {
+                  if (byServer) setIdentityDecision("MATCH");
+                  void session.reload();
+                }}
+              />
             )}
             {step === "identity" && session.policy?.profile === "SERVER_ASSISTED" && (
               <IdentityCheckStep

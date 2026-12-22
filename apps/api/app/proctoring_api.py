@@ -5,6 +5,7 @@
 app.main регистрирует только его.
 """
 
+from collections.abc import Set
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends
@@ -22,6 +23,7 @@ from app.event_catalog import (
     AI_EVENT_DETECTORS,
     CLIENT_EVENT_TYPES,
     EVENT_SEVERITY,
+    MODEL_VERSIONS_BY_POLICY,
     TECHNICAL_EVENT_TYPES,
 )
 from app.evidence_api import router as evidence_router
@@ -75,9 +77,14 @@ def _out_of_range(
     return ended_at is not None and as_utc(ended_at) > latest
 
 
-def _validate_batch(payload: EventBatchRequest, earliest: datetime, latest: datetime) -> None:
+def _validate_batch(
+    payload: EventBatchRequest,
+    earliest: datetime,
+    latest: datetime,
+    allowed: Set[str] = CLIENT_EVENT_TYPES,
+) -> None:
     events = payload.events
-    unknown = [item.sequence_number for item in events if item.event_type not in CLIENT_EVENT_TYPES]
+    unknown = [item.sequence_number for item in events if item.event_type not in allowed]
     if unknown:
         raise api_error(422, "EVENT_TYPE_UNKNOWN", "Unknown event type", sequence_numbers=unknown)
     sequences = [item.sequence_number for item in events]
@@ -274,7 +281,15 @@ async def ingest_events(
     earliest = (session.started_at or now) - timedelta(
         minutes=settings.event_past_tolerance_minutes
     )
-    _validate_batch(payload, earliest, now + timedelta(seconds=settings.event_clock_skew_seconds))
+    _validate_batch(
+        payload,
+        earliest,
+        now + timedelta(seconds=settings.event_clock_skew_seconds),
+        # Закрытая схема уже сверила тип события с версией политики попытки.
+        MODEL_VERSIONS_BY_POLICY[local_event.policy_version].keys()
+        if local_event
+        else CLIENT_EVENT_TYPES,
+    )
     forbidden = disabled_ai_event_types(session) | disabled_monitoring_events(session)
     rejected = [
         item.sequence_number

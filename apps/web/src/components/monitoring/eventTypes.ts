@@ -20,5 +20,6 @@ export const EVENT_TYPES = [
   "CAMERA_LOST",
   "MIC_LOST",
   "NETWORK_LOST",
+  "IDENTITY_UNAVAILABLE",
   "PROCTOR_MANUAL",
 ] as const;

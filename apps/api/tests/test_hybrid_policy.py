@@ -13,8 +13,16 @@ import pytest
 from sqlalchemy import select
 
 from app.config import Settings, get_settings
+from app.event_catalog import CLIENT_EVENT_TYPES
 from app.middleware import MEDIA_ROUTES
-from app.models import ExamSession, LocalIdentityConfirmation, Organization, SessionStatus
+from app.models import (
+    ExamSession,
+    LocalIdentityConfirmation,
+    Organization,
+    ProctoringEvent,
+    ProctoringIncident,
+    SessionStatus,
+)
 from app.processing_policy import (
     HYBRID_IDENTITY,
     HYBRID_IDENTITY_PROBE,
@@ -25,10 +33,13 @@ from app.processing_policy import (
     ensure_deployment_compatible,
     media_purpose_allowed,
 )
+from app.risk_engine import calculate_risk
+from app.schemas import LocalEventInput
 from tests.conftest import bearer
 from tests.helpers import assign, create_published_exam
 from tests.helpers_proctoring import create_clip, run
 from tests.test_processing_policy import SETTINGS_URL, choose_profile, enroll_mfa, error_code
+from tests.test_risk_engine import event as risk_event
 from tests.test_route_security import PREFIX
 
 API = "/api/v1"
@@ -366,6 +377,50 @@ def test_hybrid_events_use_the_closed_schema_of_its_version(
     assert legacy.status_code == 422 and error_code(legacy) == "LOCAL_EVENT_REQUIRED"
     accepted = client.post(url, headers=student, json={**event, "policy_version": "hybrid-1"})
     assert accepted.status_code == 200, accepted.text
+    # A lost template or model is a technical event of this policy: no violation, no risk.
+    lost = {**event, "client_id": "evt-2", "seq": 2, "event_type": "IDENTITY_UNAVAILABLE"}
+    forged = {**lost, "policy_version": "hybrid-1", "model_version": "browser-1"}
+    assert client.post(url, headers=student, json=forged).status_code == 422
+    lost = {**lost, "policy_version": "hybrid-1", "model_version": "identity-1"}
+    first = client.post(url, headers=student, json=lost)
+    again = client.post(url, headers=student, json=lost)
+    assert (first.status_code, again.status_code) == (200, 200), first.text
+    assert first.json()["event_ids"] == again.json()["event_ids"]
+
+    async def stored():
+        async with session_factory() as db:
+            events = await db.scalars(
+                select(ProctoringEvent).where(ProctoringEvent.event_type == "IDENTITY_UNAVAILABLE")
+            )
+            incidents = await db.scalars(
+                select(ProctoringIncident).where(ProctoringIncident.session_id == sid)
+            )
+            return (
+                [str(row.severity) for row in events],
+                {(row.primary_event_type, str(row.kind)) for row in incidents},
+            )
+
+    severities, incidents = run(stored())
+    assert severities == ["technical"]
+    assert ("IDENTITY_UNAVAILABLE", "TECHNICAL") in incidents
+    risk = calculate_risk([risk_event("IDENTITY_UNAVAILABLE")])
+    assert risk.score == 0 and risk.technical_events == ["IDENTITY_UNAVAILABLE"]
+
+
+def test_the_frozen_local_schema_does_not_know_the_hybrid_event():
+    event = dict(
+        client_id="evt-1",
+        seq=1,
+        event_type="IDENTITY_UNAVAILABLE",
+        offset_ms=0,
+        duration_ms=0,
+        model_version="identity-1",
+    )
+    assert LocalEventInput(**event, policy_version="hybrid-1")
+    with pytest.raises(ValueError, match="model_version"):
+        LocalEventInput(**event, policy_version="local-1")
+    # SERVER_ASSISTED batches do not take it either.
+    assert "IDENTITY_UNAVAILABLE" not in CLIENT_EVENT_TYPES
 
 
 def test_paused_hybrid_pilot_starts_no_attempt(

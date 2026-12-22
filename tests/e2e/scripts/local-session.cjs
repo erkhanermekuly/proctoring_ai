@@ -1,4 +1,4 @@
-// Launched by apps/api/tests/browser_local_only.py. An offline Chromium with a simulated camera
+// Launched by apps/api/tests/browser_local_only.py and browser_hybrid.py (SCENARIO=hybrid, hybrid-staff). An offline Chromium with a simulated camera
 // and microphone runs the built bundle; every API request goes to the real application over
 // stdin/stdout and is recorded together with WebSocket frames, WebRTC use and browser storage.
 // The access token never enters the browser: the API side adds it.
@@ -10,6 +10,8 @@ const replies = require("node:readline")
 
 const ORIGIN = "https://local.test";
 const TITLE = process.env.EXAM_TITLE || "Mathematics Exam";
+const HYBRID = (process.env.SCENARIO || "").startsWith("hybrid");
+const STAFF = process.env.SCENARIO === "hybrid-staff";
 const FORWARDED = /^(content-type|accept|if-match|x-[a-z0-9-]+)$/;
 const capture = { http: [], statics: 0, ws: [], page: [], steps: [], storage: null };
 let offline = false;
@@ -55,6 +57,18 @@ function instrument() {
       },
     });
   }
+  // Decisions of the on-device comparison (never the features): proof that it really ran.
+  const NativeWorker = window.Worker;
+  window.Worker = new Proxy(NativeWorker, {
+    construct(target, args, fresh) {
+      const worker = Reflect.construct(target, args, fresh);
+      worker.addEventListener("message", ({ data }) => {
+        if (data && data.type === "remembered") report("template", { ok: data.result.ok });
+        if (data && data.type === "verified") report("compared", { decision: data.result.decision });
+      });
+      return worker;
+    },
+  });
   const devices = navigator.mediaDevices;
   for (const method of ["getUserMedia", "getDisplayMedia"]) {
     const native = devices && devices[method] && devices[method].bind(devices);
@@ -370,7 +384,7 @@ async function open(camera) {
       await page.goto(ORIGIN + "/");
       await page.locator("aside.sidebar nav").waitFor();
     });
-    await step("device-registration", async () => {
+    if (!HYBRID) await step("device-registration", async () => {
       // The template is built and sealed on the device; a staff member confirms the code.
       await section("Account");
       await page
@@ -410,7 +424,35 @@ async function open(camera) {
       );
       await button("Continue").click();
     });
-    await step("face-check", async () => {
+    if (HYBRID) await step("server-check", async () => {
+      // The camera is closed until the student asks for the check and the server can do it.
+      const begin = page.getByTestId("hybrid-identity-begin");
+      await begin.waitFor({ timeout: 40000 });
+      const cameras = () => capture.page.filter((item) => item.kind === "getUserMedia").length;
+      const before = cameras();
+      await page.waitForTimeout(3000);
+      capture.before_check = { cameras: cameras() - before, identity: sent(/\/identity-hybrid/) };
+      await begin.click();
+      if (STAFF) {
+        // The server cannot check the face: no camera and no probe, a staff member decides.
+        await page.getByText(/a staff member will confirm it/).waitFor();
+        capture.before_send = { probes: sent(/\/verify$/), cameras: cameras() - before };
+        const confirmed = await call({ op: "confirm", code: "" });
+        if (confirmed.status !== 200) throw new Error("the staff member could not confirm");
+        await page.getByTestId("exam-start").waitFor({ timeout: 40000 });
+        // The template is built on the ready step, before the exam starts.
+        await until(() => capture.page.some((item) => item.kind === "template"), 60000, "the template");
+        return;
+      }
+      await button("Turn on the camera").click();
+      const send = page.getByTestId("hybrid-identity-send");
+      await send.waitFor({ timeout: 60000 });
+      await page.waitForTimeout(3000);
+      capture.before_send = { probes: sent(/\/verify$/), cameras: cameras() - before - 1 };
+      await send.click();
+      await page.getByTestId("exam-start").waitFor({ timeout: 90000 });
+    });
+    else await step("face-check", async () => {
       // The face is compared with the template in the page; the server gets a signature.
       const check = page.getByTestId("local-identity-check");
       const camera = button("Turn on the camera");
@@ -425,6 +467,13 @@ async function open(camera) {
       await runner().waitFor({ timeout: 40000 });
     });
     await step("answer", () => choose("4"));
+    if (HYBRID) await step("same-face", async () => {
+      // Several comparisons on the device with the template of the check: nothing is reported.
+      const matches = () =>
+        capture.page.filter((item) => item.kind === "compared" && item.detail.decision === "MATCH").length;
+      await until(() => matches() >= 3, 60000, "three comparisons of the same face");
+      if (reported("IDENTITY_")) throw new Error("an identity event for the same face");
+    });
     await step("browser-closed", async () => {
       await context.close();
       ({ context, page } = await open("/tmp/phone.y4m"));

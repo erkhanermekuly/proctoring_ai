@@ -477,3 +477,18 @@ def test_staff_confirmation_during_the_check_gives_only_one_admission(
     assert result.status_code == 200, result.text
     assert (result.json()["status"], result.json()["receipt_id"]) == ("READY", None)
     assert count(session_factory, LocalIdentityConfirmation, pending) == 1
+
+
+def test_student_learns_how_the_identity_was_confirmed(
+    client, pending, student_tokens, session_factory, pad
+):
+    """The browser may build a template by itself only after a staff member's confirmation."""
+    url = f"{API}/me/sessions/{pending}/identity-status"
+    student = bearer(student_tokens)
+    before = client.get(url, headers=student).json()
+    assert before["session_status"] == "IDENTITY_CHECK" and before["confirmation_method"] is None
+    add_reference(session_factory)
+    token = challenge(client, student_tokens, pending).json()["challenge"]
+    assert verify(client, student_tokens, pending, token, frame()).json()["outcome"] == "VERIFIED"
+    after = client.get(url, headers=student).json()
+    assert after["session_status"] == "READY" and after["confirmation_method"] == "SERVER_1TO1"

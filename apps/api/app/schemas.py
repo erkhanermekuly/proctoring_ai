@@ -17,7 +17,7 @@ from pydantic import (
 )
 
 from app.config import get_settings
-from app.event_catalog import LOCAL_MODEL_VERSIONS
+from app.event_catalog import MODEL_VERSIONS_BY_POLICY
 from app.models import ExamStatus, QuestionType, SessionStatus
 from app.schemas_delivery import (
     DeliveryExamResponse,
@@ -649,6 +649,7 @@ class LocalEventInput(BaseModel):
         "MIC_LOST",
         "COPY_PASTE",
         "NETWORK_LOST",
+        "IDENTITY_UNAVAILABLE",
         "PHONE_DETECTED",
         "BOOK_PAPER_DETECTED",
         "VOICE_ACTIVITY",
@@ -665,7 +666,8 @@ class LocalEventInput(BaseModel):
     def check_client_id(self) -> "LocalEventInput":
         if self.client_id != f"evt-{self.seq}":
             raise ValueError("client_id must identify the submitted sequence")
-        if LOCAL_MODEL_VERSIONS[self.event_type] != self.model_version:
+        versions = MODEL_VERSIONS_BY_POLICY[self.policy_version]
+        if versions.get(self.event_type) != self.model_version:
             raise ValueError("model_version does not belong to this event type")
         return self
 

@@ -150,6 +150,9 @@ class IdentityStatusResponse(BaseModel):
     decision: str | None = None
     # Состояние сессии: после подтверждения проверяющим IDENTITY_CHECK сменяется на READY.
     session_status: str | None = None
+    # Как подтверждена личность в локальных профилях: LOCAL_DEVICE, IN_PERSON, SERVER_1TO1.
+    # HYBRID_IDENTITY: после SERVER_1TO1 устройство не вправе снять опорный шаблон заново.
+    confirmation_method: str | None = None
 
 
 class AppealSummaryResponse(BaseModel):

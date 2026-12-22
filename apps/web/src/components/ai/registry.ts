@@ -65,6 +65,7 @@ export function logModule(entry: AiLogEntry): LogModule {
     case "MULTIPLE_FACES":
       return "FACE";
     case "IDENTITY_MISMATCH":
+    case "IDENTITY_UNAVAILABLE":
       return "ID";
     case "HEAD_AWAY":
       return "GAZE";

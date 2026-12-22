@@ -37,6 +37,8 @@ export interface StudentIdentityStatus {
   decision?: "MATCH" | "MISMATCH" | "MANUAL_REVIEW" | null;
   /** IDENTITY_CHECK changes to READY once a reviewer confirms the identity by hand. */
   session_status?: string | null;
+  /** How the identity was confirmed in the local profiles (HYBRID_IDENTITY: IN_PERSON or SERVER_1TO1). */
+  confirmation_method?: string | null;
 }
 
 export interface LivenessResult {

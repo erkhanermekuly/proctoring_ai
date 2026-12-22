@@ -59,8 +59,13 @@ scope.addEventListener("message", (event: MessageEvent<IdentityRequest>) => {
       respond({ type: "enrolled", id: message.id, result });
       return;
     }
+    if (message.type === "remember") {
+      const result = service ? await service.remember(message.owner, message.crops) : ({ ok: false, reason: "UNAVAILABLE" } as const);
+      respond({ type: "remembered", id: message.id, result });
+      return;
+    }
     const result = service
-      ? await service.verify(message.owner, message.crop, { baseline: message.baseline })
+      ? await service.verify(message.owner, message.crop, { baseline: message.baseline, memoryOnly: message.memoryOnly })
       : ({ decision: "UNAVAILABLE", reason: "ENGINE" } as const);
     respond({ type: "verified", id: message.id, result });
   })();

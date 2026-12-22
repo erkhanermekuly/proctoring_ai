@@ -64,6 +64,7 @@ from app.models import (
     ACTIVE_SESSION_STATUSES,
     IdentityCheck,
     IdentityCheckStatus,
+    LocalIdentityConfirmation,
     SessionStatus,
     uuid_str,
 )
@@ -511,4 +512,10 @@ async def my_identity_status(
         reviewed_at=latest.reviewed_at if latest is not None else None,
         decision=face_decision(latest) if latest is not None else None,
         session_status=session.status,
+        confirmation_method=await db.scalar(
+            select(LocalIdentityConfirmation.method)
+            .where(LocalIdentityConfirmation.session_id == session.id)
+            .order_by(LocalIdentityConfirmation.created_at.desc())
+            .limit(1)
+        ),
     )

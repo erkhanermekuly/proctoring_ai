@@ -15,6 +15,8 @@ export type EnrollResult =
   | { ok: true; expiresAt: number }
   | { ok: false; reason: "UNUSABLE" | "INCONSISTENT" | "UNAVAILABLE" };
 
+export type RememberResult = { ok: true } | { ok: false; reason: "UNUSABLE" | "INCONSISTENT" | "UNAVAILABLE" };
+
 export interface VerifyResult {
   decision: IdentityDecision;
   /** NO_TEMPLATE — доверенного шаблона нет; BASELINE — кадр вошёл в опорный снимок попытки. */
@@ -74,15 +76,40 @@ export class IdentityService {
   }
 
   /**
+   * HYBRID_IDENTITY: опорный шаблон одной попытки (`owner` — ключ попытки) только в памяти
+   * воркера. Хранилище устройства не читается и не пишется; `forget()` стирает шаблон.
+   */
+  async remember(owner: string, crops: ArrayBuffer[]): Promise<RememberResult> {
+    const frames = crops.map(pixels);
+    const samples: Float32Array[] = [];
+    try {
+      if (frames.length < TEMPLATE_FRAMES || frames.some((frame) => frame === null)) return { ok: false, reason: "UNUSABLE" };
+      for (const frame of frames) samples.push(await this.engine.embed(frame!));
+      const template = buildTemplate(samples);
+      if (!template) return { ok: false, reason: "INCONSISTENT" };
+      this.forget();
+      this.owner = owner;
+      this.template = template;
+      return { ok: true };
+    } catch {
+      return { ok: false, reason: "UNAVAILABLE" };
+    } finally {
+      wipe(...samples);
+      frames.forEach((frame) => frame?.fill(0));
+    }
+  }
+
+  /**
    * Сверка кадра с шаблоном владельца. `baseline` (во время попытки без доверенного шаблона):
    * первые согласованные кадры образуют опорный снимок в памяти воркера — он подтверждает
    * только непрерывность присутствия и не сохраняется.
    */
-  async verify(owner: string, crop: ArrayBuffer, options: { baseline?: boolean } = {}): Promise<VerifyResult> {
+  async verify(owner: string, crop: ArrayBuffer, options: { baseline?: boolean; memoryOnly?: boolean } = {}): Promise<VerifyResult> {
     const frame = pixels(crop);
     if (!frame) return { decision: "UNUSABLE" };
     let sample: Float32Array | null = null;
     try {
+      if (options.memoryOnly && (this.owner !== owner || !this.template)) return { decision: "UNAVAILABLE", reason: "NO_TEMPLATE" };
       if (this.owner !== owner) {
         this.forget();
         this.owner = owner;

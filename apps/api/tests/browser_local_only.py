@@ -91,27 +91,9 @@ ALLOWED = {
 }
 
 
-@pytest.mark.skipif(
-    not all(os.environ.get(name) for name in NEEDED),
-    reason="Opt-in Docker and Chromium run. See docs/operations/local-only-network.md",
-)
-def test_browser_local_only(
-    client,
-    local_pilot,
-    storage,
-    teacher_tokens,
-    student_tokens,
-    proctor_tokens,
-    session_factory,
-    tmp_path,
-):
-    exam = create_published_exam(
-        client, teacher_tokens, with_essay=False, requires_identity_check=True
-    )
-    assign(client, teacher_tokens, exam["exam_id"], "student-a")
+def drive(client, student_tokens, out, scenario, staff_code=None):
+    """Runs the scenario; returns the browser's own record and what reached the API."""
     pictures = ROOT / "tests/e2e/fixtures-data"
-    out = Path(os.environ.get("PHD_OUT") or tmp_path / "out")
-    out.mkdir(parents=True, exist_ok=True)
     image = os.environ["PHD_BROWSER"]
     assert not image.startswith("-")
     mounts = {
@@ -124,7 +106,7 @@ def test_browser_local_only(
     }
     cmd = ["docker", "run", "--rm", "-i", "--network", "none", "--cpus=2", "--memory=3g"]
     cmd += ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
-    cmd += ["-e", "EXAM_TITLE=Mathematics Exam"]
+    cmd += ["-e", "EXAM_TITLE=Mathematics Exam", "-e", f"SCENARIO={scenario}"]
     for source, target in mounts.items():
         cmd += ["-v", f"{source}:{target}"]
     cmd += ["-w", "/work", "--entrypoint", "node", image, "run.cjs"]
@@ -141,7 +123,7 @@ def test_browser_local_only(
                 result = message
             elif message["op"] == "confirm":
                 # The staff member in the room: sees the code and the student's ID.
-                reply = dict(status=confirm(client, proctor_tokens, message["code"]).status_code)
+                reply = dict(status=staff_code(message["code"]))
             else:
                 body = base64.b64decode(message["body"])
                 received.append(
@@ -172,6 +154,36 @@ def test_browser_local_only(
     # Synthetic data only: the whole capture is kept next to the screenshot of a failure.
     (out / "capture.json").write_text(json.dumps(capture, ensure_ascii=False, indent=1))
     assert code == 0 and not result.get("failed"), (result.get("failed"), capture.get("steps"))
+    return capture, received
+
+
+@pytest.mark.skipif(
+    not all(os.environ.get(name) for name in NEEDED),
+    reason="Opt-in Docker and Chromium run. See docs/operations/local-only-network.md",
+)
+def test_browser_local_only(
+    client,
+    local_pilot,
+    storage,
+    teacher_tokens,
+    student_tokens,
+    proctor_tokens,
+    session_factory,
+    tmp_path,
+):
+    exam = create_published_exam(
+        client, teacher_tokens, with_essay=False, requires_identity_check=True
+    )
+    assign(client, teacher_tokens, exam["exam_id"], "student-a")
+    out = Path(os.environ.get("PHD_OUT") or tmp_path / "out")
+    out.mkdir(parents=True, exist_ok=True)
+    capture, received = drive(
+        client,
+        student_tokens,
+        out,
+        "local",
+        staff_code=lambda code: confirm(client, proctor_tokens, code).status_code,
+    )
     assert capture["steps"] == STEPS
 
     # 1. HTTP. The browser's own record and what reached the API tell the same story.

@@ -3,7 +3,7 @@
  * возвращаются: только решение. `stop()` освобождает шаблон в памяти воркера и завершает его.
  */
 import type { IdentityRequest, IdentityResponse } from "./protocol";
-import type { EnrollResult, VerifyResult } from "./service";
+import type { EnrollResult, RememberResult, VerifyResult } from "./service";
 
 export type LocalIdentityStatus = "starting" | "ready" | "unavailable" | "stopped";
 
@@ -40,6 +40,20 @@ export class LocalIdentity {
     if (!(await this.ready)) return { ok: false, reason: "UNAVAILABLE" };
     const response = await this.request({ type: "enroll", id: (this.counter += 1), owner, crops, ttlMs }, crops);
     return response?.type === "enrolled" ? response.result : { ok: false, reason: "UNAVAILABLE" };
+  }
+
+  /** Опорный шаблон попытки только в памяти воркера (HYBRID_IDENTITY). */
+  async remember(owner: string, crops: ArrayBuffer[]): Promise<RememberResult> {
+    if (!(await this.ready)) return { ok: false, reason: "UNAVAILABLE" };
+    const response = await this.request({ type: "remember", id: (this.counter += 1), owner, crops }, crops);
+    return response?.type === "remembered" ? response.result : { ok: false, reason: "UNAVAILABLE" };
+  }
+
+  /** Сверка только с шаблоном в памяти: без него — UNAVAILABLE, новый опорный снимок не создаётся. */
+  async verifyRemembered(owner: string, crop: ArrayBuffer): Promise<VerifyResult> {
+    if (!(await this.ready)) return UNAVAILABLE;
+    const response = await this.request({ type: "verify", id: (this.counter += 1), owner, crop, memoryOnly: true }, [crop]);
+    return response?.type === "verified" ? response.result : UNAVAILABLE;
   }
 
   async verify(owner: string, crop: ArrayBuffer, baseline = false): Promise<VerifyResult> {

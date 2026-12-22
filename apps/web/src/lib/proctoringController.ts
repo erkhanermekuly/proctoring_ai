@@ -1,10 +1,11 @@
 import { CameraAlertTracker, sameAlerts, type CameraAlert } from "../proctoring/cameraAlerts";
 import { IDENTITY_MODEL_VERSION } from "../proctoring/identity/identityModel";
+import { HybridContinuity } from "../proctoring/identity/hybridContinuity";
 import { LocalIdentity } from "../proctoring/identity/localIdentity";
 import { IdentityMonitor, createFrameGrabber, type IdentityFrame } from "../proctoring/identityMonitor";
 import { timeoutSignal } from "./time";
 import { aiEnabled, loadProctoringSettings, normalizeSettings } from "../proctoring/settings";
-import { API_BASE, apiFetch } from "../api";
+import { API_BASE, api, apiFetch } from "../api";
 import { sha256Hex } from "./sha256";
 import { startAiPipeline, type AiInfo, type AiPipelineHandle, type AiStatus } from "./aiPipeline";
 import type { DevicePolicy } from "./examCore";
@@ -25,6 +26,7 @@ import {
 } from "./proctoringCore";
 import { isLocalProfile, rememberAttemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
 import type { ProctoringSettings } from "./types";
+import type { StudentIdentityStatus } from "./types/proctoring";
 
 /** Битрейт видео полной записи, если сервер его не прислал (~1 МБ в минуту). */
 const DEFAULT_RECORDING_BPS = 150_000;
@@ -50,6 +52,11 @@ export interface ProctoringState {
   cameraIssue: CameraIssue | null;
   /** Что AI видит в кадре прямо сейчас (несколько человек, телефон, никого нет…) — для окна «Ваша камера». */
   cameraAlerts: CameraAlert[];
+  /**
+   * HYBRID_IDENTITY: опорного шаблона или модели на устройстве нет — непрерывность личности не
+   * подтверждается. Не нарушение: личность проверяет сотрудник.
+   */
+  identityUnavailable: boolean;
 }
 
 // События уходят пачками каждые 3 с; триггеры evidence (несколько лиц, телефон, …) — сразу,
@@ -62,6 +69,8 @@ const GESTURES = ["pointerdown", "keydown", "touchstart"] as const;
 const LOCAL_IDENTITY_INTERVAL_MS = 3_000;
 const LOCAL_IDENTITY_CONFIRMATIONS = 3;
 const LOCAL_IDENTITY_RETRY_MS = 30_000;
+/** Пауза между кадрами опорного шаблона: соседние кадры почти одинаковы. */
+const TEMPLATE_FRAME_GAP_MS = 350;
 
 const noop = () => undefined;
 
@@ -99,6 +108,9 @@ export class ProctoringController {
   private ai: AiPipelineHandle | null = null;
   private identity: { observe(frame: IdentityFrame): void } | null = null;
   private localIdentity: LocalIdentity | null = null;
+  /** HYBRID_IDENTITY: сверка с опорным шаблоном попытки, который живёт вне контроллера. */
+  private hybrid = false;
+  private continuity: HybridContinuity | null = null;
   private frameGrabber: ReturnType<typeof createFrameGrabber> | null = null;
   private audio: AudioMonitorHandle | null = null;
   private alerts = new CameraAlertTracker();
@@ -134,6 +146,7 @@ export class ProctoringController {
       settings: settings ? this.settings : null,
       cameraIssue: null,
       cameraAlerts: [],
+      identityUnavailable: false,
     };
   }
 
@@ -166,6 +179,7 @@ export class ProctoringController {
       return;
     }
     this.local = isLocalProfile(attempt.profile);
+    this.hybrid = attempt.profile === "HYBRID_IDENTITY";
     this.started = true;
     if (!this.local) this.evidence ??= new EvidenceSession(this.sessionId);
     const feedback = this.settings.monitoring;
@@ -208,6 +222,8 @@ export class ProctoringController {
     flushEvents(this.sessionId).catch(noop);
     // Arming happens from the "start exam" gesture: AudioContext may resume now.
     void this.audio?.resume();
+    this.continuity?.begin();
+    if (this.state.identityUnavailable) this.reportIdentityUnavailable();
     // B4: обязательное устройство недоступно при старте/возобновлении — фиксируется событие.
     if (this.policy.requiresCamera && this.state.camera === "inactive") {
       this.reportUnavailable("camera");
@@ -518,11 +534,14 @@ export class ProctoringController {
       onStatus: (ai, reason) => {
         if (ai !== "active") this.clearAlerts();
         if (this.state.camera === "inactive" && ai === "stopped") return;
+        // Без детектора лица сверять нечего: та же техническая неопределённость.
+        if (ai === "unavailable" && this.continuity) this.onContinuityLost();
+        if (ai === "active" && this.continuity && !this.continuity.lost) this.update({ identityUnavailable: false });
         this.update({ ai, aiReason: reason ?? null });
       },
       onInfo: (aiInfo) => this.update({ aiInfo }),
       onObservation: (observation) => {
-        if (this.armed) {
+        if (this.armed || this.continuity?.needsTemplate) {
           this.identity?.observe({
             faceCount: observation.faceCount,
             face: observation.face,
@@ -549,7 +568,8 @@ export class ProctoringController {
     const [track] = stream.getVideoTracks();
     // LOCAL_ONLY: кадр на сервер не отправляется никогда; сверка идёт на устройстве.
     if (this.local) {
-      if (faceDetectorOn) this.startLocalIdentityMonitor();
+      if (faceDetectorOn && this.hybrid) this.startHybridIdentityMonitor();
+      else if (faceDetectorOn) this.startLocalIdentityMonitor();
       return;
     }
     if (!faceDetectorOn || !track || typeof document?.createElement !== "function") return;
@@ -629,6 +649,71 @@ export class ProctoringController {
       modelVersion: IDENTITY_MODEL_VERSION,
     });
     this.identity = monitor;
+  }
+
+  /**
+   * HYBRID_IDENTITY (ADR-013, HYB-04): сверка с опорным шаблоном попытки. До старта монитор
+   * получает кадры, только пока шаблона нет; серверная сверка отсюда не вызывается никогда.
+   */
+  private startHybridIdentityMonitor(): void {
+    this.continuity ??= new HybridContinuity({
+      sessionId: this.sessionId,
+      resumed: this.armed,
+      confirmationMethod: async () =>
+        (
+          await api<StudentIdentityStatus>(`/me/sessions/${this.sessionId}/identity-status`, {
+            signal: timeoutSignal(10_000, this.abort.signal),
+          })
+        ).confirmation_method ?? null,
+      onLost: () => this.onContinuityLost(),
+    });
+    const continuity = this.continuity;
+    const crop = () => this.ai?.faceCrop() ?? Promise.resolve(null);
+    const nextCrop = async () => {
+      await new Promise((resolve) => setTimeout(resolve, TEMPLATE_FRAME_GAP_MS));
+      return this.stopped ? null : crop();
+    };
+    const monitor = new IdentityMonitor<ArrayBuffer>({
+      emit: (event) => {
+        if (this.armed && this.identity === monitor) this.emit(event);
+      },
+      onMismatchChange: (active) => {
+        if (this.identity === monitor) this.showMismatch(active);
+      },
+      grabFrame: crop,
+      probe: (frame) => continuity.probe(frame, nextCrop),
+      confirmations: LOCAL_IDENTITY_CONFIRMATIONS,
+      intervalMs: LOCAL_IDENTITY_INTERVAL_MS,
+      modelVersion: IDENTITY_MODEL_VERSION,
+    });
+    this.identity = monitor;
+    if (typeof Worker === "undefined") this.onContinuityLost();
+    else if (this.armed) continuity.begin();
+  }
+
+  private showMismatch(active: boolean): void {
+    if (!this.armed || this.settings.monitoring?.alerts.identity_mismatch === false) return;
+    this.alerts.setMismatch(active);
+    const others = this.state.cameraAlerts.filter((alert) => alert !== "identity_mismatch");
+    this.update({ cameraAlerts: active ? ["identity_mismatch", ...others] : others });
+  }
+
+  private onContinuityLost(): void {
+    if (this.stopped) return;
+    this.update({ identityUnavailable: true });
+    if (this.armed) this.reportIdentityUnavailable();
+  }
+
+  /** Одно техническое событие за загрузку страницы; до старта экзамена оно откладывается. */
+  private reportIdentityUnavailable(): void {
+    if (this.reported.has("identity")) return;
+    this.reported.add("identity");
+    this.emit({
+      event_type: "IDENTITY_UNAVAILABLE",
+      source: "client_ai",
+      started_at: new Date().toISOString(),
+      payload: {},
+    });
   }
 
   private clearAlerts(): void {

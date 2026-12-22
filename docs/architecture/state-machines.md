@@ -137,7 +137,7 @@ stateDiagram-v2
 
 ### Правила
 
-- **Технические события** (`CAMERA_LOST`, `MIC_LOST`, `NETWORK_LOST`; `severity = technical` в
+- **Технические события** (`CAMERA_LOST`, `MIC_LOST`, `NETWORK_LOST`, `IDENTITY_UNAVAILABLE`; `severity = technical` в
   `app/event_catalog.py`) образуют инциденты вида `TECHNICAL`, которые остаются в `AUTO_GROUPED`:
   их видно проверяющему, но подтвердить как нарушение нельзя (ТЗ §1, §23).
 - **Объединение** выполняется только с открытыми инцидентами (`NEW`, `AUTO_GROUPED`, `NEEDS_REVIEW`)

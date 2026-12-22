@@ -49,6 +49,7 @@ const IDLE: ProctoringState = {
   settings: null,
   cameraIssue: null,
   cameraAlerts: [],
+  identityUnavailable: false,
 };
 
 export async function enterFullscreen(): Promise<boolean> {

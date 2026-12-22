@@ -4,6 +4,7 @@ import { api } from "../api";
 vi.mock("../api", () => ({ api: vi.fn() }));
 
 import type { ClientEvent } from "../proctoring/events";
+import { attemptTemplate, holdAttemptTemplate, releaseAttemptTemplate } from "../proctoring/identity/attemptTemplate";
 import { resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
 import type { DevicePolicy } from "./examCore";
 import { ProctoringController } from "./proctoringController";
@@ -430,6 +431,110 @@ describe("on-device identity during a local-only attempt (plan P0-05)", () => {
     expect(identity.verify).toHaveBeenCalled();
     expect(mocks.local).toHaveLength(0);
     expect(controller.state.cameraAlerts).not.toContain("identity_mismatch");
+    controller.stop();
+  });
+});
+
+describe("continuity of identity during a hybrid attempt (ADR-013, HYB-04)", () => {
+  const HYBRID = { processing_profile: "HYBRID_IDENTITY", policy_version: "hybrid-1", config_hash: "d".repeat(64) };
+
+  async function hybridAttempt(resumed: boolean) {
+    const { startAiPipeline } = await import("./aiPipeline");
+    vi.stubGlobal("Worker", class {});
+    getUserMedia.mockResolvedValue(cameraStream(new FakeTrack()));
+    let options: Parameters<typeof startAiPipeline>[0] | null = null;
+    vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
+      options = given;
+      return { stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => new ArrayBuffer(4)) };
+    });
+    const local = vi.fn();
+    const controller = new ProctoringController(
+      "hybrid-attempt",
+      { requiresCamera: true, requiresMicrophone: false, requiresScreenShare: false },
+      vi.fn(),
+      settings(true, { ...HYBRID, full_recording: true }),
+      "student-1",
+      local,
+    );
+    const started = controller.start();
+    if (resumed) controller.setArmed(true);
+    await started;
+    const frame = async (at: number) => {
+      options!.onObservation?.({
+        faceCount: 1, face: null, confidence: 0.9, quality: 0.9, objects: [], objectsChecked: false,
+        timestampMs: at, modelVersion: "face", models: { face: "face", objects: null }, inferenceMs: 5,
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+    };
+    return { controller, frame, local, status: (value: "active" | "unavailable") => options!.onStatus?.(value, undefined) };
+  }
+
+  beforeEach(() => {
+    vi.mocked(api).mockReset();
+    releaseAttemptTemplate();
+  });
+
+  it("compares with the template of the check and reports a mismatch as LOCAL_ONLY does", async () => {
+    const identity = {
+      remember: vi.fn(async () => ({ ok: true }) as const),
+      verifyRemembered: vi.fn(async () => ({ decision: "MISMATCH" }) as const),
+      stop: vi.fn(),
+    };
+    await holdAttemptTemplate("hybrid-attempt", [], () => identity).ready;
+    const { controller, frame, local } = await hybridAttempt(false);
+    // Before the start the template exists already: frames are not compared yet.
+    await frame(1_000);
+    expect(identity.verifyRemembered).not.toHaveBeenCalled();
+    controller.setArmed(true);
+    for (const at of [2_000, 3_000, 4_000]) await frame(at);
+    expect(mocks.local.map((event) => event.event_type)).toEqual(["IDENTITY_MISMATCH"]);
+    expect(controller.state.cameraAlerts).toContain("identity_mismatch");
+    // No request of the server, no recording, no template of the device.
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+    expect(local).not.toHaveBeenCalled();
+    expect(mocks.evidenceSessions).toBe(0);
+    expect(controller.liveStreams()).toEqual({ camera: null, screen: null });
+    controller.stop();
+    expect(identity.stop).not.toHaveBeenCalled();
+    releaseAttemptTemplate("hybrid-attempt");
+    expect(identity.stop).toHaveBeenCalledOnce();
+  });
+
+  it("reports one technical event after a reload and never takes a new template", async () => {
+    const { controller, frame } = await hybridAttempt(true);
+    for (const at of [1_000, 5_000, 40_000]) await frame(at);
+    expect(mocks.local.map((event) => event.event_type)).toEqual(["IDENTITY_UNAVAILABLE"]);
+    expect(controller.state.identityUnavailable).toBe(true);
+    expect(controller.state.cameraAlerts).not.toContain("identity_mismatch");
+    expect(attemptTemplate("hybrid-attempt")).toBeNull();
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+    controller.stop();
+  });
+
+  it("postpones the report of a loss found before the start until the exam begins", async () => {
+    vi.mocked(api).mockResolvedValue({ confirmation_method: "SERVER_1TO1" });
+    const { controller, frame } = await hybridAttempt(false);
+    await frame(1_000);
+    expect(controller.state.identityUnavailable).toBe(true);
+    expect(mocks.local).toHaveLength(0);
+    controller.setArmed(true);
+    expect(mocks.local.map((event) => event.event_type)).toEqual(["IDENTITY_UNAVAILABLE"]);
+    controller.stop();
+  });
+
+  it("treats a failed detector as the same uncertainty, not as a violation", async () => {
+    await holdAttemptTemplate("hybrid-attempt", [], () => ({
+      remember: async () => ({ ok: true }) as const,
+      verifyRemembered: async () => ({ decision: "MATCH" }) as const,
+      stop: () => undefined,
+    })).ready;
+    const { controller, status } = await hybridAttempt(false);
+    controller.setArmed(true);
+    status("unavailable");
+    status("unavailable");
+    expect(mocks.local.map((event) => event.event_type)).toEqual(["IDENTITY_UNAVAILABLE"]);
+    status("active");
+    expect(controller.state.identityUnavailable).toBe(false);
     controller.stop();
   });
 });

@@ -24,7 +24,7 @@ export type LocalModelVersion = "browser-1" | "face-1" | "identity-1" | "obj-1" 
  * Справочник версий политики `local-1`: какой детектор порождает событие. Те же значения
  * проверяет сервер (app/event_catalog.py); расшифровка — docs/ai/model-cards.md.
  */
-export const LOCAL_MODEL_VERSIONS: Readonly<Record<ProctoringEventType, LocalModelVersion>> = {
+export const LOCAL_MODEL_VERSIONS: Readonly<Record<Exclude<ProctoringEventType, "IDENTITY_UNAVAILABLE">, LocalModelVersion>> = {
   TAB_HIDDEN: "browser-1",
   WINDOW_BLUR: "browser-1",
   FULLSCREEN_EXIT: "browser-1",
@@ -42,6 +42,12 @@ export const LOCAL_MODEL_VERSIONS: Readonly<Record<ProctoringEventType, LocalMod
   BOOK_PAPER_DETECTED: "obj-1",
   VOICE_ACTIVITY: "audio-1",
   MULTIPLE_SPEAKERS: "audio-1",
+};
+
+/** Событие только политики `hybrid-1`: на устройстве нет опорного шаблона или модели (ADR-013). */
+const MODEL_VERSIONS: Readonly<Record<ProctoringEventType, LocalModelVersion>> = {
+  ...LOCAL_MODEL_VERSIONS,
+  IDENTITY_UNAVAILABLE: "identity-1",
 };
 
 export const MAX_OFFSET_MS = 604_800_000;
@@ -169,7 +175,7 @@ const clamp = (value: number, max: number) => Math.min(max, Math.max(0, Math.rou
 
 /** Из события детектора остаются тип и время; payload, confidence и прочее отбрасываются. */
 export async function enqueueLocalEvent(sessionId: string, event: ClientEvent): Promise<PendingLocalEvent> {
-  if (!(event.event_type in LOCAL_MODEL_VERSIONS)) throw new Error(`Event type is outside the local schema: ${event.event_type}`);
+  if (!(event.event_type in MODEL_VERSIONS)) throw new Error(`Event type is outside the local schema: ${event.event_type}`);
   const started = localMs(event.started_at) ?? Date.now();
   const ended = localMs(event.ended_at ?? null);
   const pending: Omit<PendingLocalEvent, "seq"> = {
@@ -266,7 +272,7 @@ export function toLocalWire(event: PendingLocalEvent, context: SendContext): Loc
     event_type: event.event_type,
     offset_ms: event.offset_ms ?? clamp(event.local_started_ms + serverClockOffsetMs() - context.startedAtMs, MAX_OFFSET_MS),
     duration_ms: event.duration_ms,
-    model_version: LOCAL_MODEL_VERSIONS[event.event_type],
+    model_version: MODEL_VERSIONS[event.event_type],
     policy_version: context.policyVersion,
   };
 }

@@ -10,6 +10,10 @@ import "../../styles/student.css";
 export interface LocalFaceCameraHandle {
   /** Выровненное лицо следующего пригодного кадра; null — за `timeoutMs` пригодного кадра не было. */
   nextCrop: (timeoutMs: number) => Promise<ArrayBuffer | null>;
+  /** Кадр предпросмотра в JPEG (до 960 px по большей стороне); только для пробы HYBRID_IDENTITY. */
+  snapshot: () => Promise<Blob | null>;
+  /** false — локальный анализ кадра недоступен, выровненного лица не будет. */
+  detectorAvailable: () => boolean;
   stop: () => void;
 }
 
@@ -22,10 +26,13 @@ interface LocalFaceCameraProps {
 const POLL_MS = 150;
 /** Пауза между кадрами шаблона: соседние кадры почти одинаковы и ничего не добавляют. */
 const FRAME_GAP_MS = 350;
+/** Сервер всё равно уменьшает кадр до этого размера: лишние пиксели не передаются. */
+const SNAPSHOT_SIDE = 960;
 
 /**
  * Камера для сверки на устройстве: предпросмотр, качество кадра и выровненное лицо для
- * локального воркера. Кадр не кодируется в файл и никуда не отправляется.
+ * локального воркера. Сам компонент ничего не отправляет: снимок (`snapshot`) отдаётся только
+ * шагу HYBRID_IDENTITY по его запросу, в LOCAL_ONLY он не вызывается.
  */
 export const LocalFaceCamera = forwardRef<LocalFaceCameraHandle, LocalFaceCameraProps>(function LocalFaceCamera({ onLive, children }, ref) {
   const { t } = useTranslation();
@@ -64,7 +71,21 @@ export const LocalFaceCamera = forwardRef<LocalFaceCameraHandle, LocalFaceCamera
     return null;
   }, [mounted]);
 
-  useImperativeHandle(ref, () => ({ nextCrop, stop }), [nextCrop, stop]);
+  const snapshot = useCallback(async (): Promise<Blob | null> => {
+    const video = videoRef.current;
+    if (!video?.videoWidth) return null;
+    const scale = Math.min(1, SNAPSHOT_SIDE / Math.max(video.videoWidth, video.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  }, []);
+  const detectorAvailable = useCallback(() => check.current.status !== "unavailable", []);
+
+  useImperativeHandle(ref, () => ({ nextCrop, snapshot, detectorAvailable, stop }), [nextCrop, snapshot, detectorAvailable, stop]);
 
   const startCamera = async () => {
     setCameraError(false);

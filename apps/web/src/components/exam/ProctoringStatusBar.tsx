@@ -144,6 +144,11 @@ export function ProctoringStatusBar({ proctoring, online, socketStatus, onResume
           {reconnectFailed && <span className="muted"> {t("proctoring.bar.reconnectFailed")}</span>}
         </Alert>
       )}
+      {proctoring.identityUnavailable && (
+        <Alert tone="info">
+          <b>{t("proctoring.bar.identityUnavailableTitle")}</b> {t("proctoring.bar.identityUnavailableText")}
+        </Alert>
+      )}
       {fullscreenRequired && !proctoring.fullscreen && (
         <p className="bar-action">
           <span>{t("proctoring.bar.fullscreenHint")}</span>{" "}
