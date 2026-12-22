@@ -13,19 +13,19 @@ packets that leave the browser's interface and what MySQL, MinIO and the volumes
 How to run it and what it does not prove: docs/operations/network-acceptance.md.
 """
 
+import asyncio
 import base64
 import hashlib
 import json
 import os
 import re
-import time
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
-from websockets.sync.client import connect
 
 from app.event_catalog import MODEL_VERSIONS_BY_POLICY
 from app.middleware import MEDIA_ROUTES, QUIET_ROUTES
@@ -157,28 +157,36 @@ class OldClient:
     def socket(self, phase, tokens, sid):
         """Media and WebRTC signalling through the WebSocket: the server never answers or keeps
         them, whatever comes back is its own ping or status."""
-        answers = []
-        url = f"wss://{WEB_IP}:8443{API}/ws/sessions/{sid}"
-        with connect(url, ssl=self.stand.tls, origin=ORIGIN, open_timeout=20) as ws:
-            ws.send(json.dumps({"type": "auth", "access_token": tokens["access_token"]}))
-            assert json.loads(ws.recv(timeout=10))["type"] == "auth.ok"
-            ws.send(self.jpeg)
-            ws.send(json.dumps({"type": "offer", "sdp": "v=0", "viewer_id": "old"}))
-            try:
-                deadline = time.time() + 6
-                while time.time() < deadline:
-                    answers.append(json.loads(ws.recv(timeout=max(0.1, deadline - time.time()))))
-            except (TimeoutError, ConnectionClosed):
-                pass
+        # The asyncio client on purpose: the threaded one reads and writes TLS at the same time and
+        # hung in 29 of 300 connections, while a plain socket never did.
+        answers = asyncio.run(self._socket(tokens["access_token"], sid))
         kinds = sorted({item.get("type") for item in answers})
         self.tried.append(dict(phase=phase, who="student", route="WebSocket", answers=kinds))
         assert not [kind for kind in kinds if kind in ("answer", "candidate", "offer")], kinds
+
+    async def _socket(self, token, sid):
+        answers = []
+        url = f"wss://{WEB_IP}:8443{API}/ws/sessions/{sid}"
+        options = dict(ssl=self.stand.tls, origin=ORIGIN, open_timeout=20, close_timeout=2)
+        async with connect(url, **options) as ws:
+            await ws.send(json.dumps({"type": "auth", "access_token": token}))
+            assert json.loads(await asyncio.wait_for(ws.recv(), 10))["type"] == "auth.ok"
+            await ws.send(self.jpeg)
+            await ws.send(json.dumps({"type": "offer", "sdp": "v=0", "viewer_id": "old"}))
+            try:
+                async with asyncio.timeout(6):
+                    while True:
+                        answers.append(json.loads(await ws.recv()))
+            except (TimeoutError, ConnectionClosed):
+                pass
         # Nothing in another form either: a binary first frame is not an authorisation.
-        with connect(url, ssl=self.stand.tls, origin=ORIGIN, open_timeout=20) as ws:
-            ws.send(self.jpeg)
+        async with connect(url, **options) as ws:
+            await ws.send(self.jpeg)
             with pytest.raises(ConnectionClosed):
-                while True:
-                    ws.recv(timeout=15)
+                async with asyncio.timeout(20):
+                    while True:
+                        await ws.recv()
+        return answers
 
     def refusals_over_http2(self, phase, tokens, sid, count=40):
         """Large refused uploads over HTTP/2, as browsers send them: each refusal must arrive as
