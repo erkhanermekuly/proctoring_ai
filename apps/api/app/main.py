@@ -32,6 +32,7 @@ from app.middleware import (
     CorrelationIdMiddleware,
     LargeBodyAuthMiddleware,
     LocalOnlyMediaMiddleware,
+    UnreadBodyMiddleware,
 )
 from app.monitoring_api import router as monitoring_router
 from app.observability import setup_observability
@@ -89,6 +90,7 @@ if settings.studies_active:
 app.add_middleware(LargeBodyAuthMiddleware)
 app.add_middleware(LocalOnlyMediaMiddleware)
 app.add_middleware(CorrelationIdMiddleware)
+app.add_middleware(UnreadBodyMiddleware)
 for api_router in (
     router,
     auth_router,

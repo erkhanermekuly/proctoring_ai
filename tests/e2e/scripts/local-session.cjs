@@ -2,19 +2,26 @@
 // and microphone runs the built bundle; every API request goes to the real application over
 // stdin/stdout and is recorded together with WebSocket frames, WebRTC use and browser storage.
 // The access token never enters the browser: the API side adds it.
+//
+// STAND_ORIGIN (apps/api/tests/stand_network.py) runs the same steps against a real stand: nothing
+// is intercepted or mocked, the student signs in with a password and a code, the network is cut
+// outside the browser, and the traffic is kept in HAR files next to this record.
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const replies = require("node:readline")
   .createInterface({ input: process.stdin })
   [Symbol.asyncIterator]();
 
-const ORIGIN = "https://local.test";
+const STAND = process.env.STAND_ORIGIN || "";
+const ORIGIN = STAND || "https://local.test";
 const TITLE = process.env.EXAM_TITLE || "Mathematics Exam";
 const HYBRID = (process.env.SCENARIO || "").startsWith("hybrid");
 const STAFF = process.env.SCENARIO === "hybrid-staff";
 const FORWARDED = /^(content-type|accept|if-match|x-[a-z0-9-]+)$/;
 const capture = { http: [], statics: 0, ws: [], page: [], steps: [], storage: null };
 let offline = false;
+let down = false; // the stand: the network of the participant is cut
+let sessions = 0;
 let tail = Promise.resolve();
 
 function call(message) {
@@ -78,6 +85,19 @@ function instrument() {
       return native(constraints);
     };
   }
+  // Browsers keep the body of a Blob out of their records: its bytes are read here, so that the
+  // stand can look for them on the server. The request itself is not changed.
+  const nativeFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const body = init && init.body;
+    if (body instanceof Blob)
+      void body.arrayBuffer().then((buffer) => {
+        let binary = "";
+        for (const byte of new Uint8Array(buffer)) binary += String.fromCharCode(byte);
+        report("blob", { url: String(input), type: body.type, base64: btoa(binary) });
+      });
+    return nativeFetch.apply(this, arguments);
+  };
   const beacon = navigator.sendBeacon && navigator.sendBeacon.bind(navigator);
   if (beacon)
     navigator.sendBeacon = (url, data) => {
@@ -147,6 +167,46 @@ async function storage() {
   };
 }
 
+// The upload queue of a client from before the local profiles: one encrypted clip that waits for
+// this attempt (src/proctoring/evidenceUpload.ts). It must stay where it is.
+async function oldQueue(sessionId) {
+  const db = await new Promise((resolve, reject) => {
+    const open = indexedDB.open("proctoring-evidence", 2);
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore("upload-queue", { keyPath: "id" });
+      open.result.createObjectStore("keys", { keyPath: "id" });
+    };
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const clip = new Uint8Array(48 * 1024);
+  clip.set([0x1a, 0x45, 0xdf, 0xa3]);
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, clip);
+  const write = db.transaction(["upload-queue", "keys"], "readwrite");
+  write.objectStore("keys").put({ id: "evidence-upload", key });
+  write.objectStore("upload-queue").put({
+    id: "old-client-clip",
+    sessionId,
+    contentType: "video/webm",
+    startedAt: new Date(Date.now() - 60000).toISOString(),
+    endedAt: new Date(Date.now() - 50000).toISOString(),
+    triggerIds: ["1"],
+    attempts: 0,
+    nextAttemptAt: 0,
+    sizeBytes: clip.byteLength,
+    createdAt: Date.now(),
+    iv,
+    ciphertext,
+  });
+  await new Promise((resolve, reject) => {
+    write.oncomplete = resolve;
+    write.onerror = () => reject(write.error);
+  });
+  db.close();
+}
+
 async function serve(route) {
   const request = route.request();
   const url = new URL(request.url());
@@ -203,6 +263,59 @@ async function serve(route) {
     status: reply.status,
     headers: reply.headers,
     body: Buffer.from(reply.body, "base64"),
+  });
+}
+
+// The stand: requests are observed, never touched.
+function observe(context) {
+  const records = new WeakMap();
+  context.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!/^https?:$/.test(url.protocol)) return;
+    const record = { method: request.method(), host: url.host, path: url.pathname, at: Date.now() };
+    if (url.origin !== ORIGIN) return void capture.http.push({ ...record, outcome: "foreign" });
+    if (!url.pathname.startsWith("/api/") && !url.pathname.startsWith("/studies")) {
+      capture.statics += 1;
+      if (record.method !== "GET") capture.http.push({ ...record, outcome: "static-write" });
+      return;
+    }
+    const body = request.postDataBuffer();
+    Object.assign(record, {
+      type: request.resourceType(),
+      content_type: request.headers()["content-type"] || "",
+      body: body ? body.toString("base64") : "",
+    });
+    records.set(request, record);
+    capture.http.push(record);
+  });
+  context.on("response", (response) => {
+    const record = records.get(response.request());
+    if (record) record.status = response.status();
+  });
+  context.on("requestfailed", (request) => {
+    const record = records.get(request);
+    if (record && !record.status) record.outcome = down ? "offline" : "failed";
+  });
+}
+
+function watchSockets(page) {
+  page.on("websocket", (ws) => {
+    const path = new URL(ws.url()).pathname;
+    capture.ws.push({ event: "open", path, at: Date.now() });
+    ws.on("framesent", ({ payload }) => {
+      const binary = typeof payload !== "string";
+      // The token of the frame is a real one here: only the shape of the frame is kept.
+      let text = "";
+      if (!binary) {
+        try {
+          text = JSON.stringify(JSON.parse(payload), (key, value) => (key === "access_token" ? "…" : value));
+        } catch {
+          text = JSON.stringify({ unreadable: payload.length });
+        }
+      }
+      capture.ws.push({ event: "sent", path, binary, size: payload.length, text, at: Date.now() });
+    });
+    ws.on("close", () => capture.ws.push({ event: "close", path, at: Date.now() }));
   });
 }
 
@@ -287,7 +400,11 @@ async function clip(browser, image, file) {
 // The same browser profile is opened twice: the second start is a browser that was closed in
 // the middle of the attempt, with another picture in front of the camera.
 async function open(camera) {
+  sessions += 1;
   const context = await chromium.launchPersistentContext("/tmp/profile", {
+    ...(STAND
+      ? { recordHar: { path: `/out/session-${sessions}.har`, content: "attach", mode: "full" } }
+      : {}),
     args: [
       "--use-fake-ui-for-media-stream",
       "--use-fake-device-for-media-stream",
@@ -309,10 +426,14 @@ async function open(camera) {
       /* storage unavailable */
     }
   });
-  await context.addCookies([{ name: "proctoring_session", value: "1", url: ORIGIN + "/" }]);
-  await context.route("**/*", serve);
-  await context.routeWebSocket(/.*/, socket);
+  if (STAND) observe(context);
+  else {
+    await context.addCookies([{ name: "proctoring_session", value: "1", url: ORIGIN + "/" }]);
+    await context.route("**/*", serve);
+    await context.routeWebSocket(/.*/, socket);
+  }
   const page = context.pages()[0] || (await context.newPage());
+  if (STAND) watchSockets(page);
   page.on("pageerror", (error) => console.error("page error:", error.message.slice(0, 200)));
   page.on("console", (message) => {
     if (message.type() === "error") console.error("console:", message.text().slice(0, 200));
@@ -329,6 +450,19 @@ async function open(camera) {
     console.error("step:", name);
     await action();
     capture.steps.push(name);
+    // The stand tries an old client's requests between the steps.
+    if (STAND) await call({ op: "step", name, at: Date.now() });
+  };
+  // The stand: password and code, as a student does. A code works once: the stand waits for the
+  // next one.
+  const signIn = async () => {
+    await page.locator('input[name="email"]').fill(process.env.STAND_LOGIN);
+    await page.locator('input[name="password"]').fill(process.env.STAND_PASSWORD);
+    await page.locator("form.auth-form button[type=submit]").click();
+    const code = page.locator("input.otp-input");
+    await code.waitFor();
+    await code.fill((await call({ op: "code" })).code);
+    await button("Confirm").click();
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
   const section = (name) =>
@@ -374,6 +508,7 @@ async function open(camera) {
   };
 
   try {
+    if (STAND) await call({ op: "ready" }); // the packet trace is listening
     const plain = await chromium.launch();
     await clip(plain, "/work/face.jpg", "/tmp/face.y4m");
     await clip(plain, "/work/phone.jpg", "/tmp/phone.y4m");
@@ -382,6 +517,7 @@ async function open(camera) {
     ({ context, page } = await open("/tmp/face.y4m"));
     await step("sign-in", async () => {
       await page.goto(ORIGIN + "/");
+      if (STAND) await signIn();
       await page.locator("aside.sidebar nav").waitFor();
     });
     if (!HYBRID) await step("device-registration", async () => {
@@ -422,6 +558,16 @@ async function open(camera) {
         40000,
         "the system check",
       );
+      // The simulated microphone beeps with pauses: a check that fell into one is run again.
+      for (let again = 0; STAND && again < 4 && !(await button("Continue").isEnabled({ timeout: 1000 }).catch(() => false)); again += 1) {
+        await button("Run the check again").click();
+        await page.waitForTimeout(1500);
+        await until(
+          async () => (await list.locator('li[data-state="checking"]').count()) === 0,
+          40000,
+          "the repeated system check",
+        );
+      }
       await button("Continue").click();
     });
     if (HYBRID) await step("server-check", async () => {
@@ -430,6 +576,7 @@ async function open(camera) {
       await begin.waitFor({ timeout: 40000 });
       const cameras = () => capture.page.filter((item) => item.kind === "getUserMedia").length;
       const before = cameras();
+      if (STAND) await call({ op: "reference" }); // a teacher registers the reference in person
       await page.waitForTimeout(3000);
       capture.before_check = { cameras: cameras() - before, identity: sent(/\/identity-hybrid/) };
       await begin.click();
@@ -479,7 +626,13 @@ async function open(camera) {
       ({ context, page } = await open("/tmp/phone.y4m"));
     });
     await step("sign-in-again", async () => {
-      await page.goto(ORIGIN + "/");
+      if (STAND) {
+        // A new sign-in, not a restored one, with the clip queue of an old client on the device.
+        await context.clearCookies();
+        await page.goto(ORIGIN + "/");
+        await page.evaluate(oldQueue, (await call({ op: "session" })).id);
+        await signIn();
+      } else await page.goto(ORIGIN + "/");
       await resume();
     });
     await step("phone-in-view", async () => {
@@ -488,12 +641,22 @@ async function open(camera) {
     });
     await step("network-loss", async () => {
       const before = capture.http.length;
-      offline = true;
-      await context.setOffline(true);
+      if (STAND) {
+        down = true;
+        await call({ op: "network", up: false });
+      } else {
+        offline = true;
+        await context.setOffline(true);
+      }
       await page.locator("article.question-card").getByRole("radio", { name: "3", exact: true }).check();
-      await page.waitForTimeout(4000);
-      offline = false;
-      await context.setOffline(false);
+      await page.waitForTimeout(STAND ? 15000 : 4000);
+      if (STAND) {
+        await call({ op: "network", up: true });
+        down = false;
+      } else {
+        offline = false;
+        await context.setOffline(false);
+      }
       await until(() => sent(/\/answers$/, before) > 0, 60000, "the answer after the network returned");
     });
     await step("restored-tab", async () => {
@@ -534,6 +697,7 @@ async function open(camera) {
     throw error;
   } finally {
     if (context) await context.close().catch(() => undefined);
+    if (STAND) await call({ op: "closed" }).catch(() => undefined); // the last HAR is on the disk
   }
 })()
   .then(() => process.exit(0))

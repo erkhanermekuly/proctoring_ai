@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Check the traffic of a LOCAL_ONLY stand for student media (plan T01 and T02).
+"""Check the traffic of a LOCAL_ONLY or HYBRID_IDENTITY stand for student media (plan T01, T02).
 
     infra/scripts/check-local-traffic.py --gateway-log web.log
     infra/scripts/check-local-traffic.py --gateway-log web.log --since 2027-02-01T09:00:00+05:00 \\
         --har session.har --origin https://pilot.example.edu
+    infra/scripts/check-local-traffic.py --profile HYBRID_IDENTITY --gateway-log web.log
 
 In LOCAL_ONLY camera, microphone, screen and biometrics stay on the student's device. The
 script reads what the stand recorded and names every request that carried, or could carry,
@@ -15,6 +16,11 @@ student media to the server:
 * a HAR file saved from the browser of the participant (DevTools, "Save all as HAR with
   content"): a media content type, an embedded image or audio, a numeric array of samples, a
   binary WebSocket frame, a request to another host.
+
+With --profile HYBRID_IDENTITY (ADR-013) one thing more is allowed: the identity check before the
+exam, that is the face probe of the student (at most three for an attempt) and the reference photo
+registered by a staff member. The script measures them apart. Either of them after the start of
+the attempt is a finding, like any other media at any time.
 
 A HAR does not show WebRTC: open chrome://webrtc-internals during the session (no peer
 connection may appear) and run apps/api/tests/browser_local_only.py, which watches the
@@ -54,6 +60,15 @@ MEDIA_ROUTES = (
     ("PUT", "/account/face-reference"),
     ("POST", "/media/presign"),
 )
+# HYBRID_IDENTITY only, before the start (app.middleware.HYBRID_FACE_ROUTES): the probe of the
+# student and the reference registered by a staff member. In LOCAL_ONLY they are media routes too.
+PROBE, REFERENCE = HYBRID_FACE_ROUTES = (
+    ("POST", "/sessions/{session_id}/identity-hybrid/verify"),
+    ("PUT", "/sessions/{session_id}/identity-hybrid/reference"),
+)
+LOCAL_ONLY, HYBRID_IDENTITY = "LOCAL_ONLY", "HYBRID_IDENTITY"
+PROBE_LIMIT = 2 * 1024 * 1024  # IDENTITY_CHECK_MAX_BYTES
+PROBES_PER_ATTEMPT = 3
 # Uploads of the staff: teaching material and lists, never media of a student.
 STAFF_UPLOADS = (
     "/question-banks/{bank_id}/import",
@@ -83,7 +98,10 @@ def pattern(template: str) -> re.Pattern[str]:
     )
 
 
-MEDIA_PATTERNS = tuple((method, template, pattern(template)) for method, template in MEDIA_ROUTES)
+MEDIA_PATTERNS = tuple(
+    (method, template, pattern(template)) for method, template in MEDIA_ROUTES + HYBRID_FACE_ROUTES
+)
+START = re.compile(f"^{API}/sessions/([^/]+)/start/?$")
 STAFF_PATTERNS = tuple(pattern(template) for template in STAFF_UPLOADS)
 
 
@@ -93,6 +111,38 @@ def media_route(method: str, path: str) -> str | None:
         if method == allowed and compiled.match(path):
             return f"{method} {API}{template}"
     return None
+
+
+class IdentityPhase:
+    """The media HYBRID_IDENTITY allows: the check of identity, until the attempt starts."""
+
+    def __init__(self, profile: str) -> None:
+        self.hybrid = profile == HYBRID_IDENTITY
+        self.started: set[str] = set()
+        self.probes: Counter[str] = Counter()
+
+    def note(self, method: str, path: str, status: int) -> None:
+        """Remembers the start of an attempt; records come in the order of the log."""
+        if method == "POST" and 200 <= status < 300 and (found := START.match(path)):
+            self.started.add(found[1])
+
+    def allows(self, route: str | None) -> bool:
+        return self.hybrid and route in {
+            f"{method} {API}{path}" for method, path in (PROBE, REFERENCE)
+        }
+
+    def problem(self, route: str, path: str, size: int) -> str | None:
+        """Why an accepted photo is still a finding: too late, too many or too large."""
+        session = path.split("/sessions/", 1)[1].split("/", 1)[0]
+        if session in self.started:
+            return "photo accepted after the start"
+        if size > PROBE_LIMIT:
+            return f"photo of {size} bytes accepted"
+        if route.startswith(PROBE[0] + " "):
+            self.probes[session] += 1
+            if self.probes[session] > PROBES_PER_ATTEMPT:
+                return f"more than {PROBES_PER_ATTEMPT} probes accepted"
+        return None
 
 
 def moment(value: str) -> datetime | None:
@@ -120,11 +170,17 @@ def gateway_lines(text: str):
     return records, skipped
 
 
-def check_gateway(records, since: datetime | None = None, until: datetime | None = None):
+def check_gateway(
+    records,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    profile: str = LOCAL_ONLY,
+):
     """Findings and counters for the records of the gateway inside the time window."""
     findings: list[str] = []
     counted: Counter[str] = Counter()
     refused: Counter[str] = Counter()
+    phase = IdentityPhase(profile)
     for record in records:
         at = moment(str(record.get("ts", "")))
         if at and ((since and at < since) or (until and at > until)):
@@ -140,9 +196,19 @@ def check_gateway(records, since: datetime | None = None, until: datetime | None
         where = f"{record.get('ts', '?')} {method} {path} -> {status}"
         if status == 101:
             counted["websocket"] += 1
+        phase.note(method, path, status)
         route = media_route(method, path)
         if route:
-            if status < 400:
+            if status < 400 and phase.allows(route):
+                # The headers are part of request_bytes: the photo itself is a little smaller.
+                size = record.get("request_bytes")
+                size = size if isinstance(size, int) else 0
+                if problem := phase.problem(route, path, size - 8 * 1024):
+                    findings.append(f"{problem}: {where}")
+                kind = "probes" if route.endswith("/verify") else "references"
+                counted[kind] += 1
+                counted[f"{kind[:-1]}_bytes"] += size
+            elif status < 400:
                 findings.append(f"media route answered: {where}")
             else:
                 refused[route] += 1
@@ -206,11 +272,12 @@ def body_findings(content_type: str, body: bytes) -> list[str]:
     return found
 
 
-def check_har(har: dict, origin: str | None = None):
+def check_har(har: dict, origin: str | None = None, profile: str = LOCAL_ONLY):
     """Findings and counters for the requests and WebSocket frames of a HAR file."""
     findings: list[str] = []
     counted: Counter[str] = Counter()
     host = urlsplit(origin).netloc if origin else None
+    phase = IdentityPhase(profile)
     for entry in har.get("log", {}).get("entries", []):
         request = entry.get("request", {})
         url = urlsplit(str(request.get("url", "")))
@@ -247,17 +314,31 @@ def check_har(har: dict, origin: str | None = None):
         post = request.get("postData") or {}
         text = post.get("text") or ""
         body = base64.b64decode(text) if post.get("encoding") == "base64" else text.encode()
-        declared = request.get("bodySize")
-        if not body and isinstance(declared, int) and declared > 0:
+        sent = {
+            str(item.get("name", "")).lower(): str(item.get("value", ""))
+            for item in request.get("headers") or []
+        }
+        # A HAR drops the body of a Blob and may say that its size is 0: the headers tell the truth.
+        sizes = (request.get("bodySize"), sent.get("content-length", ""))
+        declared = max(int(size) if str(size).isdigit() else 0 for size in sizes)
+        mime = post.get("mimeType") or sent.get("content-type", "")
+        photo = phase.allows(media_route(method, url.path))
+        if not body and not photo and declared > 0:
             # The browser did not keep the body: binary data, or the HAR was saved without content.
             findings.append(f"{where}: body of {declared} bytes is not in the HAR")
         route = media_route(method, url.path)
         status = entry.get("response", {}).get("status", 0)
+        phase.note(method, url.path, status if isinstance(status, int) else 0)
+        if phase.allows(route) and mime.lower().startswith("image/"):
+            size = len(body) or declared
+            if problem := phase.problem(route, url.path, size):
+                findings.append(f"{problem}: {where} -> {status}")
+            counted["probes"] += 1
+            counted["probe_bytes"] += size
+            continue
         if route and isinstance(status, int) and 0 < status < 400:
             findings.append(f"media route answered: {where} -> {status}")
-        findings.extend(
-            f"{where}: {item}" for item in body_findings(post.get("mimeType") or "", body)
-        )
+        findings.extend(f"{where}: {item}" for item in body_findings(mime, body))
     return findings, counted
 
 
@@ -268,6 +349,12 @@ def main(argv: list[str] | None = None) -> int:
         "--har", type=Path, action="append", default=[], help="HAR of a browser session"
     )
     parser.add_argument("--origin", help="origin of the pilot, e.g. https://pilot.example.edu")
+    parser.add_argument(
+        "--profile",
+        choices=(LOCAL_ONLY, HYBRID_IDENTITY),
+        default=LOCAL_ONLY,
+        help="profile of the stand; HYBRID_IDENTITY allows the identity check before the start",
+    )
     parser.add_argument("--since", help="start of the session (ISO 8601)")
     parser.add_argument("--until", help="end of the session (ISO 8601)")
     args = parser.parse_args(argv)
@@ -286,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
             records, skipped = gateway_lines(
                 args.gateway_log.read_text(encoding="utf-8", errors="replace")
             )
-            found, counted, refused = check_gateway(records, *window)
+            found, counted, refused = check_gateway(records, *window, profile=args.profile)
             findings += found
             print(
                 f"gateway: {counted['api']} API requests, {counted['static']} static, "
@@ -296,6 +383,12 @@ def main(argv: list[str] | None = None) -> int:
                 findings.append("gateway log: no API request in the window, nothing was checked")
             for route, count in sorted(refused.items()):
                 print(f"  refused media request (an old client): {route} x{count}")
+            for kind in ("probe", "reference"):
+                if counted[f"{kind}s"]:
+                    print(
+                        f"  identity check, {kind}: {counted[f'{kind}s']} requests, "
+                        f"{counted[f'{kind}_bytes']} bytes"
+                    )
             if counted["teaching_media_downloads"]:
                 print(f"  teaching material downloads: {counted['teaching_media_downloads']}")
             if counted["staff_uploads"]:
@@ -306,12 +399,18 @@ def main(argv: list[str] | None = None) -> int:
                     "skipped for them (update the gateway image)"
                 )
         for path in args.har:
-            found, counted = check_har(json.loads(path.read_text(encoding="utf-8")), args.origin)
+            found, counted = check_har(
+                json.loads(path.read_text(encoding="utf-8")), args.origin, args.profile
+            )
             findings += [f"{path.name}: {item}" for item in found]
             print(
                 f"{path.name}: {counted['api']} API requests, {counted['static']} static, "
                 f"{counted['websockets']} WebSockets, {counted['websocket_frames']} frames sent"
             )
+            if counted["probes"]:
+                print(
+                    f"  identity check: {counted['probes']} probes, {counted['probe_bytes']} bytes"
+                )
             if counted["api"] == 0:
                 findings.append(f"{path.name}: no API request, nothing was checked")
     except (OSError, ValueError) as error:
@@ -319,7 +418,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     for item in findings:
         print("FOUND", item)
-    print("no student media in the traffic" if not findings else f"{len(findings)} finding(s)")
+    clean = "no student media in the traffic"
+    if args.profile == HYBRID_IDENTITY:
+        clean += " after the start; before it only the identity check"
+    print(clean if not findings else f"{len(findings)} finding(s)")
     return 1 if findings else 0
 
 

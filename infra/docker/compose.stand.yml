@@ -1,0 +1,55 @@
+# Closed stand for the network acceptance T01-T03 (plan HYB-06, docs/operations/network-acceptance.md).
+#
+# Overlay of compose.yml, started and removed by apps/api/tests/stand_network.py. The services, the
+# gateway configuration, TLS, database accounts and the storage are those of a real installation;
+# the overlay only isolates the stand and keeps it small:
+# - nothing is published on the host and neither network has a way out (`internal: true`);
+# - low memory limits, and the kernel stops the stand first when the host runs out of memory;
+# - no automatic restart: a crash must be seen, not hidden.
+# Synthetic accounts and pictures only. Never point it at the env file of another stack.
+
+x-stand: &stand
+  restart: "no"
+  oom_score_adj: 900
+
+services:
+  mysql:
+    <<: *stand
+  redis:
+    <<: *stand
+  minio:
+    <<: *stand
+  migrate:
+    oom_score_adj: 900
+  worker:
+    <<: *stand
+  api:
+    <<: *stand
+    # STAND_APP=stand_app:app adds a PAD stub (tests/stand/stand_app.py): there is no approved PAD
+    # model before HYB-07, and without one the server takes no probe at all.
+    command:
+      - uvicorn
+      - ${STAND_APP:-app.main:app}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --proxy-headers
+      - --forwarded-allow-ips=${WEB_IPV4_ADDRESS:?}
+      - --no-access-log
+      - --no-server-header
+    environment:
+      PYTHONPATH: /app:/stand
+    volumes:
+      - ../../apps/api/tests/stand/stand_app.py:/stand/stand_app.py:ro
+  web:
+    <<: *stand
+    ports: !reset []
+    networks:
+      edge:
+        aliases:
+          - ${STAND_HOST:?}
+
+networks:
+  edge:
+    internal: true

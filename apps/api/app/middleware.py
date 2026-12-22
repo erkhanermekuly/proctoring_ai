@@ -13,6 +13,7 @@
   ``{"detail": {"code": "INTERNAL_ERROR", "message", "correlation_id"}}`` со статусом 500.
 """
 
+import asyncio
 import functools
 import json
 import logging
@@ -150,6 +151,59 @@ def internal_error_body(correlation_id: str) -> bytes:
     ).encode()
 
 
+# Сколько ждать, пока шлюз заберёт ответ и перестанет присылать отклонённое тело.
+UNREAD_BODY_SECONDS = 2.0
+
+
+class UnreadBodyMiddleware:
+    """Ранний отказ доходит до клиента, даже если тело запроса ещё в пути.
+
+    Медиа-маршруты отвечают до чтения тела (нет права, закрытая фаза, запрет профиля). uvicorn
+    после такого ответа закрывает соединение, шлюз получает обрыв посреди отправки тела и отдаёт
+    клиенту 502 вместо 403: старый клиент считает это сбоем сети и повторяет отправку. Поэтому
+    ответ уходит сразу, а остаток тела принимается и отбрасывается по частям — без разбора, без
+    накопления и не дольше ``UNREAD_BODY_SECONDS``; шлюз, получив ответ, закрывает соединение сам.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not (
+            (_header(scope, b"content-length") or "0").strip() != "0"
+            or _header(scope, b"transfer-encoding")
+        ):
+            await self.app(scope, receive, send)
+            return
+        unread = True
+
+        async def receive_tracking() -> Message:
+            nonlocal unread
+            message = await receive()
+            if message["type"] != "http.request" or not message.get("more_body", False):
+                unread = False
+            return message
+
+        async def send_then_discard(message: Message) -> None:
+            if (
+                message["type"] != "http.response.body"
+                or message.get("more_body", False)
+                or not unread
+            ):
+                await send(message)
+                return
+            await send({**message, "more_body": True})
+            try:
+                async with asyncio.timeout(UNREAD_BODY_SECONDS):
+                    while unread:
+                        await receive_tracking()
+            except TimeoutError:
+                pass
+            await send({"type": "http.response.body", "body": b""})
+
+        await self.app(scope, receive_tracking, send_then_discard)
+
+
 LARGE_BODY_BYTES = 1024 * 1024
 # Серверный API LMS аутентифицируется подписью тела (HMAC), а не токеном пользователя.
 LARGE_BODY_EXEMPT_PREFIXES = ("/api/v1/integrations/lms/",)
@@ -264,6 +318,7 @@ def _media_patterns(prefix: str) -> tuple[tuple[str, re.Pattern[str]], ...]:
 class LocalOnlyMediaMiddleware:
     """Развёртывание с локальным профилем: медиа-маршруты отвечают ``403 MEDIA_DISABLED`` до
     чтения тела (любой профиль, кроме ``SERVER_ASSISTED``, в том числе ``HYBRID_IDENTITY``).
+    Остаток тела отбрасывает ``UnreadBodyMiddleware``.
 
     Проверки в самих маршрутах (``require_server_media``) остаются и работают по замороженному
     профилю попытки. Здесь — заслон уровня origin: FastAPI разбирает тело раньше зависимостей
@@ -287,7 +342,7 @@ class LocalOnlyMediaMiddleware:
                             (b"content-type", b"application/json"),
                             (b"content-length", str(len(body)).encode()),
                             (b"cache-control", b"no-store"),
-                            # Тело запроса не читается: соединение закрывается после ответа.
+                            # Тело не разбирается: соединение закрывается после ответа.
                             (b"connection", b"close"),
                         ],
                     }

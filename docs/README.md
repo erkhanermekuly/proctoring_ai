@@ -99,6 +99,8 @@
 - [operations/local-only-pilot.md](operations/local-only-pilot.md) — режим `LOCAL_ONLY`: профили
   обработки, заморозка политики попытки, совместимость с записью и Live View, закрытые
   маршруты, пауза при критическом отказе, откат, приёмочные проверки.
+- [operations/network-acceptance.md](operations/network-acceptance.md) — сетевая приёмка T01–T03
+  на закрытом TLS-стенде (HYB-06): состав, источники данных, запуск, результаты.
 - [operations/local-only-network.md](operations/local-only-network.md) — сетевой протокол
   `LOCAL_ONLY` без сырых данных: разрешённые запросы, что остаётся на сервере и в браузере,
   проверка трафика в тестах и на стенде.

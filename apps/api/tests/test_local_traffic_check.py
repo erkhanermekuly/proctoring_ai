@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.middleware import MEDIA_ROUTES
+from app.middleware import HYBRID_FACE_ROUTES, MEDIA_ROUTES
 from tests import helpers_local
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -51,6 +51,7 @@ SESSION = [
 
 def test_the_script_knows_every_media_route_of_the_api(check):
     assert check.MEDIA_ROUTES == MEDIA_ROUTES
+    assert check.HYBRID_FACE_ROUTES == HYBRID_FACE_ROUTES
     assert check.media_route("PUT", f"/api/v1/sessions/{SID}/identity-check")
     assert check.media_route("POST", f"/api/v1/sessions/{SID}/post-test/r1/transcribe/2")
     assert check.media_route("GET", f"/api/v1/sessions/{SID}/identity-check") is None
@@ -97,6 +98,55 @@ def test_an_answered_media_route_is_a_finding_and_a_refused_one_is_counted(check
         )
         assert len(found) == 1 and found[0].startswith("media route answered"), path
         assert path in found[0] and str(status) in found[0]
+
+
+HYBRID = f"/api/v1/sessions/{SID}/identity-hybrid"
+START = line("POST", f"/api/v1/sessions/{SID}/start", 200)
+
+
+def gateway(check, *log, profile="HYBRID_IDENTITY"):
+    return check.check_gateway(check.gateway_lines("\n".join(log))[0], profile=profile)
+
+
+def test_hybrid_identity_allows_only_the_check_before_the_start(check):
+    probe = line("POST", f"{HYBRID}/verify", 200, size=90_000)
+    reference = line("PUT", f"{HYBRID}/reference", 200, size=200_000)
+    findings, counted, refused = gateway(check, *SESSION, reference, probe, START)
+    assert findings == [] and refused == {}
+    assert (counted["probes"], counted["probe_bytes"]) == (1, 90_000)
+    assert (counted["references"], counted["reference_bytes"]) == (1, 200_000)
+    # The same log of a LOCAL_ONLY stand: both photos are findings.
+    assert len(gateway(check, *SESSION, reference, probe, START, profile="LOCAL_ONLY")[0]) == 2
+    # After the start, one photo too many, a photo above the limit, another media route.
+    for log, expected in (
+        ([START, probe], "photo accepted after the start"),
+        ([START, reference], "photo accepted after the start"),
+        ([probe] * 4, "more than 3 probes accepted"),
+        ([line("POST", f"{HYBRID}/verify", 200, size=3_000_000)], "photo of"),
+        ([line("PUT", f"/api/v1/sessions/{SID}/identity-check", 201)], "media route answered"),
+    ):
+        found, _, _ = gateway(check, *SESSION, *log)
+        assert len(found) == 1 and found[0].startswith(expected), (expected, found)
+    # A late photo that was refused is an old client, not a leak; so is a refused start.
+    late = line("POST", f"{HYBRID}/verify", 409, size=90_000)
+    findings, _, refused = gateway(check, *SESSION, START, late)
+    assert findings == [] and sum(refused.values()) == 1
+    early = line("POST", f"/api/v1/sessions/{SID}/start", 409)
+    assert gateway(check, *SESSION, early, probe)[0] == []
+
+
+def test_a_har_of_the_hybrid_check(check):
+    photo = entry("POST", f"{HYBRID}/verify", "\u0000" * 500, "image/jpeg")
+    start = entry("POST", f"/api/v1/sessions/{SID}/start", "{}")
+
+    def found(*added, profile="HYBRID_IDENTITY"):
+        entries = [*CLEAN_HAR["log"]["entries"], *added]
+        return check.check_har(har(*entries), "https://pilot.example.edu", profile)
+
+    findings, counted = found(photo, start)
+    assert findings == [] and (counted["probes"], counted["probe_bytes"]) == (1, 500)
+    assert "photo accepted after the start" in found(start, photo)[0][0]
+    assert found(photo, start, profile="LOCAL_ONLY")[0]
 
 
 def test_a_large_request_is_a_finding_unless_it_is_a_staff_upload(check):
@@ -269,6 +319,28 @@ def test_a_har_with_media_is_reported(check, added, expected):
         har(*CLEAN_HAR["log"]["entries"], added), "https://pilot.example.edu"
     )
     assert findings and any(expected in item for item in findings), findings
+
+
+def test_a_photo_whose_body_the_har_dropped_is_still_seen(check):
+    """Chromium leaves out the body of a Blob and writes bodySize 0 (seen on the stand)."""
+
+    def blob(path, size="75238"):
+        item = entry("POST", path)
+        headers = {"Content-Type": "image/jpeg", "Content-Length": size}
+        item["request"]["headers"] = [dict(name=k, value=v) for k, v in headers.items()]
+        item["request"]["bodySize"] = 0
+        return item
+
+    def found(item, profile):
+        entries = [*CLEAN_HAR["log"]["entries"], item]
+        return check.check_har(har(*entries), "https://pilot.example.edu", profile)
+
+    findings, _ = found(blob(f"/api/v1/sessions/{SID}/events"), "LOCAL_ONLY")
+    assert any("75238 bytes is not in the HAR" in item for item in findings)
+    assert any(item.endswith("image/jpeg") for item in findings)
+    findings, counted = found(blob(f"{HYBRID}/verify"), "HYBRID_IDENTITY")
+    assert findings == [] and counted["probe_bytes"] == 75238
+    assert found(blob(f"{HYBRID}/verify", "3000000"), "HYBRID_IDENTITY")[0]
 
 
 def test_the_script_and_the_tests_read_a_body_the_same_way(check):
