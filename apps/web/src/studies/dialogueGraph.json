@@ -1,5 +1,5 @@
 {
-  "version": "local-dialogue-2",
+  "version": "local-dialogue-3",
   "normalization": "NFKC, lower case, letters and digits only",
   "stages": [
     "E",
@@ -65,5 +65,27 @@
       "contains": []
     }
   ],
-  "digest": "059c04849976dd0990c279fb5a6e15a136ab4e4a30b43ff1b90e0c61795f93f2"
+  "denials": {
+    "clause": [
+      "не",
+      "нет",
+      "ни",
+      "емес",
+      "жоқ",
+      "емеспін"
+    ],
+    "sentence": [
+      "неверно",
+      "неправильно",
+      "неправда",
+      "нельзя",
+      "ошибочно",
+      "ошибка",
+      "қате",
+      "болмайды"
+    ],
+    "clause_break": ".!?\n,;:",
+    "sentence_break": ".!?\n"
+  },
+  "digest": "8c2c71cf4a24e71e57c71072c586c73334ed6541ca8f4d751fc97882a0a92319"
 }

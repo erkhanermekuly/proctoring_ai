@@ -364,7 +364,7 @@ node apps/web/scripts/prompt-audio.mjs manifest            # собрать mani
 E, A, T и уточнения считаются своими счётчиками (`dialogue.mandatory`,
 `dialogue.clarifications`) и от лимита тренировочных вопросов не зависят.
 
-**Граф переходов.** `apps/api/app/studies/graph.py` — версионированный граф (`local-dialogue-2`),
+**Граф переходов.** `apps/api/app/studies/graph.py` — версионированный граф (`local-dialogue-3`),
 собранный из `studies/rules.py` и `agents.py`. Его открытая часть лежит в
 `apps/web/src/studies/dialogueGraph.json`: метки, шаги (`CLARIFY`, `ADVANCE`), предел уточнений
 (одно на этап) и признаки типовой ошибки и неполного ответа. В ней нет идентификаторов

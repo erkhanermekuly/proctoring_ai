@@ -60,6 +60,8 @@
 
 - [ai/t04-protocol.md](ai/t04-protocol.md) — проект протокола испытаний моделей T04 (HYB-07):
   кандидат PAD, набор данных, критерии, порядок, замеры ресурсов.
+- [ai/semantics-protocol.md](ai/semantics-protocol.md) — разметка ответов A07/A08 (HYB-09): что умеют
+  правила, корпус, критерии, инженерная проба моделей.
 - [ai/model-cards.md](ai/model-cards.md) — карточки моделей BlazeFace short-range, EfficientDet-Lite0,
   резервного детектора Shape Detection, RMS-VAD, правил Risk Engine `risk-rules-v2`; версии и
   SHA-256, пороги временного подтверждения, ограничения, fairness, план оценки (ТЗ §37), запуск

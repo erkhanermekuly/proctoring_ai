@@ -8,6 +8,13 @@ python -m evaluation test SET --models DIR --protocol protocol.json --out DIR
 python -m evaluation events DIR                     detectors on the device
 python -m evaluation speech speech.csv              WER and CER
 python -m evaluation bench PICTURE --models DIR     time, memory, queue
+
+Dialogue of the study (docs/ai/semantics-protocol.md):
+
+python -m evaluation semantics CORPUS --split dev --model rules-2 --model rules
+python -m evaluation semantics CORPUS --split dev --llm CONTAINER --predictions FILE
+python -m evaluation semantics-template > protocol.json
+python -m evaluation semantics-test CORPUS --model rules --protocol FILE --out DIR
 """
 
 import argparse
@@ -20,7 +27,7 @@ from typing import Any
 from app.config import get_settings
 from app.face_engine import default_model_dir, get_face_engine
 from app.face_pad_minifasnet import MiniFasNetPad, PadModelError
-from evaluation import bench, identity, signals
+from evaluation import bench, identity, semantics, signals
 from evaluation.dataset import DatasetError, fingerprint, load, read_csv
 from evaluation.protocol import ProtocolError, open_test_set, sizes, template, verdicts
 
@@ -131,6 +138,62 @@ def run_test(args: argparse.Namespace) -> int:
     return 0 if report["verdict"] == "PASS" else 1
 
 
+def run_semantics(args: argparse.Namespace) -> dict[str, Any]:
+    """Side by side on train or dev; the test set needs ``semantics-test``."""
+    rows = semantics.load(args.corpus, args.split)
+    found = {}
+    for name in args.model:
+        version, classify = semantics.CLASSIFIERS[name]
+        found[version] = semantics.predict(rows, classify)
+    if args.llm:
+        found[semantics.runtime.MODEL] = semantics.predict_model(rows, args.llm)
+        if args.save:
+            lines = [json.dumps(row) for row in found[semantics.runtime.MODEL]]
+            args.save.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    for path in args.predictions:
+        found[path.stem] = semantics.read_predictions(path)
+    return dict(
+        fingerprint=semantics.fingerprint(rows),
+        answers=len(rows),
+        models={name: semantics.measure(rows, values) for name, values in found.items()},
+    )
+
+
+def run_semantics_test(args: argparse.Namespace) -> int:
+    protocol = json.loads(args.protocol.read_text(encoding="utf-8"))
+    rows = semantics.load(args.corpus, "test")
+    if args.predictions:
+        # The device ran the model; the file is named after the approved version.
+        version, classify = args.predictions.stem, None
+    else:
+        version, classify = semantics.CLASSIFIERS[args.model]
+    signature = semantics.open_protocol(
+        protocol, semantics.fingerprint(rows), version, args.protocol.resolve().parent
+    )
+    values = (
+        semantics.predict(rows, classify)
+        if classify
+        else semantics.read_predictions(args.predictions)
+    )
+    found = semantics.measure(rows, values, protocol["confidence"])
+    criteria = semantics.verdicts(protocol, found)
+    states = {row["verdict"] for row in criteria}
+    verdict = next((x for x in ("NOT_ENOUGH_DATA", "FAIL") if x in states), "PASS")
+    save(
+        args.out / "semantics-report.json",
+        dict(
+            verdict=verdict,
+            protocol=protocol,
+            protocol_sha256=signature,
+            criteria=criteria,
+            measured=found,
+            predictions_sha256=semantics.digest(values) if args.predictions else None,
+        ),
+    )
+    print(verdict)
+    return 0 if verdict == "PASS" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m evaluation",
@@ -156,8 +219,27 @@ def main(argv: list[str] | None = None) -> int:
     command.add_argument("picture", type=Path)
     command.add_argument("--models", type=Path, required=True)
     command.add_argument("--rounds", type=int, default=100)
+    command = commands.add_parser("semantics")
+    command.add_argument("corpus", type=Path)
+    command.add_argument("--split", choices=("train", "dev"), required=True)
+    command.add_argument(
+        "--model", action="append", default=[], choices=list(semantics.CLASSIFIERS)
+    )
+    command.add_argument("--llm", help="name of a running llama.cpp container")
+    command.add_argument("--save", type=Path, help="keep the answers of the --llm model")
+    command.add_argument("--predictions", type=Path, action="append", default=[])
+    commands.add_parser("semantics-template")
+    command = commands.add_parser("semantics-test")
+    command.add_argument("corpus", type=Path)
+    source = command.add_mutually_exclusive_group(required=True)
+    source.add_argument("--model", choices=list(semantics.CLASSIFIERS))
+    source.add_argument("--predictions", type=Path)
+    command.add_argument("--protocol", type=Path, required=True)
+    command.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == "semantics-test":
+            return run_semantics_test(args)
         if args.command == "test":
             return run_test(args)
         if args.command == "sizes":
@@ -183,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
                 read_csv(args.folder / f"{name}.csv") for name in ("truth", "found", "sessions")
             )
             result = signals.match_events(*tables)
+        elif args.command == "semantics":
+            result = run_semantics(args)
+        elif args.command == "semantics-template":
+            result = semantics.protocol_template()
         elif args.command == "speech":
             result = signals.speech(read_csv(args.file))
         else:

@@ -590,6 +590,8 @@ async def edit(db, pr, c, p, who, uid):
             practice_window_days=c.practice_window_days,
             algorithm=ALGORITHM,
             agents=ai.VERSION,
+            # The model that reads the answers in the shadow; it never changes a branch or a mark.
+            shadow=runtime.shadow(),
             source_hash=source_digest(c.bank),
             window_days=7,
             delay_days=30,
@@ -1023,7 +1025,15 @@ async def act(db, pr, a, c, who, uid, rid):
             ensure(who == AUTHOR)
             score(a, d, c, pr, uid)
             if c.action == "score":
-                runtime.queue(db, pr.org, uid, a.id, "A09", dict(digest=pr.fingerprint))
+                runtime.queue(
+                    db,
+                    pr.org,
+                    uid,
+                    a.id,
+                    "A09",
+                    dict(digest=pr.fingerprint),
+                    manifest=pr.manifest,
+                )
         elif c.action == "release":
             ensure(who == ADMIN)
             await release(db, pr, a, d)
@@ -1057,7 +1067,7 @@ async def act(db, pr, a, c, who, uid, rid):
                         runtime.record(
                             db, pr.org, uid, a.id, "A07", dict(**record, **last["analysis"])
                         )
-                        runtime.queue(db, pr.org, uid, a.id, "A07", record)
+                        runtime.queue(db, pr.org, uid, a.id, "A07", record, manifest=pr.manifest)
                         runtime.record(
                             db, pr.org, uid, a.id, "A08", dict(**record, **last["route"])
                         )

@@ -29,6 +29,8 @@ export interface DialogueGraph {
   steps: Record<StepKind, Record<BranchLabel, NextStep>>;
   clarifications_per_stage: number;
   signals: Signal[];
+  /** Слова отрицания: в части фразы с признаком и во всём её предложении. */
+  denials: { clause: string[]; sentence: string[]; clause_break: string; sentence_break: string };
 }
 
 export const GRAPH = JSON.parse(raw) as DialogueGraph;
@@ -38,11 +40,34 @@ export function normalize(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
+/**
+ * Признак внутри отрицания («не всегда …») — не ошибка: ответ становится `UNCERTAIN`. Правило то
+ * же, что `denied` на сервере (`app/studies/rules.py`), слова и границы берутся из графа.
+ */
+function denied(answer: string, signal: string): boolean {
+  const { clause, sentence, clause_break, sentence_break } = GRAPH.denials;
+  const text = answer.normalize("NFKC").toLowerCase();
+  const around = (breaks: string) => {
+    const found = Array.from(text, (char) => (breaks.includes(char) ? "\0" : char))
+      .join("")
+      .split("\0")
+      .filter((part) => normalize(part).includes(signal));
+    return found.length ? found : [text];
+  };
+  const has = (part: string, words: string[]) =>
+    (part.match(/[\p{L}\p{N}]+/gu) ?? []).some((word) => words.includes(word));
+  return (
+    around(clause_break).some((part) => has(part, clause)) || around(sentence_break).some((part) => has(part, sentence))
+  );
+}
+
 /** Первый совпавший признак; неизвестный ответ — `UNCERTAIN` (основная ветвь). */
 export function classifyAnswer(text: string): BranchLabel {
   const token = normalize(text);
   for (const signal of GRAPH.signals) {
-    if (signal.exact.includes(token) || signal.contains.some((part) => token.includes(part))) return signal.label;
+    const found = signal.contains.filter((part) => token.includes(part));
+    if (signal.exact.includes(token)) found.push(token);
+    if (found.length) return found.every((part) => denied(text, part)) ? GRAPH.default : signal.label;
   }
   return GRAPH.default;
 }

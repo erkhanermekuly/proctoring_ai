@@ -85,8 +85,8 @@ def test_the_browser_copy_is_the_public_graph():
 def test_a_changed_graph_needs_a_new_version():
     # Edit the graph → bump VERSION and update this pin: a protocol freezes version and digest.
     assert (graph.VERSION, graph.public()["digest"]) == (
-        "local-dialogue-2",
-        "059c04849976dd0990c279fb5a6e15a136ab4e4a30b43ff1b90e0c61795f93f2",
+        "local-dialogue-3",
+        "8c2c71cf4a24e71e57c71072c586c73334ed6541ca8f4d751fc97882a0a92319",
     )
 
 

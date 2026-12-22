@@ -16,9 +16,18 @@ import sys
 from pathlib import Path
 
 from app.studies.bank import digest, norm
-from app.studies.rules import route
+from app.studies.rules import (
+    CLAUSE_BREAK,
+    DENIAL_IN_CLAUSE,
+    DENIAL_IN_SENTENCE,
+    SENTENCE_BREAK,
+    denied,
+    route,
+)
 
-VERSION = "local-dialogue-2"
+# 3: a denied signal is UNCERTAIN («не всегда одна строка»). Version 2, which took it for the
+# error, stays in evaluation/semantics.py as the baseline of the trials (plan HYB-09).
+VERSION = "local-dialogue-3"
 STAGES = ("E", "A", "T")
 # FULL is absent on purpose: recognising a complete answer needs the reference, and the
 # reference stays on the server. A complete answer and an unknown one take the same branch.
@@ -53,6 +62,16 @@ CASES = (
     "Әрқашан бір жол",
     "ӘРҚАШАН БІР ЖОЛ шығады",
     "Бір студентке бір жол",
+    "Не всегда одна строка",
+    "Неверно, что всегда одна строка",
+    "Нельзя сказать: всегда одна строка!",
+    "Всегда одна строка, даже если совпадений нет",
+    "Ответ не простой. Всегда одна строка",
+    "Всегда одна строка? Нет, не всегда одна строка",
+    "Әрқашан бір жол емес",
+    "Әрқашан бір жол деген қате",
+    "не только совпадения",
+    "тек сәйкестік емес, сол жақ та қалады",
     "Учитываем только совпадения",
     "нужны только совпадения из обеих таблиц",
     "Тек сәйкестіктер",
@@ -103,8 +122,12 @@ def classify(text):
         return DEFAULT
     token = norm(text)
     for signal in SIGNALS:
-        if token in signal["exact"] or any(part in token for part in signal["contains"]):
-            return signal["label"]
+        found = [part for part in signal["contains"] if part in token]
+        if token in signal["exact"]:
+            found.append(token)
+        if found:
+            # The first signal decides, also when it is denied: no search for another error.
+            return DEFAULT if all(denied(text, part) for part in found) else signal["label"]
     return DEFAULT
 
 
@@ -118,6 +141,12 @@ def public():
         steps={kind: {label: step(kind, label) for label in LABELS} for kind in KINDS},
         clarifications_per_stage=CLARIFICATIONS_PER_STAGE,
         signals=[dict(signal) for signal in SIGNALS],
+        denials=dict(
+            clause=list(DENIAL_IN_CLAUSE),
+            sentence=list(DENIAL_IN_SENTENCE),
+            clause_break=CLAUSE_BREAK,
+            sentence_break=SENTENCE_BREAK,
+        ),
     )
     return dict(body, digest=digest(body))
 

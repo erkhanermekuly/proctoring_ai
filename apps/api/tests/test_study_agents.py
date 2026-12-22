@@ -300,7 +300,7 @@ async def test_queue_expired_lease_and_consent(studies, session_factory, monkeyp
                 org=org,
                 owner=teacher,
                 state="PILOT",
-                manifest={"bank": bank},
+                manifest={"bank": bank, "shadow": runtime.shadow()},
                 version=1,
                 revision=1,
                 fingerprint=digest(bank),

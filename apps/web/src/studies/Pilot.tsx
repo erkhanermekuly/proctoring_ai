@@ -646,6 +646,21 @@ export default function Pilot({ uid }: { uid: string }) {
                   {r.minutes} min
                 </p>
                 <small>SHA-256 {r.digest}</small>
+                <p className="pilot-note">
+                  {t("Диалог ведут правила", "Диалогты ережелер жүргізеді", "The dialogue follows rules")}{" "}
+                  {r.graph?.version ?? "—"}.{" "}
+                  {r.shadow
+                    ? t(
+                        `Теневая модель ${r.shadow.model} читает учебные ответы; на ветку и оценку она не влияет.`,
+                        `${r.shadow.model} көлеңкелі моделі оқу жауаптарын оқиды; тармаққа және бағаға әсер етпейді.`,
+                        `Shadow model ${r.shadow.model} reads the learning answers; it changes neither branch nor mark.`,
+                      )
+                    : t(
+                        "Теневой модели нет: ответы читают только люди.",
+                        "Көлеңкелі модель жоқ: жауаптарды тек адамдар оқиды.",
+                        "No shadow model: only people read the answers.",
+                      )}
+                </p>
                 <Findings record={r} />
                 <details open={r.state === "DRAFT"}>
                   <summary>

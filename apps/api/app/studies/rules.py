@@ -1,8 +1,53 @@
 """Pilot decisions never consume proctoring metadata."""
 
 import re
+from unicodedata import normalize
 
 from app.studies.bank import item_valid, knowledge_items, norm
+
+# A signal of an error inside a denial is not that error: «не всегда одна строка» is a right
+# thought. The words are looked for in the clause of the signal, or anywhere in its sentence. Such
+# an answer is UNCERTAIN and takes the main branch: the rules cannot tell what was meant.
+DENIAL_IN_CLAUSE = ("не", "нет", "ни", "емес", "жоқ", "емеспін")
+DENIAL_IN_SENTENCE = (
+    "неверно",
+    "неправильно",
+    "неправда",
+    "нельзя",
+    "ошибочно",
+    "ошибка",
+    "қате",
+    "болмайды",
+)
+SENTENCE_BREAK = ".!?\n"
+CLAUSE_BREAK = SENTENCE_BREAK + ",;:"
+
+
+def _parts(text, breaks):
+    return re.split(f"[{re.escape(breaks)}]+", text)
+
+
+def _words(text):
+    return re.findall(r"[^\W_]+", text)
+
+
+def denied(text, signal):
+    """Whether the part of the answer that carries ``signal`` (a normalised token) is a denial."""
+    text = normalize("NFKC", text).lower()
+
+    def around(breaks):
+        # A signal that itself crosses a break is judged by the whole answer.
+        return [part for part in _parts(text, breaks) if signal in norm(part)] or [text]
+
+    return any(
+        word in words
+        for breaks, words in (
+            (CLAUSE_BREAK, DENIAL_IN_CLAUSE),
+            (SENTENCE_BREAK, DENIAL_IN_SENTENCE),
+        )
+        for part in around(breaks)
+        for word in _words(part)
+    )
 
 
 def label(text):

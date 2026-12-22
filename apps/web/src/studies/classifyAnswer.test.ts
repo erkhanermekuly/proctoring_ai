@@ -23,7 +23,7 @@ describe("browser classifier of the study dialogue (plan P0-09)", () => {
   it("loads an unmodified graph of the expected version", () => {
     const { digest, ...body } = JSON.parse(graphRaw) as Record<string, unknown>;
     expect(createHash("sha256").update(canonical(body), "utf8").digest("hex")).toBe(digest);
-    expect(GRAPH.version).toBe("local-dialogue-2");
+    expect(GRAPH.version).toBe("local-dialogue-3");
     expect(corpus.version).toBe(GRAPH.version);
   });
 

@@ -99,6 +99,11 @@ def open_test_set(
             found.append("test_set: the protocol was approved for another set")
     if found:
         raise ProtocolError("\n".join(found))
+    return open_once(protocol, test_set, folder)
+
+
+def open_once(protocol: dict[str, Any], test_set: str, folder: Path) -> str:
+    """Records the protocol a test set is opened with; another one is refused afterwards."""
     signature = digest(protocol)
     journal = folder / JOURNAL
     lines = journal.read_text().splitlines() if journal.exists() else []

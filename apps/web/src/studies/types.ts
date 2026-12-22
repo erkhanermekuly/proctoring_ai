@@ -45,6 +45,10 @@ export type Protocol = Ref & {
   agent_issues?: Issue[];
   dictionary_version?: string;
   check?: { unconfirmed?: number; status: string; failure?: string; model?: string; issues: Issue[] };
+  /** Утверждённый граф переходов диалога. */
+  graph?: { version: string; digest: string };
+  /** Теневая модель, которую утверждают вместе с протоколом; `null` — ответы видят только люди. */
+  shadow?: { model: string; prompt: string } | null;
   revision: number;
   mode: "PILOT" | "MAIN";
   algorithm: string;

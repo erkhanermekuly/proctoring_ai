@@ -1,5 +1,5 @@
 {
-  "version": "local-dialogue-2",
+  "version": "local-dialogue-3",
   "cases": [
     {
       "text": "Всегда одна строка",
@@ -32,6 +32,46 @@
     {
       "text": "Бір студентке бір жол",
       "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Не всегда одна строка",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "Неверно, что всегда одна строка",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "Нельзя сказать: всегда одна строка!",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "Всегда одна строка, даже если совпадений нет",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Ответ не простой. Всегда одна строка",
+      "label": "MULTIPLICITY_ERROR"
+    },
+    {
+      "text": "Всегда одна строка? Нет, не всегда одна строка",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "Әрқашан бір жол емес",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "Әрқашан бір жол деген қате",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "не только совпадения",
+      "label": "UNCERTAIN"
+    },
+    {
+      "text": "тек сәйкестік емес, сол жақ та қалады",
+      "label": "UNCERTAIN"
     },
     {
       "text": "Учитываем только совпадения",

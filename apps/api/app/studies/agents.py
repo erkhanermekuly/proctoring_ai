@@ -13,10 +13,10 @@ from app.studies.bank import (
     source_digest,
     template,
 )
-from app.studies.rules import label, matches_key, route
+from app.studies.rules import denied, label, matches_key, route
 
 DICTIONARY = "join-ru-kk-1"
-VERSION = "join-agents-1"
+VERSION = "join-agents-2"
 LABELS = ("FULL", "PARTIAL", "MISCONCEPTION", "UNCERTAIN")
 SLOTS = ("K01", "E01", "A01", "A02", "T01", "T02")
 ISSUES = ("AMBIGUOUS", "KEY_LEAK", "DUPLICATE", "LEVEL_MISMATCH")
@@ -296,6 +296,13 @@ def inspect_bank(bank):
     return findings
 
 
+MULTIPLICITY = re.compile("всегдаодн[аоу]строк|әрқашанбіржол")
+MATCHES_ONLY = re.compile("толькосовпадени|тексәйкестік")
+# «LEFT не сохраняет строку» has every word of the full answer and means the opposite.
+NOT_KEPT = re.compile(r"\bне\s+(?:\w+\s+)?сохран|\bсақта(?:л)?ма")
+NOT_USED = re.compile(r"\bне\s+(?:нуж|исполь|примен|подход)|\bкерек\s+емес")
+
+
 def classify(text, item):
     """Conservative, auditable labels for approved SQL examples and free answers."""
     token = norm(text)
@@ -304,22 +311,32 @@ def classify(text, item):
     if unsafe(text):
         result = "UNCERTAIN"
         gap = "UNTRUSTED"
-    elif result == "MULTIPLICITY_ERROR" or re.search(r"всегдаодн[аоу]строк|әрқашанбіржол", token):
-        result = "MISCONCEPTION"
-        gap = "MULTIPLICITY_ERROR"
-    elif result == "MISCONCEPTION" or re.search("толькосовпадени|тексәйкестік", token):
-        result = "MISCONCEPTION"
-        gap = "MATCHES_ONLY"
+    elif result == "MULTIPLICITY_ERROR" or (hit := MULTIPLICITY.search(token)):
+        if result != "MULTIPLICITY_ERROR" and denied(text, hit[0]):
+            result = "UNCERTAIN"
+        else:
+            result = "MISCONCEPTION"
+            gap = "MULTIPLICITY_ERROR"
+    elif result == "MISCONCEPTION" or (hit := MATCHES_ONLY.search(token)):
+        if result != "MISCONCEPTION" and denied(text, hit[0]):
+            result = "UNCERTAIN"
+        else:
+            result = "MISCONCEPTION"
+            gap = "MATCHES_ONLY"
     elif result == "UNCERTAIN":
         if (
             item.startswith("E")
             and ("лев" in token or "солжа" in token or "left" in token)
             and "null" in token
             and ("сохран" in token or "сақтал" in token)
+            and not NOT_KEPT.search(unicodedata.normalize("NFKC", text).casefold())
         ):
             result = "FULL"
         elif item.startswith("T") and (
-            "leftjoin" in token and "count" in token and "groupby" in token
+            "leftjoin" in token
+            and "count" in token
+            and "groupby" in token
+            and not NOT_USED.search(unicodedata.normalize("NFKC", text).casefold())
         ):
             result = "FULL"
     if result == "UNCERTAIN":

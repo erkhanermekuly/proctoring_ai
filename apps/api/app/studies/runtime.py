@@ -19,6 +19,24 @@ PROMPT = "sql-rukk-1"
 SCHEMA = "agents-1"
 
 
+def shadow():
+    """The shadow experiment a protocol freezes: the model and its instructions, or none."""
+    settings = get_settings()
+    if not (settings.studies_active and settings.study_model_enabled):
+        return None
+    return dict(model=MODEL, prompt=PROMPT, schema=SCHEMA, agents=["A07", "A09"])
+
+
+def shadow_problem(manifest):
+    """Why the model may not see the answers of this protocol; None: approved as it runs now.
+
+    A protocol from before this field was approved without a word about the model."""
+    approved = manifest.get("shadow")
+    if not approved:
+        return "SHADOW_NOT_APPROVED"
+    return None if approved == shadow() else "MODEL_CHANGED"
+
+
 def record(db, org, uid, scope, agent, result, *, failure=None, model=None, ms=0, status="OK"):
     run = AgentRun(
         id=uuid_str(),
@@ -214,8 +232,11 @@ async def shadows(bank, d):
     return output, error, ms
 
 
-def queue(db, org, uid, scope, agent, inputs):
-    enabled = get_settings().study_model_enabled
+def queue(db, org, uid, scope, agent, inputs, *, manifest=None):
+    """``manifest``: the protocol whose participants the answers belong to (A07, A09)."""
+    failure = None if get_settings().study_model_enabled else "MODEL_DISABLED"
+    if failure is None and manifest is not None:
+        failure = shadow_problem(manifest)
     return record(
         db,
         org,
@@ -225,7 +246,7 @@ def queue(db, org, uid, scope, agent, inputs):
         inputs,
         status="QUEUED",
         model=MODEL,
-        failure=None if enabled else "MODEL_DISABLED",
+        failure=failure,
     )
 
 
@@ -289,6 +310,11 @@ async def process_run():
         ):
             row.status = "STALE"
             row.lease = None
+            await db.commit()
+            return True
+        if person and (problem := shadow_problem(protocol.manifest)):
+            # The model was replaced after the answer had been queued.
+            row.status, row.failure, row.lease = "FALLBACK", problem, None
             await db.commit()
             return True
         bank = protocol.manifest["bank"]
