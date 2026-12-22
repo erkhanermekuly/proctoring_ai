@@ -212,6 +212,21 @@ class Stand:
             time.sleep(1)
         raise RuntimeError("the gateway does not see the new API")
 
+    def switch_version(self, tag: str) -> str:
+        """API, worker and gateway of another release over the same data, as in a rollback.
+
+        The schema stays: nothing is downgraded. Returns the revision the images carry."""
+        self.keep_logs(replaced=True)
+        self.settings["APP_VERSION"] = tag
+        self.write_env()
+        self.compose(
+            *("up", "-d", "--no-build", "--no-deps", "--wait", "--wait-timeout", "180"),
+            *("--force-recreate", "api", "worker", "web"),
+        )
+        assert self.http.get(f"{API}/health").status_code == 200
+        key = '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+        return run("docker", "inspect", "-f", key, self.container("api")).stdout.strip()
+
     def refuses_to_start(self, **settings: str) -> str:
         """Output of an API that must stop at once with an incompatible configuration."""
         extra = [item for pair in settings.items() for item in ("-e", "=".join(pair))]

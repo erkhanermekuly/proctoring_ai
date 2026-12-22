@@ -824,3 +824,62 @@ def test_local_only_on_the_stand(stand_factory, tmp_path):
     report["incompatible configuration"] = incompatible(stand)
     closing(stand, old, report, out, {"refused photo": old.jpeg}, references=0)
     assert {item["code"] for item in old.tried if "code" in item} == {"MEDIA_DISABLED"}
+
+
+@pytest.mark.skipif(
+    not os.environ.get("STAND_PREVIOUS_TAG"), reason="STAND_PREVIOUS_TAG: images to roll back to"
+)
+def test_rollback_on_the_stand(stand_factory, tmp_path):
+    """HYB-11: a paused pilot goes back to the previous release in the middle of an attempt.
+
+    The answers, the journal and the ban on media stay; the attempt is finished on the previous
+    release and is still whole after the return to the new one."""
+    stand = stand_factory("HYBRID_IDENTITY")
+    old, report, out = opening(stand, tmp_path, "rollback")
+    http, first, second = (
+        stand.http,
+        *(stand.user(f"student-{x}", "STUDENT") for x in ("one", "two")),
+    )
+    exam, (one, two) = exam_for(stand, first, second)
+    sid = api_attempt(stand, first, one)
+    assert in_person(stand, sid).status_code == 200
+    who = bearer(first.tokens)
+    assert http.post(f"{API}/sessions/{sid}/start", headers=who).status_code == 200
+    question = exam["question_id"]
+    save(http, first.tokens, sid, question, exam["wrong_option_id"], "before-rollback")
+    sent = http.post(f"{API}/sessions/{sid}/events", headers=who, json=event(1, "TAB_HIDDEN"))
+    assert sent.status_code == 200, sent.text
+    before = stand.media()
+
+    stand.restart_api(PILOT_PAUSED="true")
+    report["previous release"] = stand.switch_version(os.environ["STAND_PREVIOUS_TAG"])
+    assert report["previous release"] != report["versions"]["api"].split()[0]
+    policy = http.get(f"{API}/processing-policy").json()
+    assert policy == {"profile": "HYBRID_IDENTITY", "policy_version": "hybrid-1"}
+    kept = http.get(f"{API}/sessions/{sid}", headers=bearer(first.tokens)).json()
+    assert (kept["status"], kept["processing_profile"]) == ("IN_PROGRESS", "HYBRID_IDENTITY")
+    refused = http.post(
+        f"{API}/sessions", headers=bearer(second.tokens), json={"assignment_id": two}
+    )
+    assert (refused.status_code, refusal(refused)) == (409, "PILOT_PAUSED")
+    old.media("rolled back", "student", first.tokens, sid)
+    old.late_probe("rolled back", "student", first.tokens, sid)
+    save(http, first.tokens, sid, question, exam["correct_option_id"], "after-rollback", 1)
+    sent = http.post(
+        f"{API}/sessions/{sid}/events", headers=bearer(first.tokens), json=event(2, "TAB_HIDDEN")
+    )
+    assert sent.status_code == 200, sent.text
+    done = http.post(f"{API}/sessions/{sid}/submit", headers=bearer(first.tokens))
+    assert done.status_code == 200, done.text
+    report["finished on the previous release"] = journal(stand, sid)
+    assert report["finished on the previous release"]["status"] == "COMPLETED"
+
+    stand.switch_version(os.environ["STAND_TAG"])
+    assert journal(stand, sid) == report["finished on the previous release"]
+    stand.restart_api(PILOT_PAUSED="false")
+    waiting = api_attempt(stand, second, two)
+    assert in_person(stand, waiting).status_code == 200
+    report["old client"] = old.tried
+    report["stored"] = stand.media()
+    dump(out / "report.json", report)
+    assert old.accepted() == [] and stand.media() == before

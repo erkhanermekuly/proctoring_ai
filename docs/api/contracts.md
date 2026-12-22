@@ -108,6 +108,7 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
   Ответ `{outcome, attempts_left, receipt_id, status}`: `VERIFIED` (→ `READY`, `receipt_id` —
   квитанция допуска), `RETRY`, `MANUAL_REVIEW` (подозрение на подмену или исчерпаны пробы),
   `UNAVAILABLE`. Сходство, порог и признаки клиенту не возвращаются; проба не сохраняется.
+  Если эталон отозван или заменён, пока работала модель, итог — `UNAVAILABLE`, допуска нет.
   Эталон учитывается только с подтверждённым источником (`face_references.source`:
   `IN_PERSON` или `UNIVERSITY_REGISTRY`); эталон, снятый самим студентом, не годится.
 - `GET /sessions/{id}/identity-hybrid/reference` → `{approved, registered_at, consent_version}` и
@@ -125,7 +126,10 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
 {document_checked: true}` (право `identity.review`, не сам студент: 403
 `SELF_CONFIRMATION_FORBIDDEN`) → `READY`; вне шага проверки — 409 `SESSION_STATE_INVALID`, для
 другого профиля — 409 `POLICY_CONFLICT`. `start` допускает попытку только по серверной записи допуска
-этой попытки (`SERVER_1TO1` или `IN_PERSON`), иначе 409 `IDENTITY_CHECK_REQUIRED`. События после старта — закрытая схема `LOCAL_ONLY` с
+этой попытки (`SERVER_1TO1` или `IN_PERSON`), иначе 409 `IDENTITY_CHECK_REQUIRED`. Допуск действует
+`HYBRID_ADMISSION_MINUTES` (30 минут по умолчанию, 5–240): если `start` пришёл позже, попытка
+возвращается в `IDENTITY_CHECK`, ответ — тот же 409 с `reason: "ADMISSION_EXPIRED"`. Лимит проб при
+этом не сбрасывается. Уже начатую попытку срок не затрагивает. События после старта — закрытая схема `LOCAL_ONLY` с
 `policy_version: "hybrid-1"`. Дополнительный тип только этой политики — `IDENTITY_UNAVAILABLE`
 (`model_version: "identity-1"`, `technical`): на устройстве нет опорного шаблона или модели; для
 `local-1` — 422, в пакетах `SERVER_ASSISTED` — 422 `EVENT_TYPE_UNKNOWN`.

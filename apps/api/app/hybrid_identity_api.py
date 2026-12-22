@@ -168,19 +168,27 @@ async def unavailable_reason(
     session: ExamSession,
     engine: FaceEngine | None,
     pad: PadEngine | None,
-) -> tuple[tuple[float, ...] | None, str | None]:
-    """Шаблон эталона, если серверная проверка возможна; иначе причина (до приёма пробы)."""
+) -> tuple[tuple[float, ...] | None, str | None, str | None]:
+    """Шаблон эталона и его id, если серверная проверка возможна; иначе причина (до пробы)."""
     if engine is None:
-        return None, "ENGINE_UNAVAILABLE"
+        return None, None, "ENGINE_UNAVAILABLE"
     if pad is None:
-        return None, "PAD_UNAVAILABLE"
+        return None, None, "PAD_UNAVAILABLE"
     reference, reason = await approved_reference(db, session)
     if reference is None:
-        return None, reason
+        return None, None, reason
     template = open_embedding(reference.embedding_encrypted)
     if template is None or reference.model_version != engine.model_version:
-        return None, "REFERENCE_INCOMPATIBLE"
-    return template, None
+        return None, None, "REFERENCE_INCOMPATIBLE"
+    return template, reference.id, None
+
+
+async def reference_active(db: AsyncSession, reference_id: str | None) -> bool:
+    """Эталон, с которым сравнивали пробу, всё ещё действует (после блокировки попытки)."""
+    status = await db.scalar(
+        select(FaceReference.status).where(FaceReference.id == reference_id).with_for_update()
+    )
+    return status == FaceReferenceStatus.ACTIVE
 
 
 async def used_attempts(db: AsyncSession, session_id: str) -> int:
@@ -213,7 +221,7 @@ async def hybrid_challenge(
         raise api_error(
             409, "IDENTITY_ATTEMPTS_EXHAUSTED", "Identity is confirmed by a staff member now"
         )
-    _, reason = await unavailable_reason(db, session, engine, pad)
+    _, _, reason = await unavailable_reason(db, session, engine, pad)
     if reason is not None:
         # Пробу, которую нельзя проверить, не принимаем вовсе: сразу ручная процедура.
         raise api_error(
@@ -332,7 +340,7 @@ async def hybrid_verify(
     media_type, content_length = capture_media_type(
         request, max_bytes=settings.identity_check_max_bytes
     )
-    template, reason = await unavailable_reason(db, session, engine, pad)
+    template, reference_id, reason = await unavailable_reason(db, session, engine, pad)
     # Challenge погашается до чтения тела: параллельный повтор получит сохранённое решение.
     claimed = await db.execute(
         update(HybridIdentityAttempt)
@@ -397,6 +405,7 @@ async def hybrid_verify(
         getattr(pad, "version", None),
         number=number,
         request=request,
+        reference_id=reference_id,
     )
 
 
@@ -412,6 +421,7 @@ async def record(
     *,
     number: int | None = None,
     request: Request | None = None,
+    reference_id: str | None = None,
 ) -> VerifyResponse:
     """Итог пробы и, при VERIFIED, допуск — в одной транзакции под блокировкой попытки."""
     session = await owned_session(db, session_id, principal, lock=True)
@@ -424,6 +434,9 @@ async def record(
     if attempt is None:
         raise api_error(404, "NOT_FOUND", "Identity check not found")
     used = number if number is not None else await used_attempts(db, session.id)
+    if outcome == VERIFIED and not await reference_active(db, reference_id):
+        # Эталон отозвали или заменили, пока работала модель: сравнение больше ничего не значит.
+        outcome, reason = UNAVAILABLE, "REFERENCE_REVOKED"
     if outcome == RETRY and used >= MAX_ATTEMPTS:
         # Попытки исчерпаны: дальше решает сотрудник, повторной пробы не будет.
         outcome = MANUAL_REVIEW

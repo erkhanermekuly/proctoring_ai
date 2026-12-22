@@ -59,6 +59,8 @@ ADMISSION_SOURCES: dict[str, IdentitySource] = {
     "IN_PERSON": "IN_PERSON_VERIFIED",
 }
 DOCUMENT_RECHECK = "DOCUMENT_RECHECK"
+# Допуск, срок которого истёк до старта: не допускает и не считается подтверждением личности.
+ADMISSION_EXPIRED = "ADMISSION_EXPIRED"
 CONTINUITY_LOST_EVENT = "IDENTITY_UNAVAILABLE"
 UNCONFIRMED = frozenset({"MANUAL_REVIEW", "UNAVAILABLE"})
 

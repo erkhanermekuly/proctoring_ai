@@ -74,6 +74,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
   const [refreshing, setRefreshing] = useState(false);
   const [systemCheck, setSystemCheck] = useState<SystemCheckResult | null>(() => recallSystemCheck(sessionId));
   const [identityDecision, setIdentityDecision] = useState<IdentityDecision | null>(null);
+  const [admissionExpired, setAdmissionExpired] = useState(false);
 
   // Navigation and logout are locked while the attempt runs (the frame is immersive: ExamFlow).
   useExamModeWhile(running);
@@ -211,6 +212,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
                 sessionId={sessionId}
                 maxBytes={attemptLimits(detail.exam).identity_check_max_bytes}
                 continuity={exam.requires_camera}
+                expired={admissionExpired}
                 onVerified={(byServer) => {
                   if (byServer) setIdentityDecision("MATCH");
                   void session.reload();
@@ -233,6 +235,12 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
                 questionCount={detail.exam.question_count}
                 proctoring={proctoring}
                 onStarted={(lifecycle) => void onLifecycle(lifecycle)}
+                onAdmissionExpired={() => {
+                  // Прежнее подтверждение больше не действует, и шаблон из него тоже.
+                  releaseAttemptTemplate(sessionId);
+                  setIdentityDecision(null);
+                  setAdmissionExpired(true);
+                }}
               >
                 <ProctoringStatusBar proctoring={proctoring} online={session.online} socketStatus={session.socketStatus} />
                 <ExamRulesSummary detail={detail} flat />

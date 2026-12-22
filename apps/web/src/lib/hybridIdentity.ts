@@ -42,6 +42,12 @@ export function challengeStale(error: unknown): boolean {
   return error instanceof ApiError && (error.code === "IDENTITY_CHALLENGE_EXPIRED" || error.code === "IDENTITY_CHALLENGE_INVALID");
 }
 
+/** Допуск получен слишком давно: сервер вернул попытку на проверку личности. */
+export function admissionExpired(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.code !== "IDENTITY_CHECK_REQUIRED") return false;
+  return (error.detail as { reason?: unknown } | undefined)?.reason === "ADMISSION_EXPIRED";
+}
+
 function repeatable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return true; // обрыв сети: итог неизвестен
   return error.isNetwork || error.status >= 500 || error.code === "IDENTITY_VERIFICATION_IN_PROGRESS";

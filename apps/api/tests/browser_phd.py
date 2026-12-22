@@ -9,6 +9,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -21,6 +22,10 @@ from app.studies.models import Participation
 from tests.conftest import bearer, login
 
 
+@pytest.mark.skipif(
+    not all(os.environ.get(name) for name in ("PHD_DIST", "PHD_MODULES", "PHD_BROWSER")),
+    reason="Opt-in Chromium run: set PHD_DIST, PHD_MODULES and PHD_BROWSER",
+)
 async def test_browser(
     client,
     session_factory,

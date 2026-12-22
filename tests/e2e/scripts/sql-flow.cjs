@@ -270,12 +270,14 @@ const call = (msg) => {
       const data = await download("JSON", "sql-pilot.json");
       const csv = await download("CSV", "sql-pilot.csv");
       assert(!/Иванов|251\/2|student-a|LEFT OUTER|@example|SELECT/.test(csv + data));
-      assert(csv.includes("TECHNICAL_T"));
+      // The participant withdrew: nothing they answered is exported (docs/research/study-protocol.md).
+      assert(!csv.includes("TECHNICAL_T"));
       assert.equal(JSON.parse(data).explanation[3].state, "NO_DATA");
       await box.getByText(/Пояснение к таблицам/).waitFor();
       const row = JSON.parse(data).rows[0];
-      assert.equal(row.K, 100);
-      assert.equal(row.prediction, null);
+      assert.equal(row.status, "WITHDRAWN");
+      assert.equal(row.K ?? null, null);
+      assert.equal(row.prediction ?? null, null);
       return [data, csv];
     };
     assert.deepEqual(await exportBoth(), await exportBoth());

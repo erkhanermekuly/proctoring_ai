@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api";
 import type { ProctoringApi } from "../../hooks/useProctoring";
 import { describeError } from "../../lib/errors";
+import { admissionExpired } from "../../lib/hybridIdentity";
 import type { ExamSummary, LifecycleResponse } from "../../lib/types";
 import { requestSignal } from "../../proctoring/net";
 import { Alert } from "../Alert";
@@ -18,6 +19,8 @@ interface ReadyStepProps {
   questionCount?: number;
   proctoring: ProctoringApi;
   onStarted: (lifecycle: LifecycleResponse) => void;
+  /** HYBRID_IDENTITY: срок допуска истёк, личность подтверждается заново. */
+  onAdmissionExpired: () => void;
   /** Device states and the rules reminder, shown inside the step card. */
   children?: ReactNode;
 }
@@ -27,7 +30,7 @@ interface ReadyStepProps {
  * активны (иначе прокторинг выключался бы без следа); при обязательном полноэкранном режиме он
  * включается по нажатию «Начать» (жест пользователя).
  */
-export function ReadyStep({ sessionId, exam, extraMinutes, questionCount, proctoring, onStarted, children }: ReadyStepProps) {
+export function ReadyStep({ sessionId, exam, extraMinutes, questionCount, proctoring, onStarted, onAdmissionExpired, children }: ReadyStepProps) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -62,7 +65,8 @@ export function ReadyStep({ sessionId, exam, extraMinutes, questionCount, procto
       onStarted(lifecycle);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === "IDENTITY_CHECK_REQUIRED") {
-        // Снимок отклонён проверяющим: вернуться к шагу проверки личности.
+        // Снимок отклонён проверяющим или срок допуска истёк: вернуться к проверке личности.
+        if (admissionExpired(cause)) onAdmissionExpired();
         onStarted({ status: "IDENTITY_CHECK", server_time: new Date().toISOString(), server_deadline: null });
         return;
       }

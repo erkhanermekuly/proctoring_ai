@@ -7,6 +7,7 @@ vi.mock("../api", () => {
     constructor(
       readonly status: number,
       readonly code: string,
+      readonly detail?: unknown,
     ) {
       super(code);
       this.isNetwork = status === 0;
@@ -22,7 +23,8 @@ vi.mock("../api", () => {
   };
 });
 
-import { challengeStale, needsStaff, requestHybridChallenge, submitHybridProbe } from "./hybridIdentity";
+import { ApiError } from "../api";
+import { admissionExpired, challengeStale, needsStaff, requestHybridChallenge, submitHybridProbe } from "./hybridIdentity";
 
 const probe = new Blob(["jpeg"], { type: "image/jpeg" });
 const verdict = { outcome: "VERIFIED", attempts_left: 2, receipt_id: "r1", status: "READY" };
@@ -34,6 +36,14 @@ describe("server identity check of a hybrid attempt", () => {
   beforeEach(() => {
     api.mockReset();
     apiFetch.mockReset();
+  });
+
+  it("recognises an expired admission among refused starts", () => {
+    const refused = (code: string, reason?: string) => Object.assign(Object.create(ApiError.prototype) as object, { status: 409, code, detail: { code, reason } });
+    expect(admissionExpired(refused("IDENTITY_CHECK_REQUIRED", "ADMISSION_EXPIRED"))).toBe(true);
+    expect(admissionExpired(refused("IDENTITY_CHECK_REQUIRED"))).toBe(false);
+    expect(admissionExpired(refused("SESSION_NOT_READY", "ADMISSION_EXPIRED"))).toBe(false);
+    expect(admissionExpired(new Error("offline"))).toBe(false);
   });
 
   it("asks for a challenge without sending any data", async () => {

@@ -23,7 +23,7 @@ from tests.helpers import assign, create_published_exam, start_session
 
 
 @pytest.mark.skipif(
-    not any(
+    not all(
         os.environ.get(k)
         for k in ("PHD_VOICE", "PHD_LLM", "PHD_BROWSER", "PHD_MODULES", "PHD_DIST")
     ),

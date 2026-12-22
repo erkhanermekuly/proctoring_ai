@@ -38,6 +38,7 @@ from tests.conftest import bearer
 from tests.helpers import assign, create_published_exam
 from tests.helpers_local import NOTHING, UUID, media_in, stored_media, violations
 from tests.helpers_proctoring import run
+from tests.test_hybrid_admission import age
 from tests.test_hybrid_policy import media_off  # noqa: F401 - fixture
 from tests.test_processing_policy import choose_profile, enroll_mfa
 
@@ -71,7 +72,7 @@ class AlwaysLive:
     not all(os.environ.get(name) for name in NEEDED),
     reason="Opt-in Docker and Chromium run. See docs/operations/local-only-network.md",
 )
-@pytest.mark.parametrize("scenario", ["hybrid", "hybrid-staff"])
+@pytest.mark.parametrize("scenario", ["hybrid", "hybrid-staff", "hybrid-expired"])
 def test_browser_hybrid(
     scenario,
     client,
@@ -87,7 +88,8 @@ def test_browser_hybrid(
     engine = get_face_engine()
     assert engine is not None, "the face models of the server are needed for this run"
     app.dependency_overrides[get_face_engine] = lambda: engine
-    by_server = scenario == "hybrid"
+    by_server, expired = scenario != "hybrid-staff", scenario == "hybrid-expired"
+    checks_expected = by_server + expired
     if by_server:
         app.dependency_overrides[get_pad_engine] = AlwaysLive
     picture = (ROOT / "tests/e2e/fixtures-data/face.jpg").read_bytes()
@@ -122,7 +124,11 @@ def test_browser_hybrid(
     )
     assign(client, teacher_tokens, exam["exam_id"], "student-a")
 
-    def staff_confirms(_code):
+    def staff_confirms(code):
+        if code == "expire":
+            # HYB-11: the student left the admission unused for hours.
+            return age(session_factory, None, hours=5)
+
         async def attempt():
             async with session_factory() as db:
                 return await db.scalar(select(ExamSession.id))
@@ -146,7 +152,7 @@ def test_browser_hybrid(
     # 2. One picture, to the approved route, before the start; everything else is small JSON.
     # When a staff member confirms the identity no picture leaves the browser at all.
     probes = [item for item in received if (item[0], item[1]) == VERIFY]
-    assert len(probes) == (1 if by_server else 0)
+    assert len(probes) == checks_expected
     for probe in probes:
         assert probe[2] == "image/jpeg" and probe[3].startswith(b"\xff\xd8\xff")
     assert violations([item for item in received if item not in probes]) == []
@@ -170,7 +176,7 @@ def test_browser_hybrid(
     )
     assert compared["MATCH"] >= 3 and compared["MISMATCH"] == 0
     built = [item["detail"] for item in capture["page"] if item["kind"] == "template"]
-    assert built == [{"ok": True}]
+    assert built == [{"ok": True}] * (2 if expired else 1)
 
     # 3. The browser keeps no template, sample or queue: the template lived in memory only.
     for moment in ("finished", "signed_out"):
@@ -195,8 +201,10 @@ def test_browser_hybrid(
 
     session, events, methods, checks, answers = run(stored())
     assert (session.processing_profile, session.status) == ("HYBRID_IDENTITY", "COMPLETED")
-    assert methods == ["SERVER_1TO1" if by_server else "IN_PERSON"]
-    assert [outcome for outcome in checks if outcome] == (["VERIFIED"] if by_server else [])
+    assert sorted(methods) == ["ADMISSION_EXPIRED"] * expired + [
+        "SERVER_1TO1" if by_server else "IN_PERSON"
+    ]
+    assert [outcome for outcome in checks if outcome] == ["VERIFIED"] * checks_expected
     assert answers == 1
     kinds = Counter(event.event_type for event in events)
     assert set(kinds) <= set(MODEL_VERSIONS_BY_POLICY["hybrid-1"])

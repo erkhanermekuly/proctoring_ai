@@ -50,6 +50,7 @@
       "sending": "Checking…",
       "verified": "The server confirmed your identity. The camera of this step is off.",
       "retryTitle": "Your identity could not be confirmed",
+      "expired": "Too much time passed between the identity check and the start of the exam. Please confirm your identity again. This does not affect your exam result.",
       "quality": "A clear picture could not be taken. Sit straight, check the lighting and try again. Nothing was sent.",
       "stale": "The check has expired. Press “Send the photo” again.",
       "manual": "The server cannot confirm your identity by itself. This is not a violation: a staff member will confirm it.",

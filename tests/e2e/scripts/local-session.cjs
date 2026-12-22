@@ -1,4 +1,4 @@
-// Launched by apps/api/tests/browser_local_only.py and browser_hybrid.py (SCENARIO=hybrid, hybrid-staff). An offline Chromium with a simulated camera
+// Launched by apps/api/tests/browser_local_only.py and browser_hybrid.py (SCENARIO=hybrid, hybrid-staff, hybrid-expired). An offline Chromium with a simulated camera
 // and microphone runs the built bundle; every API request goes to the real application over
 // stdin/stdout and is recorded together with WebSocket frames, WebRTC use and browser storage.
 // The access token never enters the browser: the API side adds it.
@@ -17,6 +17,7 @@ const ORIGIN = STAND || "https://local.test";
 const TITLE = process.env.EXAM_TITLE || "Mathematics Exam";
 const HYBRID = (process.env.SCENARIO || "").startsWith("hybrid");
 const STAFF = process.env.SCENARIO === "hybrid-staff";
+const EXPIRED = process.env.SCENARIO === "hybrid-expired";
 const FORWARDED = /^(content-type|accept|if-match|x-[a-z0-9-]+)$/;
 const capture = { http: [], statics: 0, ws: [], page: [], steps: [], storage: null };
 let offline = false;
@@ -609,8 +610,24 @@ async function open(camera) {
       await until(() => sent(/\/identity-local$/) > 0, 90000, "the signed result");
       await page.getByTestId("exam-start").waitFor({ timeout: 30000 });
     });
+    if (EXPIRED) {
+      // The template of the first check exists, so its replacement can be seen later.
+      await until(() => capture.page.some((item) => item.kind === "template"), 60000, "the first template");
+      await call({ op: "confirm", code: "expire" });
+    }
     await step("start", async () => {
       await page.getByTestId("exam-start").click();
+      if (EXPIRED) {
+        // The student waited too long: the identity step opens again and says why.
+        await page.getByText(/Too much time passed/).waitFor({ timeout: 40000 });
+        await page.waitForTimeout(1000);
+        await page.screenshot({ path: "/out/expired.png", fullPage: true });
+        if (await page.locator("video").count()) throw new Error("the camera opened by itself");
+        await page.getByTestId("hybrid-identity-begin").click();
+        await button("Turn on the camera").click();
+        await page.getByTestId("hybrid-identity-send").click({ timeout: 60000 });
+        await page.getByTestId("exam-start").click({ timeout: 90000 });
+      }
       await runner().waitFor({ timeout: 40000 });
     });
     await step("answer", () => choose("4"));

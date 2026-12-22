@@ -28,6 +28,8 @@ interface HybridIdentityStepProps {
   maxBytes: number;
   /** Экзамен идёт с камерой: из кадров проверки строится опорный шаблон на устройстве. */
   continuity: boolean;
+  /** Прежний допуск истёк до начала экзамена: студент видит, почему шаг открылся снова. */
+  expired: boolean;
   /** Личность подтверждена сервером или сотрудником: состояние попытки изменилось. */
   onVerified: (byServer: boolean) => void;
 }
@@ -40,7 +42,7 @@ const STATUS_POLL_MS = 10_000;
  * включается камера, и по второму нажатию уходит один снимок. Очное подтверждение сотрудником
  * доступно всегда: шаг узнаёт о нём опросом состояния (WebSocket до старта не открыт).
  */
-export function HybridIdentityStep({ sessionId, maxBytes, continuity, onVerified }: HybridIdentityStepProps) {
+export function HybridIdentityStep({ sessionId, maxBytes, continuity, expired, onVerified }: HybridIdentityStepProps) {
   const { t } = useTranslation();
   const mounted = useMountedRef();
   const camera = useRef<LocalFaceCameraHandle>(null);
@@ -168,6 +170,7 @@ export function HybridIdentityStep({ sessionId, maxBytes, continuity, onVerified
           {t("localIdentity.hybrid.badge")}
         </span>
       </div>
+      {expired && verdict === null && <Alert tone="warning">{t("localIdentity.hybrid.expired")}</Alert>}
       {phase !== "staff" && (
         <Alert tone="info">
           <b>{t("localIdentity.hybrid.probeTitle")}</b> {t("localIdentity.hybrid.probeText")}

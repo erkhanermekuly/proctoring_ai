@@ -119,6 +119,8 @@ class Settings(BaseSettings):
     # шаблона лица на нём) и время жизни одноразового кода подтверждения.
     device_enrollment_ttl_days: int = Field(default=180, ge=1, le=366)
     device_enrollment_code_minutes: int = Field(default=15, ge=1, le=60)
+    # HYBRID_IDENTITY: за сколько минут после подтверждения личности нужно начать экзамен.
+    hybrid_admission_minutes: int = Field(default=30, ge=5, le=240)
     # Живой просмотр камеры/экрана студента проктором (WebRTC, peer-to-peer; сервер только
     # пересылает сигналы). ICE-серверы — JSON-массив RTCIceServer, например
     # [{"urls": "turn:turn.university.kz:3478", "username": "...", "credential": "..."}];
