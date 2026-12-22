@@ -377,6 +377,12 @@ services:
     expose:
       - "8000"
       - "9100" # internal Prometheus metrics, not proxied by the gateway
+    # One WebSocket per student stays open for the whole exam. The Docker default (soft limit 1024)
+    # makes one process refuse connections at about 1000 students (docs/operations/scaling.md).
+    ulimits:
+      nofile:
+        soft: 16384
+        hard: 16384
     stop_grace_period: 30s
     depends_on:
       migrate:
@@ -614,7 +620,7 @@ services:
         limits:
           pids: 128
           cpus: "${WEB_CPUS:-1}"
-          memory: ${WEB_MEMORY_LIMIT:-128M}
+          memory: ${WEB_MEMORY_LIMIT:-512M}
 
   # --- profile `tools`: image used by infra/backup/*.sh (docker compose run) --------------------
   backup-tools:

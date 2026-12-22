@@ -115,6 +115,15 @@ def test_every_service_has_cpu_memory_and_pid_limits() -> None:
         assert {"cpus", "memory", "pids"} <= set(limits), name
 
 
+def test_api_and_gateway_hold_a_thousand_websockets() -> None:
+    services = _compose()["services"]
+    # Docker's default soft limit of 1024 files stops one API process at about 1000 students.
+    assert services["api"]["ulimits"]["nofile"]["soft"] >= 8192
+    memory = services["web"]["deploy"]["resources"]["limits"]["memory"]
+    assert memory == "${WEB_MEMORY_LIMIT:-512M}"
+    assert "\nWEB_MEMORY_LIMIT=512M\n" in ENV_EXAMPLE.read_text(encoding="utf-8")
+
+
 def test_minio_server_side_encryption_is_configured() -> None:
     services = _compose()["services"]
     assert ":?" in services["minio"]["environment"]["MINIO_KMS_SECRET_KEY"]  # required

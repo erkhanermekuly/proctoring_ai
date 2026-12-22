@@ -39,6 +39,36 @@ Compose recreates them together, not one by one; for uninterrupted exams use Kub
 rolling updates (`maxUnavailable: 0`, readiness on `/api/v1/ready`, `terminationGracePeriodSeconds`
 >= 30 so in-flight autosaves finish) and backward-compatible migrations.
 
+## Limits that decide how many students fit
+
+Measured on 2026-12-22 on the DEV stack with 1000 simulated students (login, identity photo,
+WebSocket, heartbeat every 10 s, autosave every 15-45 s, events, face checks, clips from 10 % of
+the students, submit) and 3 teacher monitors. DEV limits: 1 CPU per API replica, 0.5 CPU for MySQL.
+
+| Setup | Result |
+|-------|--------|
+| 1 API process, 1024 open files, gateway 128M | 502 errors from about 600 students; up to 46 % of requests failed on the way to 1000 |
+| 1 API process, 16384 open files, gateway 128M | the kernel killed the nginx workers at about 850 students, every WebSocket dropped |
+| 1 API process, 2 CPU, 16384 open files, gateway 512M | no 502, but replies took 2-5 s while the last 150 students entered (2 per second) |
+| 3 API replicas, 16384 open files, gateway 512M | all 1000 entered (3 per second) and submitted; no 5xx or timeouts; heartbeat p95 262 ms during entry and 91 ms afterwards |
+
+- **Open files.** A student keeps one WebSocket open, so one API process needs one descriptor per
+  student plus those for requests, MySQL and Redis. `compose.yml` sets `nofile` to 16384 for `api`.
+- **Gateway memory.** `WEB_MEMORY_LIMIT` is 512M by default. An `.env` created earlier still has
+  `128M` and overrides the default: change it by hand before a large exam.
+- **Gateway connections.** nginx allows 1024 connections per worker process and starts one worker
+  per host CPU; a student needs about three (browser, WebSocket, WebSocket to the API). A 2-CPU host
+  therefore stops at about 700 students even with free memory (calculated, not measured).
+- **API replicas.** One uvicorn process uses about one CPU. Sign-in and the identity photo are the
+  expensive steps, so entry needs replicas, not the exam itself: 1000 students in progress took
+  about 1.5 CPU in total. Use `compose.ha.yml` above roughly 300 students.
+- **Next limit.** MySQL used 0.4 CPU at 1000 students; give it at least 1 CPU.
+- `FACE_ANALYSIS_CONCURRENCY` applies per replica. When it is saturated, repeat face checks get 429
+  and the browser retries; admission photos wait in the queue.
+
+Not covered: Live View, real cameras and the first download of the browser models (about 76 MB per
+student).
+
 ## What production needs
 
 | Concern | Compose pilot | Production requirement |

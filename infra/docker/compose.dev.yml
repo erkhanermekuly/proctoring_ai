@@ -31,7 +31,7 @@ services:
       resources:
         limits:
           cpus: "0.20"
-          memory: 128M
+          memory: 512M
     networks:
       ingress: {}
     ports: !override
@@ -69,10 +69,15 @@ services:
     tmpfs:
       - /run/dev-mail:rw,noexec,nosuid,nodev,uid=10001,gid=10001,mode=0700,size=64k
     restart: always
+    # DEV may share a host with PROD: when memory runs out, the kernel must pick DEV first.
+    oom_score_adj: 500
     deploy:
+      # Same topology as compose.ha.yml. Connections: 3 x (4 + 4) here, 8 worker, 8 question-ai,
+      # below MYSQL_MAX_CONNECTIONS=60 set by dev.sh.
+      replicas: 3
       resources:
         limits:
-          cpus: "1.50"
+          cpus: "1.00"
           memory: 1408M
     volumes: !override
       - ./dev_login.py:/app/dev_login.py:ro
