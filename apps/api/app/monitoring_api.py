@@ -21,11 +21,12 @@ from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.event_catalog import EVENT_TYPES
+from app.identity_sources import identity_summaries
 from app.models import (
+    ACTIVE_SESSION_STATUSES,
     OPEN_INCIDENT_STATUSES,
     ExamQuestion,
     ExamSession,
-    IdentityCheck,
     IncidentEvent,
     IncidentKind,
     IncidentStatus,
@@ -42,7 +43,6 @@ from app.schemas import SessionMonitorRow
 from app.schemas_proctoring import SessionEventResponse
 
 router = APIRouter(tags=["monitoring"])
-IDENTITY_VISIBLE_STATUSES = ("CAPTURED", "VERIFIED", "REJECTED")
 STATUS_ORDER = {
     SessionStatus.TEMP_OFFLINE: 0,
     SessionStatus.IN_PROGRESS: 1,
@@ -89,24 +89,6 @@ async def watch_session(
         audience="student",
     )
     return Response(status_code=204)
-
-
-async def latest_identity_status(db: AsyncSession, session_ids: list[str]) -> dict[str, str]:
-    """Статус проверки личности попыток страницы (не всего экзамена: монитор опрашивается)."""
-    if not session_ids:
-        return {}
-    rows = (
-        await db.execute(
-            select(IdentityCheck.session_id, IdentityCheck.status)
-            .where(
-                IdentityCheck.session_id.in_(session_ids),
-                IdentityCheck.status.in_(IDENTITY_VISIBLE_STATUSES),
-            )
-            .order_by(IdentityCheck.created_at)
-        )
-    ).all()
-    # Последний снимок сессии определяет статус (после REJECTED возможна пересъёмка).
-    return {session_id: status for session_id, status in rows}
 
 
 async def answered_counts(db: AsyncSession, session_ids: list[str]) -> dict[str, int]:
@@ -238,7 +220,7 @@ async def list_exam_sessions(
         )
     ).all()
     session_ids = [row[0].id for row in rows]
-    identity = await latest_identity_status(db, session_ids)
+    identity = await identity_summaries(db, [row[0] for row in rows])
     groups = await groups_by_user(db, [row[0].student_id for row in rows])
     answered = await answered_counts(db, session_ids)
     events = await last_events(db, session_ids)
@@ -276,7 +258,13 @@ async def list_exam_sessions(
             grading_status=session.grading_status,
             sensors=session.sensor_status_json,
             sensor_updated_at=session.sensor_updated_at,
-            identity_status=identity.get(session.id, "NONE" if requires_identity else None),
+            identity_status=identity[session.id].status
+            or ("NONE" if requires_identity or identity[session.id].required else None),
+            identity_source=identity[session.id].source,
+            identity_verified_at=identity[session.id].verified_at,
+            # Сверить документ можно только у идущей попытки; после экзамена это видно в разборе.
+            identity_recheck_needed=session.status in ACTIVE_SESSION_STATUSES
+            and identity[session.id].continuity_lost_at is not None,
             termination_reason=session.termination_reason,
             proctoring_mode=session_mode(session),
             processing_profile=attempt_profile(session),

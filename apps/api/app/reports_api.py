@@ -17,13 +17,13 @@ from app.authz import authorize_exam, authorize_session
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.exam_stats import exam_stats
+from app.identity_sources import identity_summaries
 from app.models import (
     EvidenceArtifact,
     EvidenceKind,
     EvidenceStatus,
     Exam,
     ExamSession,
-    IdentityCheck,
     ProctoringIncident,
     SessionRisk,
     User,
@@ -110,16 +110,7 @@ async def build_session_reports(
             await db.execute(select(User.id, User.full_name, User.email).where(User.id.in_(people)))
         ).all()
     }
-    # Последний снимок личности сессии (незавершённая загрузка PENDING — «не пройдена»).
-    identity_status: dict[str, str] = {}
-    for session_id, check_status in (
-        await db.execute(
-            select(IdentityCheck.session_id, IdentityCheck.status)
-            .where(IdentityCheck.session_id.in_(session_ids))
-            .order_by(IdentityCheck.created_at)
-        )
-    ).all():
-        identity_status[session_id] = str(check_status)
+    identity = await identity_summaries(db, sessions)
     titles = dict(
         (
             await db.execute(
@@ -156,7 +147,9 @@ async def build_session_reports(
                 exam_title=titles.get(session.exam_id),
                 attempt_number=session.attempt_number,
                 grading_status=session.grading_status,
-                identity_status=identity_status.get(session.id),
+                identity_status=identity[session.id].status,
+                identity_source=identity[session.id].source,
+                identity_verified_at=identity[session.id].verified_at,
                 termination_reason=session.termination_reason,
                 terminated_by_name=(
                     students.get(session.terminated_by, (None, None))[0]

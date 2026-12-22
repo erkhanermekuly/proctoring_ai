@@ -8,11 +8,14 @@ import asyncio
 import json
 import sys
 import time
+from typing import get_args
 
 from sqlalchemy import select
 
 from app.config import get_settings
+from app.identity_sources import IdentitySource
 from app.models import ExamSession, Organization, SessionStatus
+from app.processing_policy import local_processing
 from app.redis_client import get_redis
 from app.studies import agents as ai
 from app.studies import analysis, observations, runtime
@@ -42,19 +45,15 @@ async def check(agent, factory, org):
             result = await observations.timeline(db, org, sid, None)
         events = result["events"]
         if agent == "A05":
-            ok = result["identity"] in {
-                "MATCH",
-                "VERIFIED_BY_REVIEWER",
-                "REJECTED",
-                "MANUAL_REVIEW",
-            }
+            ok = result["identity"] in get_args(IdentitySource)
         elif agent == "A06":
             starts = [e["start"] for e in events]
             ok = bool(starts) and starts == sorted(starts)
         else:
-            missing = [e["event_id"] for e in events if not e["evidence_ids"]]
+            missing = [e["event_id"] for e in events if e["evidence"] == "MISSING"]
             ok = (
                 missing == result["missing"]
+                and not (missing and local_processing(result["profile"]))
                 and bool(missing) == ("CHECK_GAPS" in result["questions"])
                 and ai.disputes(["CONFIRMED", "DISMISSED"])["uncertain"]
             )

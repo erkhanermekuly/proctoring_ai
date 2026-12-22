@@ -353,6 +353,7 @@
       "identity.reviewed": "Identity check decision",
       "identity.confirmed_locally": "Identity confirmed on the student's device",
       "identity.confirmed_in_person": "Identity confirmed in person by staff",
+      "identity.document_rechecked": "A staff member checked the ID again during the exam",
       "identity.hybrid_verified": "Identity verified by the server (1:1), attempt admitted",
       "identity.hybrid_attempt": "Server identity check without admission",
       "identity.reference_registered": "Staff registered the student's face reference",

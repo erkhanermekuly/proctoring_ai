@@ -129,6 +129,19 @@ PUBLISHED; поле `questions` пустое до `starts_at`.
 `policy_version: "hybrid-1"`. Дополнительный тип только этой политики — `IDENTITY_UNAVAILABLE`
 (`model_version: "identity-1"`, `technical`): на устройстве нет опорного шаблона или модели; для
 `local-1` — 422, в пакетах `SERVER_ASSISTED` — 422 `EVENT_TYPE_UNKNOWN`.
+
+Повторная сверка документа во время экзамена: `POST /sessions/{id}/identity-hybrid/recheck
+{document_checked: true}` (право `identity.review`, не сам студент) → `{rechecked_at}`. Только
+`HYBRID_IDENTITY` (иначе 409 `POLICY_CONFLICT`) и только `IN_PROGRESS` или `TEMP_OFFLINE` (иначе
+409 `SESSION_STATE_INVALID`). Это не допуск: статус, `confirmation_method`, риск и инциденты не
+меняются.
+
+**Источник подтверждения личности** (`app.identity_sources`, все профили): `SERVER_VERIFIED`,
+`LOCAL_DEVICE_VERIFIED`, `IN_PERSON_VERIFIED`, `REVIEWER_VERIFIED`, `REJECTED`, `MANUAL_REVIEW`,
+`UNAVAILABLE`. Поля `identity_source` и `identity_verified_at` есть в строке монитора и в отчёте по
+попытке; `GET /review/sessions/{id}` отдаёт `processing_profile` и `identity: {source, verified_at,
+required, rechecked_at, continuity_lost_at, status}`. `identity_recheck_needed` в мониторе — идущей
+попытке нужна сверка документа. `identity_status` теперь заполняется и для локальных профилей.
 5. `GET /sessions/{id}` → `SessionDetailResponse` (exam с вопросами только в
    `IN_PROGRESS`/`TEMP_OFFLINE`, `answers`, `server_time`).
 6. `PATCH /sessions/{id}/answers {question_id, value, expected_version,
@@ -1134,7 +1147,7 @@ GET /studies возвращает администратору diagnostics и с
 | POST /api/v1/studies/agents/draft | A02. Автор передаёт тот же target и expected_version, reference, confirmed=true и slot (K01, E01, A01, A02, T01 или T02). Фрагмент должен содержать LEFT JOIN. Модель выбирает контекст из ограниченного набора, код формирует согласованный двуязычный вариант с ключом. При недоступной модели используется шаблон с указанием fallback. Изменения сохраняются по команде автора. |
 | save, publish, approve, freeze | A03 и A04. На save проверяются варианты, ключ, отрицание, числа и токены SQL. choices у заданий K допускает от 2 до 6 строк, ровно одна совпадает с ключом. Проверка содержания ставится в очередь. RESAVE требует сохранения старого черновика, CHECK_PENDING означает ожидание worker, AGENT_ISSUES требует исправлений. Рекомендации модели оценивают два независимых рецензента. При FALLBACK требуется ручная проверка. |
 | POST /api/v1/studies/agents/help/{session_id} | A05. Студент до допуска сообщает LOW_LIGHT или CAMERA_UNAVAILABLE для своей попытки. Запрос повторяемый. Список camera_help ограничен правами проктора или администратора на экзамен. Статус допуска не меняется. |
-| POST /api/v1/studies/agents/observations/{session_id} | A05, A06, A11. Проктор или администратор с proctoring.review и доступом к экзамену. Необязательный incident_id обязан принадлежать сессии. Возвращаются статус проверки личности, события, ссылки по ID доступных доказательств, пробелы и расхождения решений. Медиа, комментарии проверяющих и учебные ответы не передаются. |
+| POST /api/v1/studies/agents/observations/{session_id} | A05, A06, A11. Проктор или администратор с proctoring.review и доступом к экзамену. Необязательный incident_id обязан принадлежать сессии. Возвращаются профиль, источник и время подтверждения личности (identity, identity_at, rechecked_at, continuity_lost_at), события, ссылки по ID доступных доказательств, статусы инцидентов, решения и их расхождения. evidence: AVAILABLE, MISSING или NOT_REQUIRED_BY_POLICY (LOCAL_ONLY и HYBRID_IDENTITY). sequence_gaps — номера событий локального журнала, которых нет на сервере. questions: CHECK_GAPS, CHECK_SEQUENCE, COMPARE_REVIEWS, VERIFY_IDENTITY, RECHECK_DOCUMENT. Медиа, комментарии проверяющих и учебные ответы не передаются. |
 | answer, score | A07 и A08. Решение принимает утверждённая таблица переходов. Неизвестная метка ведёт на предусмотренный маршрут, отсутствие допустимого задания даёт NO_APPROVED_ITEM. Локальная модель работает параллельно для сравнения. A09 запускается после первой зафиксированной оценки. Автору доступны shadow, цитата, разница и отказы ABSTAIN. При отзыве участия сравнение исключается. Влияния на прогноз, практическую работу и итоговый балл нет. |
 | release, read | A10. После независимой проверки выдаётся утверждённый материал. Общий режим пропускает персональный пример. При замене фиксируется deviation. |
 | export | A12. Администратор получает explanation с идентификаторами таблиц, пропусками, разницей в процентных пунктах и интервалом. При недостатке данных возвращается NO_DATA. Не прошедшее сверку пояснение исключается из выгрузки. |

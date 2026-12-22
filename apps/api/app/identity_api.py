@@ -58,6 +58,7 @@ from app.identity_rules import (
     latest_check,
     parse_identity_details,
 )
+from app.identity_sources import ADMISSION_SOURCES
 from app.media import issue_media_url
 from app.metrics import record_evidence_upload, record_evidence_upload_failure
 from app.models import (
@@ -514,7 +515,11 @@ async def my_identity_status(
         session_status=session.status,
         confirmation_method=await db.scalar(
             select(LocalIdentityConfirmation.method)
-            .where(LocalIdentityConfirmation.session_id == session.id)
+            .where(
+                LocalIdentityConfirmation.session_id == session.id,
+                # Повторная сверка документа не меняет способ допуска.
+                LocalIdentityConfirmation.method.in_(ADMISSION_SOURCES),
+            )
             .order_by(LocalIdentityConfirmation.created_at.desc())
             .limit(1)
         ),

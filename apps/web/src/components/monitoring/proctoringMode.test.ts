@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { awaitingFaceReference, awaitingLocalIdentity, awaitingRecordedReview, distinctModes, sessionMode } from "./proctoringMode";
+import { awaitingDocumentRecheck, awaitingFaceReference, awaitingLocalIdentity, awaitingRecordedReview, distinctModes, sessionMode } from "./proctoringMode";
 
 describe("proctoring mode of a monitored session", () => {
   it("defaults to HYBRID when the server sends no mode", () => {
@@ -36,6 +36,11 @@ describe("proctoring mode of a monitored session", () => {
       { id: "d", status: "READY", processing_profile: "HYBRID_IDENTITY" },
     ];
     expect(awaitingLocalIdentity(sessions).map((session) => session.id)).toEqual(["a", "b"]);
+  });
+
+  it("lists attempts whose document must be checked again by the server's flag only", () => {
+    const sessions = [{ id: "a", identity_recheck_needed: true }, { id: "b", identity_recheck_needed: false }, { id: "c" }];
+    expect(awaitingDocumentRecheck(sessions).map((session) => session.id)).toEqual(["a"]);
   });
 
   it("offers the face reference only for HYBRID_IDENTITY attempts waiting for the check", () => {

@@ -160,6 +160,7 @@ export const AUDIT_FAMILIES: readonly AuditFamily[] = [
       "identity.reviewed",
       "identity.confirmed_locally",
       "identity.confirmed_in_person",
+      "identity.document_rechecked",
       "identity.hybrid_verified",
       "identity.hybrid_attempt",
       "identity.reference_registered",

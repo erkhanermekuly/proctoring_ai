@@ -14,6 +14,7 @@ from app.broker import publish_session_event
 from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
+from app.identity_sources import ADMISSION_SOURCES
 from app.models import (
     ACTIVE_SESSION_STATUSES,
     Exam,
@@ -50,6 +51,7 @@ async def ensure_hybrid_admission(db: AsyncSession, session: ExamSession) -> Non
             LocalIdentityConfirmation.session_id == session.id,
             LocalIdentityConfirmation.organization_id == session.organization_id,
             LocalIdentityConfirmation.user_id == session.student_id,
+            LocalIdentityConfirmation.method.in_(ADMISSION_SOURCES),
         )
         .limit(1)
     )

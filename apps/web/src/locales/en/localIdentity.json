@@ -73,6 +73,15 @@
       "confirmPerson": "Confirm identity",
       "personHintHybrid": "Compare the ID with the student's face. The confirmation applies to this attempt only."
     },
+    "recheck": {
+      "title_one": "ID check needed: {{count}} student",
+      "title_other": "ID check needed: {{count}} students",
+      "intro": "The on-device face check was interrupted, usually by a page reload. This is not a violation and the exam continues.",
+      "open": "Check",
+      "dialogTitle": "Repeated ID check: {{name}}",
+      "hint": "Go to the student and compare the ID with their face. If another person is at the computer, close this window and create a manual incident.",
+      "confirm": "ID checked"
+    },
     "reference": {
       "title": "Student face reference",
       "intro": "HYBRID_IDENTITY mode: if the database has no confirmed reference, register the student's face once in person.",

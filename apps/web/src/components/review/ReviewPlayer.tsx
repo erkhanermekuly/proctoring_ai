@@ -11,13 +11,15 @@ interface ReviewPlayerProps {
   incident: Incident | null;
   clip: Evidence | null;
   origin: number | null;
+  /** Профиль попытки не передаёт видео на сервер: отсутствие клипа — не пропуск. */
+  noMedia?: boolean;
 }
 
 /**
  * Область записи выбранного события: видеофрагмент (ссылка выдаётся по кнопке, каждое открытие
  * аудируется) либо честное состояние «записи нет».
  */
-export function ReviewPlayer({ sessionId, incident, clip, origin }: ReviewPlayerProps) {
+export function ReviewPlayer({ sessionId, incident, clip, origin, noMedia = false }: ReviewPlayerProps) {
   const { t } = useTranslation();
   const start = incident ? toMillis(incident.started_at) : null;
   const clipStart = clip ? toMillis(clip.started_at) : null;
@@ -46,8 +48,8 @@ export function ReviewPlayer({ sessionId, incident, clip, origin }: ReviewPlayer
       ) : (
         <div className="player-empty">
           <Icon name="cameraOff" size={28} />
-          <b>{clip ? t("review.player.clipPending") : t("review.player.noClip")}</b>
-          {!clip && <p>{t("review.player.noClipHint")}</p>}
+          <b>{clip ? t("review.player.clipPending") : t(noMedia ? "review.player.notRequired" : "review.player.noClip")}</b>
+          {!clip && <p>{t(noMedia ? "review.player.notRequiredHint" : "review.player.noClipHint")}</p>}
         </div>
       )}
     </div>

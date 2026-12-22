@@ -32,6 +32,7 @@ from app.models import (
     ProctoringEvent,
     StudentAnswer,
 )
+from app.studies.observations import timeline
 from tests.browser_local_only import ALLOWED, NEEDED, OUTBOUND, ROOT, STEPS, drive
 from tests.conftest import bearer
 from tests.helpers import assign, create_published_exam
@@ -202,6 +203,16 @@ def test_browser_hybrid(
     assert "IDENTITY_MISMATCH" not in kinds
     # The closed browser and the restored tab: one technical event each, never a violation.
     assert kinds["IDENTITY_UNAVAILABLE"] == 2
+    # The proctor's report of this real journal: no false gap, one honest question (HYB-05).
+
+    async def proctor_view():
+        async with session_factory() as db:
+            return await timeline(db, "org-a", session.id, None)
+
+    view = run(proctor_view())
+    assert view["identity"] == ("SERVER_VERIFIED" if by_server else "IN_PERSON_VERIFIED")
+    assert view["missing"] == [] == view["sequence_gaps"]
+    assert view["questions"] == ["RECHECK_DOCUMENT"]
     sequences = [event.sequence_number for event in events]
     assert len(sequences) == len(set(sequences))
     summary = dict(

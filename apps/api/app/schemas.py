@@ -475,8 +475,13 @@ class SessionMonitorRow(BaseModel):
     # Последнее состояние устройств из heartbeat: camera, microphone, screen, ai, ...
     sensors: dict[str, Any] | None = None
     sensor_updated_at: datetime | None = None
-    # NONE | CAPTURED | VERIFIED | REJECTED — последняя проверка личности.
+    # NONE | CAPTURED | VERIFIED | REJECTED — итог проверки личности в любом профиле.
     identity_status: str | None = None
+    # Кто подтвердил личность и когда (app.identity_sources); без биометрии.
+    identity_source: str | None = None
+    identity_verified_at: datetime | None = None
+    # HYBRID_IDENTITY: сверка на устройстве прервалась, сотруднику нужно сверить документ.
+    identity_recheck_needed: bool = False
     # Текст сотрудника или код сервера: OFFLINE_POLICY | WINDOW_CLOSED.
     termination_reason: str | None = None
     # Режим из снимка политики сессии (ТЗ §5); RECORDED_REVIEW — без живого наблюдения,
@@ -899,8 +904,10 @@ class SessionReportResponse(BaseModel):
     exam_title: str | None = None
     attempt_number: int | None = None
     grading_status: str | None = None
-    # ТЗ §12: итог проверки личности (последний снимок) и причина принудительного завершения.
+    # ТЗ §12: итог, источник и время проверки личности; причина принудительного завершения.
     identity_status: str | None = None
+    identity_source: str | None = None
+    identity_verified_at: datetime | None = None
     termination_reason: str | None = None
     terminated_by_name: str | None = None
 

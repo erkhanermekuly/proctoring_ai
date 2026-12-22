@@ -384,7 +384,7 @@ WebP или GIF не больше 5 МБ (если администратор з
 | `attempt_number` | номер попытки |
 | `grading_status` | `PENDING_MANUAL` — есть ответы без оценки, `GRADED` — оценено |
 | `submitted_at` | время сдачи (UTC) |
-| `identity_status` | последний снимок личности: `CAPTURED`, `VERIFIED`, `REJECTED` или пусто |
+| `identity_status` | итог проверки личности в любом режиме: `CAPTURED`, `VERIFIED`, `REJECTED` или пусто |
 | `termination_reason` | причина досрочного завершения: текст сотрудника или `OFFLINE_POLICY` (долгое отсутствие связи), `WINDOW_CLOSED` (окно закрылось до старта) |
 
 ### Возобновление попытки

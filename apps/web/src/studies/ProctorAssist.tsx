@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api } from "../api";
+import { identityLines } from "../components/monitoring/identitySource";
 import { useCurrentUser } from "../lib/currentUser";
+import { isLocalProfile } from "../proctoring/sessionPolicy";
 import { useCopy } from "./copy";
 
 export function CameraHelp({ sessionId, dark }: { sessionId: string; dark: boolean }) {
@@ -53,7 +56,13 @@ export function CameraHelp({ sessionId, dark }: { sessionId: string; dark: boole
 
 type View = {
   attempt: string;
+  profile: string;
   identity: string;
+  identity_at: string | null;
+  identity_required: boolean;
+  rechecked_at: string | null;
+  continuity_lost_at: string | null;
+  sequence_gaps: { first: number; last: number }[];
   help_reason: string | null;
   missing: string[];
   questions: string[];
@@ -63,15 +72,17 @@ type View = {
     start: string;
     end: string | null;
     evidence: string;
+    technical: boolean;
     evidence_ids: string[];
     version?: string;
     quality?: number;
     incidents: string[];
   }[];
-  incidents: { id: string; decisions: string[]; uncertain: boolean }[];
+  incidents: { id: string; status: string; decided_at: string | null; decisions: string[]; uncertain: boolean }[];
 };
 export function ProctorAssist({ sessionId }: { sessionId: string }) {
   const t = useCopy(),
+    { t: text, i18n } = useTranslation(),
     user = useCurrentUser();
   const [view, show] = useState<View>(),
     [busy, lock] = useState(false),
@@ -100,10 +111,30 @@ export function ProctorAssist({ sessionId }: { sessionId: string }) {
       "Тұлғаны қайта тексеру қажет пе?",
       "Does identity need another check?",
     ),
+    CHECK_SEQUENCE: t(
+      "Почему часть событий журнала не дошла до сервера?",
+      "Журналдағы кейбір оқиғалар серверге неге жетпеді?",
+      "Why did some journal events not reach the server?",
+    ),
+    RECHECK_DOCUMENT: t(
+      "Сверка лица на устройстве прервалась. Сверен ли документ после этого?",
+      "Құрылғыда бетті салыстыру үзілді. Содан кейін құжат тексерілді ме?",
+      "The on-device face check was interrupted. Was the document checked after that?",
+    ),
     COMPARE_REVIEWS: t(
       "Почему разошлись решения проверяющих?",
       "Шешімдер неге әртүрлі?",
       "Why did reviewers disagree?",
+    ),
+  };
+  const status = (code: string) => text(`incidentStatus.${code}`, { defaultValue: code });
+  const evidence: Record<string, string> = {
+    AVAILABLE: t("клип есть", "үзінді бар", "clip available"),
+    MISSING: t("клипа нет", "үзінді жоқ", "no clip"),
+    NOT_REQUIRED_BY_POLICY: t(
+      "видео не требуется политикой",
+      "саясат бойынша бейне қажет емес",
+      "video not required by policy",
     ),
   };
   return (
@@ -114,9 +145,9 @@ export function ProctorAssist({ sessionId }: { sessionId: string }) {
       <summary>{t("Помощник проктора", "Проктор көмекшісі", "Proctor assistant")} · A05 / A06 / A11</summary>
       <p>
         {t(
-          "Сводка для ручной проверки. Уровень звука не подтверждает речь.",
-          "Қолмен тексеруге арналған. Дыбыс деңгейі сөйлеуді растамайды.",
-          "For human review. Audio level alone cannot establish speech.",
+          "Сводка для ручной проверки. Сигнал камеры не доказывает нарушение, уровень звука не подтверждает речь.",
+          "Қолмен тексеруге арналған. Камера сигналы бұзушылықты дәлелдемейді, дыбыс деңгейі сөйлеуді растамайды.",
+          "For human review. A camera signal does not prove a violation; audio level alone cannot establish speech.",
         )}
       </p>
       <button type="button" className="secondary" disabled={busy} onClick={() => void load()}>
@@ -126,13 +157,40 @@ export function ProctorAssist({ sessionId }: { sessionId: string }) {
       {view && (
         <>
           <p>
-            {view.attempt} · {t("Проверка личности", "Тұлғаны тексеру", "Identity")} · {view.identity}{" "}
-            {view.help_reason}
+            {view.attempt} · {view.profile} {view.help_reason}
           </p>
+          {identityLines(
+            text,
+            {
+              source: view.identity,
+              verified_at: view.identity_at,
+              required: view.identity_required,
+              rechecked_at: view.rechecked_at,
+              continuity_lost_at: view.continuity_lost_at,
+            },
+            i18n.language,
+          ).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
           <p>
-            {t("События без подтверждающего клипа", "Бейнесіз оқиғалар", "Events without a clip")} ·{" "}
-            {view.missing.length} / {view.events.length}
+            {isLocalProfile(view.profile)
+              ? t(
+                  "Видео на сервер не передаётся по политике попытки. Его отсутствие не является пробелом.",
+                  "Әрекет саясаты бойынша бейне серверге жіберілмейді. Оның болмауы олқылық емес.",
+                  "By the attempt's policy no video is sent to the server. Its absence is not a gap.",
+                )
+              : `${t("События без подтверждающего клипа", "Бейнесіз оқиғалар", "Events without a clip")} · ${view.missing.length} / ${view.events.length}`}
           </p>
+          {view.sequence_gaps.length > 0 && (
+            <p>
+              {t(
+                "Номера событий, которых нет на сервере (причина неизвестна)",
+                "Серверде жоқ оқиға нөмірлері (себебі белгісіз)",
+                "Event numbers missing on the server (cause unknown)",
+              )}{" "}
+              · {view.sequence_gaps.map((g) => (g.first === g.last ? g.first : `${g.first}–${g.last}`)).join(", ")}
+            </p>
+          )}
           {view.questions.map((q) => (
             <p key={q}>
               <b>{questions[q] ?? q}</b>
@@ -140,15 +198,18 @@ export function ProctorAssist({ sessionId }: { sessionId: string }) {
           ))}
           {view.incidents.map((i) => (
             <p key={i.id}>
-              {t("Инцидент", "Оқиға", "Incident")} {i.id} · {i.decisions.join(" → ") || "—"}{" "}
+              {t("Инцидент", "Оқиға", "Incident")} {i.id} · {status(i.status)} ·{" "}
+              {i.decisions.map(status).join(" → ") || "—"}{" "}
+              {i.decided_at && new Date(i.decided_at).toLocaleString()}{" "}
               {i.uncertain && <b>{t("Решения расходятся", "Шешімдер әртүрлі", "Conflicting decisions")}</b>}
             </p>
           ))}
           <ol>
             {view.events.map((e) => (
               <li key={e.event_id}>
-                <b>{e.kind}</b> · {new Date(e.start).toLocaleString()} –{" "}
-                {e.end ? new Date(e.end).toLocaleTimeString() : "…"} · {e.evidence}{" "}
+                <b>{text(`proctoring.eventType.${e.kind}`, { defaultValue: e.kind })}</b>
+                {e.technical && <> ({t("техническое", "техникалық", "technical")})</>} · {new Date(e.start).toLocaleString()} –{" "}
+                {e.end ? new Date(e.end).toLocaleTimeString() : "…"} · {evidence[e.evidence] ?? e.evidence}{" "}
                 {e.evidence_ids.join(", ")}
                 <div>
                   <small>

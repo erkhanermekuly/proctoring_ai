@@ -91,15 +91,16 @@ ALLOWED = {
 }
 
 
-def drive(client, student_tokens, out, scenario, staff_code=None):
-    """Runs the scenario; returns the browser's own record and what reached the API."""
+def drive(client, tokens, out, scenario, staff_code=None, script="local-session.cjs"):
+    """Runs the scenario as the user of ``tokens``; returns the browser's own record and what
+    reached the API."""
     pictures = ROOT / "tests/e2e/fixtures-data"
     image = os.environ["PHD_BROWSER"]
     assert not image.startswith("-")
     mounts = {
         os.environ["PHD_DIST"]: "/dist:ro",
         os.environ["PHD_MODULES"]: "/work/node_modules:ro",
-        str(ROOT / "tests/e2e/scripts/local-session.cjs"): "/work/run.cjs:ro",
+        str(ROOT / "tests/e2e/scripts" / script): "/work/run.cjs:ro",
         str(pictures / "face.jpg"): "/work/face.jpg:ro",
         str(pictures / "phone1.jpg"): "/work/phone.jpg:ro",
         str(out): "/out",
@@ -138,7 +139,7 @@ def drive(client, student_tokens, out, scenario, staff_code=None):
                 response = client.request(
                     message["method"],
                     message["path"],
-                    headers={**message["headers"], **bearer(student_tokens)},
+                    headers={**message["headers"], **bearer(tokens)},
                     content=body or None,
                 )
                 reply = dict(

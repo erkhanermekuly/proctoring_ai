@@ -353,6 +353,7 @@
       "identity.reviewed": "Решение по проверке личности",
       "identity.confirmed_locally": "Личность подтверждена на устройстве студента",
       "identity.confirmed_in_person": "Личность подтверждена очно сотрудником",
+      "identity.document_rechecked": "Сотрудник повторно сверил документ во время экзамена",
       "identity.hybrid_verified": "Личность подтверждена сервером (1:1), попытка допущена",
       "identity.hybrid_attempt": "Серверная проверка личности без допуска",
       "identity.reference_registered": "Сотрудник зарегистрировал эталон лица студента",

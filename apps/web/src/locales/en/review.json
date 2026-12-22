@@ -47,6 +47,8 @@
       "noSelection": "Choose an event in the list below the recording.",
       "noClip": "There is no recording for this event",
       "noClipHint": "Video clips are kept only when the exam policy enables event recording and the student's browser managed to upload them.",
+      "notRequired": "Video is not required by the policy",
+      "notRequiredHint": "In this profile the camera is processed on the student's device and no video is sent to the server. A missing recording is not a gap.",
       "clipPending": "The clip is still uploading from the student's device.",
       "chip": "{{lane}} · {{time}}",
       "clipsLabel": "Recording clips of the event",

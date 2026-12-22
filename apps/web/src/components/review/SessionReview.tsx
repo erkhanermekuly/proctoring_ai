@@ -10,8 +10,10 @@ import { describeError } from "../../lib/errors";
 import { formatNumber, initials } from "../../lib/format";
 import { useNavigation } from "../../lib/navigation";
 import { PERMISSIONS } from "../../lib/permissions";
+import { isLocalProfile } from "../../proctoring/sessionPolicy";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
+import { identityLines } from "../monitoring/identitySource";
 import { OPEN_SESSION_STATUSES } from "../monitoring/proctoringMode";
 import { usePolling } from "../monitoring/usePolling";
 import { EventList } from "./EventList";
@@ -62,8 +64,9 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
 
   const detail = data.data?.detail ?? null;
   const open = detail ? OPEN_SESSION_STATUSES.has(detail.session_status) : false;
-  // Прямой эфир: попытка идёт, у проверяющего есть право управлять ею, режим — не «Проверка по записи».
-  const liveAvailable = Boolean(detail && canControl && LIVE_STATUSES.has(detail.session_status) && detail.proctoring_mode !== "RECORDED_REVIEW");
+  // Прямой эфир: попытка идёт, у проверяющего есть право управлять ею, режим — не «Проверка по
+  // записи», а профиль допускает видео (в LOCAL_ONLY и HYBRID_IDENTITY его на сервере нет).
+  const liveAvailable = Boolean(detail && canControl && LIVE_STATUSES.has(detail.session_status) && detail.proctoring_mode !== "RECORDED_REVIEW" && !isLocalProfile(detail.processing_profile));
   const showLive = liveAvailable && playerMode === "live";
   // Студент видит, что проверяющий открыл его попытку (heartbeat, пока экран открыт).
   useProctorPresence(sessionId, open);
@@ -184,6 +187,11 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
             )}
           </div>
           <p className="review-info">{info.join(" · ")}</p>
+          {identityLines(t, detail.identity, i18n.language).map((line) => (
+            <p key={line} className="review-info">
+              {line}
+            </p>
+          ))}
         </div>
         <div className="review-actions">
           <button type="button" className="secondary" onClick={() => void exportProtocol()} disabled={exporting}>
@@ -223,7 +231,7 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
                 onSelectIncident={select}
               />
             ) : (
-              <ReviewPlayer sessionId={sessionId} incident={selected} clip={clip} origin={origin} />
+              <ReviewPlayer sessionId={sessionId} incident={selected} clip={clip} origin={origin} noMedia={isLocalProfile(detail.processing_profile)} />
             )}
           </div>
           <EventList

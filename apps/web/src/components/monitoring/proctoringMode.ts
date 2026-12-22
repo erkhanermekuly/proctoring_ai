@@ -50,3 +50,8 @@ export function awaitingLocalIdentity<T extends Pick<MonitorSession, "status" | 
 export function awaitingFaceReference<T extends Pick<MonitorSession, "status" | "processing_profile">>(sessions: readonly T[]): T[] {
   return awaitingLocalIdentity(sessions).filter((session) => session.processing_profile === "HYBRID_IDENTITY");
 }
+
+/** Идущие попытки HYBRID_IDENTITY, где сверка на устройстве прервалась и нужен документ. */
+export function awaitingDocumentRecheck<T extends Pick<MonitorSession, "identity_recheck_needed">>(sessions: readonly T[]): T[] {
+  return sessions.filter((session) => session.identity_recheck_needed === true);
+}

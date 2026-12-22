@@ -52,6 +52,20 @@
       "VERIFIED": "verified",
       "REJECTED": "new photo needed"
     },
+    "identitySource": {
+      "SERVER_VERIFIED": "confirmed by the server (1:1 comparison with the reference)",
+      "LOCAL_DEVICE_VERIFIED": "confirmed on the enrolled device (the server did not compare the face)",
+      "IN_PERSON_VERIFIED": "confirmed by a staff member in person by ID",
+      "REVIEWER_VERIFIED": "confirmed by a reviewer from the photo",
+      "REJECTED": "photo rejected by a reviewer",
+      "MANUAL_REVIEW": "waiting for a staff decision",
+      "UNAVAILABLE": "no confirmation"
+    },
+    "identityLine": {
+      "source": "Identity: {{source}}",
+      "lost": "The on-device face check was interrupted on {{date}} and the ID has not been checked since. This is a technical uncertainty, not a violation.",
+      "rechecked": "ID checked again by a staff member: {{date}}"
+    },
     "identityCheckStatus": {
       "CAPTURED": "Awaiting decision",
       "VERIFIED": "Verified",

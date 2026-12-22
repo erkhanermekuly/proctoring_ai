@@ -133,3 +133,12 @@ export function confirmInPerson(sessionId: string, profile: string | null | unde
     signal: requestSignal(),
   });
 }
+
+/** HYBRID_IDENTITY во время экзамена: сотрудник повторно сверил документ. Допуск не меняется. */
+export function recheckDocument(sessionId: string): Promise<{ rechecked_at: string }> {
+  return api<{ rechecked_at: string }>(`/sessions/${sessionId}/identity-hybrid/recheck`, {
+    method: "POST",
+    body: JSON.stringify({ document_checked: true }),
+    signal: requestSignal(),
+  });
+}

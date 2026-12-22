@@ -288,6 +288,11 @@ export interface MonitoredSession {
   sensors?: MonitoredSensors | null;
   sensor_updated_at?: string | null;
   identity_status?: IdentityStatus | string | null;
+  /** Кто подтвердил личность (monitoring.identitySource) и когда. */
+  identity_source?: string | null;
+  identity_verified_at?: string | null;
+  /** HYBRID_IDENTITY: сверка на устройстве прервалась, сотруднику нужно сверить документ. */
+  identity_recheck_needed?: boolean;
   termination_reason?: string | null;
   /** Proctoring mode from the session's policy snapshot (MANUAL, HYBRID, FULL_AI, RECORDED_REVIEW). */
   proctoring_mode?: ProctoringMode | string | null;
@@ -406,8 +411,10 @@ export interface SessionReport {
   exam_title?: string | null;
   attempt_number?: number | null;
   grading_status?: string | null;
-  /** Latest identity capture: PENDING | CAPTURED | VERIFIED | REJECTED; null — none. */
+  /** Identity outcome in any profile: CAPTURED | VERIFIED | REJECTED; null — none. */
   identity_status?: string | null;
+  identity_source?: string | null;
+  identity_verified_at?: string | null;
   termination_reason?: string | null;
   terminated_by_name?: string | null;
 }

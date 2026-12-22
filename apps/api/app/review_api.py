@@ -29,6 +29,7 @@ from app.db import get_db
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.event_catalog import EVENT_TYPES
+from app.identity_sources import IdentitySummary, identity_summary
 from app.incidents import severity_rank
 from app.models import (
     Exam,
@@ -43,6 +44,7 @@ from app.models import (
     Severity,
     User,
 )
+from app.processing_policy import attempt_profile
 from app.proctoring_mode import session_mode
 from app.reports_api import csv_safe
 from app.schemas import UserGroupRef
@@ -143,6 +145,9 @@ class ReviewSessionDetail(ReviewSessionRow):
     score_earned: float | None
     score_possible: float | None
     decisions: list[ReviewDecision] = Field(default_factory=list)
+    # Замороженный профиль: в локальных профилях записи не бывает, её отсутствие — не пропуск.
+    processing_profile: str
+    identity: IdentitySummary
 
 
 def academic(incident: Any = ProctoringIncident) -> ColumnElement[bool]:
@@ -440,6 +445,8 @@ async def review_session(
             else None
         ),
         decisions=await latest_decisions(db, [item.id for item in incidents]),
+        processing_profile=attempt_profile(session),
+        identity=await identity_summary(db, session),
     )
 
 

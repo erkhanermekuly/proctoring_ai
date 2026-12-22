@@ -5,6 +5,7 @@ import type { Evidence, Incident } from "../../lib/types";
 import type { SessionEvent } from "../../lib/types/proctoring";
 import { uuid } from "../../lib/uuid";
 import { requestSignal } from "../../proctoring/net";
+import type { IdentitySummary } from "../monitoring/identitySource";
 import { fetchPage, fetchSessionEvents, type Page } from "../monitoring/monitoringApi";
 
 export type ReviewBucket = "needs_review" | "inconclusive" | "escalated" | "resolved" | "all";
@@ -63,6 +64,8 @@ export interface ReviewSessionDetail extends ReviewSessionRow {
   score_earned: number | null;
   score_possible: number | null;
   decisions: ReviewDecision[];
+  processing_profile: string;
+  identity: IdentitySummary;
 }
 
 export interface ReviewQueueFilters {

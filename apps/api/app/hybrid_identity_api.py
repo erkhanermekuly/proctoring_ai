@@ -17,6 +17,8 @@
   итоги, причины и версии, без изображений и признаков.
 - ``POST /sessions/{id}/identity-hybrid/in-person`` (``identity.review``) — сотрудник
   подтвердил личность очно или по утверждённой ручной процедуре; самоподтверждение запрещено.
+- ``POST /sessions/{id}/identity-hybrid/recheck`` (``identity.review``) — сотрудник повторно
+  сверил документ во время экзамена, когда сверка на устройстве прервалась. Это не допуск.
 
 Итоги: ``VERIFIED`` (допуск), ``RETRY`` (переснять в пределах лимита), ``MANUAL_REVIEW``
 (решает сотрудник), ``UNAVAILABLE`` (серверная проверка невозможна — решает сотрудник). Отказ
@@ -53,7 +55,9 @@ from app.face_engine import (
 )
 from app.face_pad import ATTACK, LIVE, PadEngine, assess_presentation, get_pad_engine
 from app.identity_baseline import probe_slots
+from app.identity_sources import DOCUMENT_RECHECK
 from app.models import (
+    ACTIVE_SESSION_STATUSES,
     ExamSession,
     FaceReference,
     FaceReferenceStatus,
@@ -489,3 +493,57 @@ async def hybrid_in_person(
         confirmed_by=principal.user.id,
         request=request,
     )
+
+
+class DocumentRecheckResponse(BaseModel):
+    rechecked_at: datetime
+
+
+@router.post(
+    "/sessions/{session_id}/identity-hybrid/recheck", response_model=DocumentRecheckResponse
+)
+async def hybrid_document_recheck(
+    session_id: str,
+    payload: InPersonConfirm,
+    request: Request,
+    principal: Principal = Depends(require_permission("identity.review")),
+    db: AsyncSession = Depends(get_db),
+) -> DocumentRecheckResponse:
+    """Сотрудник во время экзамена лично сверил документ: сверка на устройстве прервалась.
+
+    Отметка не открывает медиа, не меняет допуск, риск, инциденты и статус попытки. Если за
+    компьютером другой человек, отметку не ставят, а создают ручной инцидент.
+    """
+    session = await authorize_session(db, principal, session_id, lock=True)
+    if attempt_profile(session) != HYBRID_IDENTITY:
+        raise policy_conflict(["PROCESSING_PROFILE"])
+    if session.status not in ACTIVE_SESSION_STATUSES:
+        raise api_error(
+            409, "SESSION_STATE_INVALID", "Attempt is not in progress", status=session.status
+        )
+    if session.student_id == principal.user.id:
+        raise api_error(403, "SELF_CONFIRMATION_FORBIDDEN", "Another employee must confirm")
+    now = utc_now()
+    db.add(
+        LocalIdentityConfirmation(
+            organization_id=session.organization_id,
+            session_id=session.id,
+            user_id=session.student_id,
+            method=DOCUMENT_RECHECK,
+            enrollment_id=None,
+            confirmed_by=principal.user.id,
+            created_at=now,
+        )
+    )
+    add_audit_log(
+        db,
+        request=request,
+        action="identity.document_rechecked",
+        object_type="exam_session",
+        object_id=session.id,
+        organization_id=session.organization_id,
+        actor_id=principal.user.id,
+        new_values={"method": DOCUMENT_RECHECK},
+    )
+    await db.commit()
+    return DocumentRecheckResponse(rechecked_at=now)

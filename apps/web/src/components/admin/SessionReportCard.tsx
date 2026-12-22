@@ -9,12 +9,13 @@ import { PERMISSIONS } from "../../lib/permissions";
 import type { SessionReport } from "../../lib/types";
 import { Alert } from "../Alert";
 import { useMounted } from "../authoring/useMounted";
+import { identitySourceText } from "../monitoring/identitySource";
 import { terminationReasonText } from "../monitoring/incidentText";
 import { TrustBadge } from "../results/TrustBadge";
 import { StatusBadge } from "../StatusBadge";
 import { ReopenSessionForm } from "./ReopenSessionForm";
 
-/** Незавершённая загрузка снимка (PENDING) и отсутствие снимка — «не пройдена». */
+/** Итога проверки нет — «не пройдена». */
 function identityKey(status: string | null | undefined): string {
   return status === "CAPTURED" || status === "VERIFIED" || status === "REJECTED" ? status : "NONE";
 }
@@ -116,7 +117,11 @@ export function SessionReportCard({ sessionId: chosen }: SessionReportCardProps)
             <dt>{t("reports.evidence")}</dt>
             <dd>{report.evidence_count}</dd>
             <dt>{t("reports.identity")}</dt>
-            <dd>{t(`monitoring.identityStatus.${identityKey(report.identity_status)}`)}</dd>
+            <dd>
+              {report.identity_source && report.identity_source !== "UNAVAILABLE"
+                ? identitySourceText(t, report.identity_source, report.identity_verified_at, i18n.language)
+                : t(`monitoring.identityStatus.${identityKey(report.identity_status)}`)}
+            </dd>
             {report.termination_reason && (
               <>
                 <dt>{t("reports.termination")}</dt>

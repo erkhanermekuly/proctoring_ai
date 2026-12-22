@@ -2363,6 +2363,20 @@
         "title": "DirectoryStudentsResult",
         "type": "object"
       },
+      "DocumentRecheckResponse": {
+        "properties": {
+          "rechecked_at": {
+            "format": "date-time",
+            "title": "Rechecked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rechecked_at"
+        ],
+        "title": "DocumentRecheckResponse",
+        "type": "object"
+      },
       "EffectivePolicyResponse": {
         "description": "Политика, на которой основаны правила экзамена (или организации), только для чтения.\n\n``source``: EXAM — версия выбрана в экзамене; ACTIVE — активная политика организации;\nDEFAULT — политики нет, действуют настройки по умолчанию. ``detectors`` — итоговые флаги\nполитики (в режиме MANUAL AI-детекторы выключены), как в snapshot сессии. ``exam_rules`` —\nсобственные правила экзамена (``exams.proctoring_json``), если он их задаёт: тогда попытка\nполучает их, а от политики — только срок хранения записей.",
         "properties": {
@@ -5904,6 +5918,81 @@
           "reviewed_at"
         ],
         "title": "IdentityStatusResponse",
+        "type": "object"
+      },
+      "IdentitySummary": {
+        "description": "Способ и время подтверждения личности, без биометрии и подробностей модели.",
+        "properties": {
+          "continuity_lost_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continuity Lost At"
+          },
+          "rechecked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rechecked At"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "SERVER_VERIFIED",
+              "LOCAL_DEVICE_VERIFIED",
+              "IN_PERSON_VERIFIED",
+              "REVIEWER_VERIFIED",
+              "REJECTED",
+              "MANUAL_REVIEW",
+              "UNAVAILABLE"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified At"
+          }
+        },
+        "required": [
+          "source",
+          "required"
+        ],
+        "title": "IdentitySummary",
         "type": "object"
       },
       "InPersonConfirm": {
@@ -10271,6 +10360,9 @@
             "title": "Groups",
             "type": "array"
           },
+          "identity": {
+            "$ref": "#/components/schemas/IdentitySummary"
+          },
           "last_incident_at": {
             "anyOf": [
               {
@@ -10286,6 +10378,10 @@
           "matched_incidents": {
             "title": "Matched Incidents",
             "type": "integer"
+          },
+          "processing_profile": {
+            "title": "Processing Profile",
+            "type": "string"
           },
           "proctoring_mode": {
             "title": "Proctoring Mode",
@@ -10436,7 +10532,9 @@
           "grading_status",
           "score_visible",
           "score_earned",
-          "score_possible"
+          "score_possible",
+          "processing_profile",
+          "identity"
         ],
         "title": "ReviewSessionDetail",
         "type": "object"
@@ -11214,6 +11312,22 @@
             "title": "Id",
             "type": "string"
           },
+          "identity_recheck_needed": {
+            "default": false,
+            "title": "Identity Recheck Needed",
+            "type": "boolean"
+          },
+          "identity_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Source"
+          },
           "identity_status": {
             "anyOf": [
               {
@@ -11224,6 +11338,18 @@
               }
             ],
             "title": "Identity Status"
+          },
+          "identity_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Verified At"
           },
           "last_event_at": {
             "anyOf": [
@@ -11489,6 +11615,17 @@
             "title": "Human Review Required",
             "type": "boolean"
           },
+          "identity_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Source"
+          },
           "identity_status": {
             "anyOf": [
               {
@@ -11499,6 +11636,18 @@
               }
             ],
             "title": "Identity Status"
+          },
+          "identity_verified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Verified At"
           },
           "incident_counts": {
             "additionalProperties": {
@@ -23100,6 +23249,64 @@
           }
         ],
         "summary": "Hybrid In Person",
+        "tags": [
+          "identity"
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}/identity-hybrid/recheck": {
+      "post": {
+        "description": "Сотрудник во время экзамена лично сверил документ: сверка на устройстве прервалась.\n\nОтметка не открывает медиа, не меняет допуск, риск, инциденты и статус попытки. Если за\nкомпьютером другой человек, отметку не ставят, а создают ручной инцидент.",
+        "operationId": "hybrid_document_recheck_api_v1_sessions__session_id__identity_hybrid_recheck_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InPersonConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentRecheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Hybrid Document Recheck",
         "tags": [
           "identity"
         ]

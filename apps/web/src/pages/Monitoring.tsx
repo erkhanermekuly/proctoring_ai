@@ -22,6 +22,7 @@ import {
   type LiveFilter,
   type LiveRow,
 } from "../components/monitoring/live/liveModel";
+import { DocumentRecheck } from "../components/monitoring/DocumentRecheck";
 import { InPersonIdentity } from "../components/monitoring/InPersonIdentity";
 import { fetchExamSessions } from "../components/monitoring/monitoringApi";
 import { distinctModes, modeLabel } from "../components/monitoring/proctoringMode";
@@ -224,6 +225,7 @@ export function Monitoring() {
               {!liveEnabled && <Alert tone="info">{t("live.wall.disabled")}</Alert>}
               {sessions.error !== null && <Alert tone="error">{describeError(sessions.error, t)}</Alert>}
               {canRegisterFace && <StaffFaceReference sessions={rows} />}
+              {canConfirmIdentity && <DocumentRecheck sessions={rows} onChanged={reloadSessions} />}
               {canConfirmIdentity && <InPersonIdentity sessions={rows} onChanged={reloadSessions} />}
               {totalSessions > rows.length && (
                 <p className="muted" role="note">
