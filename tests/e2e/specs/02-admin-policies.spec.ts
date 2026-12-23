@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { ApiClient, adminCredentials } from "../helpers/api";
 import { record } from "../helpers/findings";
-import { apiAs, ensureReady, ensureUser } from "../helpers/seed";
+import { apiAs, ensureUser } from "../helpers/seed";
 import { loadWorld, updateWorld } from "../helpers/state";
 import { softStep } from "../helpers/steps";
 import { EN, goTo, uiLogin, bodyText } from "../helpers/ui";
@@ -144,7 +144,8 @@ test.describe("02 — administrator: proctoring policies and integrations", () =
         w.notes.riskDefaults = defaults.weights;
       });
       // A teacher sets the weights in the rules of an own exam (exams.manage); a proctor does not.
-      const teacherView = await apiAs(await ensureReady("teacher")).get("/policies/risk-defaults");
+      // teacher2: the first sign-in of "teacher" is left to 03, in the UI.
+      const teacherView = await apiAs(await ensureUser("teacher2")).get("/policies/risk-defaults");
       expect.soft(teacherView.status, "risk defaults: policies.manage or exams.manage").toBe(200);
       const proctorView = await apiAs(await ensureUser("proctor")).get("/policies/risk-defaults");
       expect.soft(proctorView.status, "risk defaults without these rights").toBe(403);

@@ -71,7 +71,7 @@ test.describe("03 — accounts: first sign-in, MFA, account page", () => {
           }
           await expect(target.locator(".app-shell")).toBeVisible({ timeout: 30_000 });
           const labels = await navLabels(target);
-          if (key === "teacher") expect.soft(labels).toEqual(expect.arrayContaining([EN.nav.questions, EN.nav.exams, EN.nav.grading, EN.nav.monitoring]));
+          if (key === "teacher") expect.soft(labels).toEqual(expect.arrayContaining([EN.nav.exams, EN.nav.monitoring, EN.nav.reports]));
           else expect.soft(labels).toEqual(expect.arrayContaining([EN.nav.exam, EN.nav.results, EN.nav.account]));
           const temporary = await ApiClient.rawLogin(user.email, user.password);
           expect(temporary.status, "the temporary password stops working").toBe(401);
