@@ -345,7 +345,11 @@ class AuditLog(Base):
 class QuestionBank(Base):
     __tablename__ = "question_banks"
     __table_args__ = (
-        UniqueConstraint("organization_id", "name", name="uq_question_banks_org_name"),
+        # Имя уникально у автора: чужие банки преподаватель не видит, а личный банк
+        # «Вопросы экзаменов» с одним и тем же именем есть у каждого.
+        UniqueConstraint(
+            "organization_id", "created_by", "name", name="uq_question_banks_author_name"
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)

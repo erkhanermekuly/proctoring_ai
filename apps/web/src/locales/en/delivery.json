@@ -22,6 +22,7 @@
       "completed": "Finished: {{time}}",
       "resultValue": "result {{earned}} of {{possible}}",
       "resultPending": "the result will appear after review",
+      "resultAwaitingProctor": "the score will appear after the proctor's decision",
       "resultHidden": "the result is not published",
       "extraTime": "+{{count}} min extra time",
       "reason": {
@@ -176,7 +177,9 @@
       "scoreValue": "{{earned}} of {{possible}}",
       "scorePreliminary": "{{earned}} of {{possible}} — preliminary: some answers are being reviewed by the teacher",
       "pending": "The result will appear after review",
-      "hidden": "Results for this exam are not published"
+      "hidden": "Results for this exam are not published",
+      "awaitingProctor": "During the exam, proctoring marked episodes that a proctor has to check. The score will appear in “My results” after the proctor's decision.",
+      "awaitingProctorShort": "The score will appear after the proctor's decision"
     },
     "grading": {
       "PENDING_MANUAL": "Awaiting grading by the teacher",

@@ -275,7 +275,7 @@ export interface ManualGradeResult {
   score_possible: number | null;
 }
 
-export type VisibilityState = "NOT_FINISHED" | "HIDDEN" | "AWAITING_GRADING" | "PRELIMINARY" | "FINAL";
+export type VisibilityState = "NOT_FINISHED" | "HIDDEN" | "AWAITING_PROCTOR" | "AWAITING_GRADING" | "PRELIMINARY" | "FINAL";
 
 export interface MyResult {
   session_id: string;

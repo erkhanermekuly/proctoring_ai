@@ -99,6 +99,9 @@ async def change_password(
     # прежние сеансы завершены — повторно его не спрашиваем. В остальных случаях текущий пароль
     # обязателен (защита от смены пароля из перехваченного сеанса).
     forced = bool(user.must_change_password) and payload.current_password is None
+    # Очередь хеширования — без соединения с БД (см. auth_api.login): группа, впервые вошедшая
+    # с временными паролями, меняет их одновременно.
+    await db.commit()
     if not forced and (
         payload.current_password is None
         or not await verify_password_async(payload.current_password, user.password_hash)

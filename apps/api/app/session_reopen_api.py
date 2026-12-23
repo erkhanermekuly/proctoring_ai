@@ -53,6 +53,14 @@ async def reopen_session(
             "Only a completed or terminated attempt can be reopened",
             session_status=str(session.status),
         )
+    if session.started_at is None:
+        # Попытка закрыта до начала (окно экзамена прошло): возобновление обошло бы согласие,
+        # проверку системы и личности. Такому студенту выдают повторный доступ.
+        raise api_error(
+            409,
+            "SESSION_NEVER_STARTED",
+            "The student never started this attempt; grant repeated access instead",
+        )
     # Завершение человеком (проктор, комиссия — за нарушение) — решение надзора: отменить его
     # может сам завершивший или тот, кто решает апелляции, но не преподаватель экзамена.
     if (

@@ -4,8 +4,11 @@ import csv
 import io
 
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.timeutils import utc_now
 from tests.conftest import bearer, login
+from tests.helpers_delivery import set_exam
 from tests.helpers_exams import (
     correct_value,
     make_bank,
@@ -64,7 +67,10 @@ def test_my_results_follow_visibility_rules(
 
 
 def test_student_review_follows_visibility_rules(
-    client: TestClient, teacher_tokens: dict[str, str], student_tokens: dict[str, str]
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    student_tokens: dict[str, str],
+    session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     """Разбор своих ответов: верно/неверно, баллы и правильный ответ — по правилам видимости."""
     bank_id = make_bank(client, teacher_tokens)
@@ -83,6 +89,8 @@ def test_student_review_follows_visibility_rules(
         sessions[visibility] = run_attempt(
             client, teacher_tokens, student_tokens, exam["id"], "student-a", answers
         )
+        # Экзамен закончился: до этого правильные ответы скрыты (test_score_release).
+        set_exam(session_factory, exam["id"], ends_at=utc_now())
     student = bearer(student_tokens)
 
     review = client.get(f"/api/v1/me/sessions/{sessions['IMMEDIATE']}/review", headers=student)

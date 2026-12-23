@@ -6709,6 +6709,11 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
+          },
           "grading_status": {
             "anyOf": [
               {
@@ -8396,6 +8401,7 @@
             "enum": [
               "NOT_FINISHED",
               "HIDDEN",
+              "AWAITING_PROCTOR",
               "AWAITING_GRADING",
               "PRELIMINARY",
               "FINAL"
@@ -10431,6 +10437,11 @@
             ],
             "title": "Risk Score"
           },
+          "score_awaits_review": {
+            "default": false,
+            "title": "Score Awaits Review",
+            "type": "boolean"
+          },
           "score_earned": {
             "anyOf": [
               {
@@ -11001,6 +11012,11 @@
           "attempt_number": {
             "title": "Attempt Number",
             "type": "integer"
+          },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
           },
           "config_hash": {
             "anyOf": [
@@ -11829,6 +11845,11 @@
           "attempt_number": {
             "title": "Attempt Number",
             "type": "integer"
+          },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
           },
           "config_hash": {
             "anyOf": [
@@ -12881,6 +12902,22 @@
       },
       "StudentReviewResponse": {
         "properties": {
+          "answers_visible": {
+            "title": "Answers Visible",
+            "type": "boolean"
+          },
+          "answers_visible_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers Visible After"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/StudentReviewItem"
@@ -12894,6 +12931,7 @@
         },
         "required": [
           "result",
+          "answers_visible",
           "items"
         ],
         "title": "StudentReviewResponse",
@@ -13475,7 +13513,6 @@
             "type": "string"
           },
           "email": {
-            "format": "email",
             "title": "Email",
             "type": "string"
           },
@@ -19538,7 +19575,7 @@
     },
     "/api/v1/me/sessions/{session_id}/review": {
       "get": {
-        "description": "Разбор своей попытки: какие ответы верны, какие нет, баллы и правильные ответы.\n\nДоступен по тем же правилам, что и балл (``results_visible_to_student``): HIDDEN — никогда,\nAFTER_GRADING — после ручной проверки, IMMEDIATE — сразу после сдачи (ответы без ручной\nоценки помечены «ждёт проверки»). Иначе 409 ``RESULTS_NOT_AVAILABLE`` с ``visibility_state``.",
+        "description": "Разбор своей попытки. Доступен по тем же правилам, что и балл\n(``results_visible_to_student``), иначе 409 ``RESULTS_NOT_AVAILABLE`` с\n``visibility_state``.\n\nПравильные ответы, отметки «верно/неверно» и баллы по вопросам — после окончания экзамена\nдля всех (``answers_visible``); до этого студент видит вопросы и свои ответы.",
         "operationId": "my_session_review_api_v1_me_sessions__session_id__review_get",
         "parameters": [
           {

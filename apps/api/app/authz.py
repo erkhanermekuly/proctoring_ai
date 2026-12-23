@@ -34,6 +34,10 @@ from app.models import (
 )
 
 OVERSEE_PERMISSION = "exams.oversee"
+# Блокировка нужна ради текущего состояния строки. Без populate_existing SQLAlchemy вернул бы
+# объект, прочитанный этим же запросом до блокировки: завершённая тем временем попытка
+# выглядела бы незавершённой.
+LOCKED_READ = {"populate_existing": True}
 
 
 NOT_FOUND_CODES = {
@@ -143,7 +147,7 @@ async def authorize_exam(
         else raiseload(Exam.questions)
     )
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(**LOCKED_READ)
     exam = await db.scalar(statement)
     if exam is None:
         raise not_found("Exam not found")
@@ -175,7 +179,7 @@ async def authorize_session(
         )
     )
     if lock:
-        statement = statement.with_for_update(of=ExamSession)
+        statement = statement.with_for_update(of=ExamSession).execution_options(**LOCKED_READ)
     session = await db.scalar(statement)
     if session is None:
         raise not_found("Session not found")
@@ -200,7 +204,9 @@ async def authorize_incident(
         )
     )
     if lock:
-        statement = statement.with_for_update(of=ProctoringIncident)
+        statement = statement.with_for_update(of=ProctoringIncident).execution_options(
+            **LOCKED_READ
+        )
     incident = await db.scalar(statement)
     if incident is None:
         raise not_found("Incident not found")
@@ -217,7 +223,7 @@ async def owned_session(
         ExamSession.student_id == principal.user.id,
     )
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(**LOCKED_READ)
     session = await db.scalar(statement)
     if session is None:
         raise not_found("Session not found")
@@ -250,7 +256,7 @@ async def authorize_bank(
         QuestionBank.id == bank_id, accessible_bank_filter(principal)
     )
     if lock:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(**LOCKED_READ)
     bank = await db.scalar(statement)
     if bank is None:
         raise bank_not_found()
@@ -267,7 +273,7 @@ async def authorize_question(
         .where(Question.id == question_id, accessible_bank_filter(principal))
     )
     if lock:
-        statement = statement.with_for_update(of=Question)
+        statement = statement.with_for_update(of=Question).execution_options(**LOCKED_READ)
     question = await db.scalar(statement)
     if question is None:
         raise question_not_found()

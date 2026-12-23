@@ -93,6 +93,7 @@ export interface LastSession {
   score_earned: number | null;
   score_possible: number | null;
   grading_status: string | null;
+  awaiting_proctor_review?: boolean;
 }
 
 export type StartBlockedReason = "SESSION_OPEN" | "NO_ATTEMPTS_LEFT" | "NOT_STARTED" | "WINDOW_CLOSED";

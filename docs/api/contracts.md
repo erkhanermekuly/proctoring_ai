@@ -220,7 +220,9 @@ TEACHER-сотрудник или надзор; PROCTOR-сотрудник — �
   управление экзаменом; сотрудник-проктор — 403) → `LifecycleResponse {status: IN_PROGRESS,
   server_time, server_deadline}`. Только последняя попытка назначения в COMPLETED/TERMINATED и без
   другой незавершённой (иначе 409 `SESSION_NOT_REOPENABLE`; при более новой попытке —
-  `reason: NEWER_ATTEMPT`). `server_deadline = now + minutes` (окном экзамена не ограничен); время
+  `reason: NEWER_ATTEMPT`). Попытку, которую студент не начал (`started_at = null`: не принято
+  согласие, не подтверждена личность), возобновить нельзя — 409 `SESSION_NEVER_STARTED`: иначе
+  она стала бы идущей в обход этих шагов; студенту дают ещё одну попытку. `server_deadline = now + minutes` (окном экзамена не ограничен); время
   сдачи, баллы, `grading_status`, `terminated_by`, `termination_reason` очищаются; аудит
   `session.reopened` с прежними и новыми значениями и обоснованием; WS `session.status` обоим
   каналам. При следующей сдаче попытка оценивается заново, ручные оценки выставляются повторно.
@@ -425,7 +427,9 @@ RECORDED_REVIEW → детекторы как настроено, живого �
 `policy_snapshot` при создании сессии содержит прежние поля + `detectors` (итоговые, с учётом
 mode и приспособлений), `require_fullscreen`, `allow_copy_paste`, `retention_days`,
 `extra_time_minutes`, `results_visibility`, `policy_id/policy_version`, `rules_source` (`EXAM` —
-правила экзамена, `POLICY` — версия политики, `DEFAULT` — политики нет).
+правила экзамена, `POLICY` — версия политики, `DEFAULT` — политики нет), `score_after_review`
+(`true` — балл ждёт решения проктора; у попыток, созданных до этого правила, ключа нет, и уже
+показанный балл не скрывается).
 `GET /sessions/{id}` отдаёт `proctoring: {mode, detectors, require_fullscreen, allow_copy_paste,
 offline_action}`,
 `extra_time_minutes`, `exam.allowed_materials`, `exam.results_visibility`.
@@ -435,6 +439,15 @@ offline_action}`,
 `grading_status = GRADED`; `IMMEDIATE` — сразу после сдачи (предварительный, если есть ручная
 проверка). Фильтрация выполняется на сервере во всех ответах для студента
 (`score_earned/score_possible = null`).
+
+**Балл и прокторинг** (`score_release.py`). Если у завершённой попытки есть нетехнический инцидент
+в `NEEDS_REVIEW` или `INCONCLUSIVE`, балл студенту не отдаётся, а `SessionResponse` и
+`last_session` в `GET /me/assignments` содержат `awaiting_proctor_review: true`. Балл открывается,
+когда по каждому такому инциденту принято решение `CONFIRMED` или `REJECTED`; само решение балл
+не меняет. Технические инциденты (`CAMERA_LOST`, `NETWORK_LOST` и другие) балл не задерживают. При
+`HIDDEN` признак всегда `false`. `GET /review/sessions/{id}` отдаёт проверяющему
+`score_awaits_review`. Выгрузка в LMS от этого правила не зависит: балл и число инцидентов
+уходят сразу.
 
 ### WebSocket (дополнения)
 Первое сообщение — объект `{"type":"auth","access_token"}`; иное (не объект, бинарный кадр,
@@ -619,7 +632,8 @@ Redis, сервер повышает `token_version` (logout на всех ус�
 модель `ApiErrorResponse`).
 
 **Область доступа.** Банк вопросов видят и изменяют его автор и надзорные роли
-(`exams.oversee`); остальным — 404 `QUESTION_BANK_NOT_FOUND` / `QUESTION_NOT_FOUND`, поэтому
+(`exams.oversee`); остальным — 404 `QUESTION_BANK_NOT_FOUND` / `QUESTION_NOT_FOUND`. Название банка
+уникально у одного автора: у разных преподавателей банки могут называться одинаково, поэтому
 правильные ответы (`correct_answer_json`) никому другому не отдаются. В экзамен добавляются
 только активные вопросы доступных банков (422 `QUESTIONS_UNAVAILABLE`). Управлять экзаменом
 (изменять, публиковать, архивировать, назначать, менять сотрудников, оценивать, смотреть
@@ -737,14 +751,19 @@ MATCHING/ORDERING), `OPTION_EMPTY`, `OPTION_DUPLICATE`, `OPTIONS_NOT_ALLOWED` (�
 - Результаты студента: `GET /me/results` (`sessions.self`) → `[{session_id, exam_id,
   exam_title, attempt_number, status, started_at, submitted_at, grading_status,
   results_visibility, score_visible, visibility_state: NOT_FINISHED|HIDDEN|AWAITING_GRADING|
-  PRELIMINARY|FINAL, score_earned, score_possible}]`; баллы — через
+  AWAITING_PROCTOR|PRELIMINARY|FINAL, score_earned, score_possible}]`; баллы — через
   `session_rules.student_scores`. Разбор своей попытки: `GET /me/sessions/{id}/review`
   (`sessions.self`, только своя сессия → иначе 404) → `{result: <элемент /me/results>, items:
   [{question_id, number, question_type, prompt, content_json, options, correct_answer,
   max_points, manual, answered, value, is_correct, awarded_points, requires_manual_grading,
-  file, attachments}]}` — те же данные, что у проверяющего (`grading_view.session_grading`),
-  без `grader_comment`/`graded_by`; доступен, только когда виден балл
-  (`results_visible_to_student`), иначе 409 `RESULTS_NOT_AVAILABLE {visibility_state}`.
+  file, attachments}], answers_visible, answers_visible_after}` — те же данные, что у
+  проверяющего (`grading_view.session_grading`), без `grader_comment`/`graded_by`; доступен,
+  только когда виден балл (`results_visible_to_student`), иначе 409 `RESULTS_NOT_AVAILABLE
+  {visibility_state}`. Правильные ответы открываются, когда экзамен закончился для всех: прошли
+  `ends_at` и все `access_until` назначений и ни одна попытка не идёт. До этого `answers_visible:
+  false`, `correct_answer`, `is_correct` и `awarded_points` = `null` (отметка «неверно» сама
+  раскрывает ответ), варианты ORDERING и MATCHING перемешаны. `answers_visible_after` — самое
+  раннее время открытия или `null`, если окно закрылось, но кто-то ещё пишет.
 - Отчёты (`reports.read` + управление экзаменом; просмотр аудируется): `GET
   /reports/sessions/{id}` → `SessionReportResponse` (+ `student_name, student_email,
   exam_title, attempt_number, grading_status`; `risk_score: null` — оценки риска нет);

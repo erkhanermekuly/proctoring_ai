@@ -2,8 +2,11 @@
 
 Балл отдаётся только если ``session_rules.results_visible_to_student`` разрешает его
 показать (HIDDEN — никогда, AFTER_GRADING — после ручной проверки, IMMEDIATE — сразу,
-предварительно при незавершённой ручной проверке). Фильтр выполняется на сервере.
+предварительно при незавершённой ручной проверке) и по попытке не осталось эпизодов
+прокторинга без решения (``score_release``). Фильтр выполняется на сервере.
 """
+
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
@@ -12,62 +15,47 @@ from sqlalchemy.orm import raiseload
 
 from app.authz import owned_session
 from app.db import get_db
-from app.delivery_view import STUDENT_CONTENT_KEYS
+from app.delivery_view import ALWAYS_SHUFFLED_TYPES, STUDENT_CONTENT_KEYS
 from app.dependencies import Principal, require_permission
 from app.errors import api_error
 from app.grading_view import session_grading
 from app.models import (
-    OPEN_SESSION_STATUSES,
     Exam,
-    ExamAssignment,
     ExamSession,
     GradingStatus,
     ResultsVisibility,
 )
 from app.schemas_exams import error_responses
 from app.schemas_results import (
+    GradingItem,
     MyResultResponse,
     StudentReviewItem,
     StudentReviewResponse,
     VisibilityState,
 )
+from app.score_release import answers_visibility, awaiting_review, is_awaiting_review
 from app.session_rules import (
     FINISHED_SESSION_STATUSES,
-    attempt_limit,
     results_visibility,
     results_visible_to_student,
+    shuffle_digest,
     student_scores,
-    window_end,
 )
-from app.timeutils import utc_now
 
 router = APIRouter(tags=["results"])
+# Цели сопоставления студент видел в вопросе вместе с номерами; без них его ответ не прочитать.
+OWN_ANSWER_CONTENT_KEYS = STUDENT_CONTENT_KEYS | {"targets"}
 
 
-async def may_attempt_again(db: AsyncSession, session: ExamSession, exam: Exam | None) -> bool:
-    """У студента есть открытая попытка или ещё можно начать новую (лимит и окно)."""
-    if exam is None:
-        return False
-    assignment = (
-        await db.get(ExamAssignment, session.assignment_id) if session.assignment_id else None
-    )
-    statuses = list(
-        await db.scalars(
-            select(ExamSession.status).where(ExamSession.assignment_id == session.assignment_id)
-        )
-    )
-    if any(item in OPEN_SESSION_STATUSES for item in statuses):
-        return True
-    return len(statuses) < attempt_limit(exam, assignment) and window_end(exam, assignment) > (
-        utc_now()
-    )
-
-
-def visibility_state(session: ExamSession, visible: bool) -> VisibilityState:
+def visibility_state(
+    session: ExamSession, visible: bool, *, awaiting_review: bool
+) -> VisibilityState:
     if session.status not in FINISHED_SESSION_STATUSES:
         return "NOT_FINISHED"
     if results_visibility(session) == ResultsVisibility.HIDDEN:
         return "HIDDEN"
+    if awaiting_review:
+        return "AWAITING_PROCTOR"
     if not visible:
         return "AWAITING_GRADING"
     if session.grading_status == GradingStatus.GRADED:
@@ -92,13 +80,17 @@ async def my_results(
             .limit(500)
         )
     ).all()
-    return [result_response(session, title) for session, title in rows]
+    waiting = await awaiting_review(db, [session for session, _ in rows])
+    return [
+        result_response(session, title, awaiting_review=session.id in waiting)
+        for session, title in rows
+    ]
 
 
-def result_response(session: ExamSession, title: str) -> MyResultResponse:
-    visible = results_visible_to_student(session)
+def result_response(session: ExamSession, title: str, *, awaiting_review: bool) -> MyResultResponse:
+    visible = results_visible_to_student(session, awaiting_review=awaiting_review)
     # Единое правило видимости баллов для всех ответов студенту (F2b: session_rules).
-    earned, possible = student_scores(session)
+    earned, possible = student_scores(session, awaiting_review=awaiting_review)
     return MyResultResponse(
         session_id=session.id,
         exam_id=session.exam_id,
@@ -112,10 +104,47 @@ def result_response(session: ExamSession, title: str) -> MyResultResponse:
         ),
         results_visibility=results_visibility(session),
         score_visible=visible,
-        visibility_state=visibility_state(session, visible),
+        visibility_state=visibility_state(session, visible, awaiting_review=awaiting_review),
         score_earned=earned,
         score_possible=possible,
     )
+
+
+def own_answer_only(session: ExamSession, item: GradingItem) -> StudentReviewItem:
+    """Вопрос и ответ студента без ключа, пока экзамен идёт у других.
+
+    Отметка «верно» на своём ответе — тот же правильный ответ (а «неверно» в вопросе
+    «верно/неверно» — тем более), поэтому скрыты и отметки, и баллы по вопросам, и авторский
+    порядок вариантов (в вопросах на порядок и сопоставление он и есть ответ)."""
+    options = item.options
+    if item.question_type in ALWAYS_SHUFFLED_TYPES:
+        options = sorted(
+            options,
+            key=lambda option: shuffle_digest(
+                session.id, item.question_id, "options", str(option.id)
+            ),
+        )
+    content = item.content_json
+    return review_item(
+        item,
+        content_json=(
+            {key: value for key, value in content.items() if key in OWN_ANSWER_CONTENT_KEYS}
+            if content
+            else content
+        ),
+        options=[
+            option.model_copy(update={"position": index}) for index, option in enumerate(options)
+        ],
+        correct_answer=None,
+        is_correct=None,
+        awarded_points=None,
+    )
+
+
+def review_item(item: GradingItem, **hidden: Any) -> StudentReviewItem:
+    """Поля проверяющего (комментарий, кто оценил) студенту не передаются."""
+    values = {name: getattr(item, name) for name in StudentReviewItem.model_fields}
+    return StudentReviewItem(**{**values, **hidden})
 
 
 @router.get(
@@ -128,50 +157,33 @@ async def my_session_review(
     principal: Principal = Depends(require_permission("sessions.self")),
     db: AsyncSession = Depends(get_db),
 ) -> StudentReviewResponse:
-    """Разбор своей попытки: какие ответы верны, какие нет, баллы и правильные ответы.
+    """Разбор своей попытки. Доступен по тем же правилам, что и балл
+    (``results_visible_to_student``), иначе 409 ``RESULTS_NOT_AVAILABLE`` с
+    ``visibility_state``.
 
-    Доступен по тем же правилам, что и балл (``results_visible_to_student``): HIDDEN — никогда,
-    AFTER_GRADING — после ручной проверки, IMMEDIATE — сразу после сдачи (ответы без ручной
-    оценки помечены «ждёт проверки»). Иначе 409 ``RESULTS_NOT_AVAILABLE`` с ``visibility_state``.
+    Правильные ответы, отметки «верно/неверно» и баллы по вопросам — после окончания экзамена
+    для всех (``answers_visible``); до этого студент видит вопросы и свои ответы.
     """
     session = await owned_session(db, session_id, principal)
-    if not results_visible_to_student(session):
+    waiting = await is_awaiting_review(db, session)
+    if not results_visible_to_student(session, awaiting_review=waiting):
         raise api_error(
             409,
             "RESULTS_NOT_AVAILABLE",
             "Results are not available to the student yet",
-            visibility_state=visibility_state(session, False),
+            visibility_state=visibility_state(session, False, awaiting_review=waiting),
         )
     exam = await db.get(Exam, session.exam_id, options=[raiseload(Exam.questions)])
+    if exam is None:  # pragma: no cover - внешний ключ гарантирует наличие экзамена
+        raise api_error(404, "EXAM_NOT_FOUND", "Exam not found")
     grading = await session_grading(db, principal, session)
-    # Ключ ответов — только когда попыток больше не будет: иначе студент сдал бы пустую попытку,
-    # прочитал правильные ответы и набрал полный балл в следующей (или передал их другим).
-    withhold_key = await may_attempt_again(db, session, exam)
-    items = [
-        StudentReviewItem(
-            question_id=item.question_id,
-            number=item.number,
-            question_type=item.question_type,
-            prompt=item.prompt,
-            content_json=(
-                {k: v for k, v in item.content_json.items() if k in STUDENT_CONTENT_KEYS}
-                if withhold_key and item.content_json
-                else item.content_json
-            ),
-            options=item.options,
-            correct_answer=None if withhold_key else item.correct_answer,
-            max_points=item.max_points,
-            manual=item.manual,
-            answered=item.answered,
-            value=item.value,
-            is_correct=item.is_correct,
-            awarded_points=item.awarded_points,
-            requires_manual_grading=item.requires_manual_grading,
-            file=item.file,
-            attachments=item.attachments,
-        )
-        for item in grading.items
-    ]
+    answers_visible, visible_after = await answers_visibility(db, exam)
     return StudentReviewResponse(
-        result=result_response(session, exam.title if exam else ""), items=items
+        result=result_response(session, exam.title, awaiting_review=waiting),
+        items=[
+            review_item(item) if answers_visible else own_answer_only(session, item)
+            for item in grading.items
+        ],
+        answers_visible=answers_visible,
+        answers_visible_after=visible_after,
     )

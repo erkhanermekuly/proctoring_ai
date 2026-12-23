@@ -87,7 +87,10 @@ class SessionGradingResponse(BaseModel):
 
 # --- Результаты студента ---------------------------------------------------------------------
 
-VisibilityState = Literal["NOT_FINISHED", "HIDDEN", "AWAITING_GRADING", "PRELIMINARY", "FINAL"]
+# AWAITING_PROCTOR — есть эпизоды прокторинга без решения: балл появится после решения проктора.
+VisibilityState = Literal[
+    "NOT_FINISHED", "HIDDEN", "AWAITING_PROCTOR", "AWAITING_GRADING", "PRELIMINARY", "FINAL"
+]
 
 
 class MyResultResponse(BaseModel):
@@ -135,6 +138,11 @@ class StudentReviewItem(BaseModel):
 
 class StudentReviewResponse(BaseModel):
     result: MyResultResponse
+    # False — экзамен ещё идёт хотя бы у одного студента: правильные ответы, отметки
+    # «верно/неверно» и баллы по вопросам скрыты (null), общий балл — в result.
+    answers_visible: bool
+    # Раньше этого времени ответы не откроются; null — срок прошёл, но кто-то ещё сдаёт.
+    answers_visible_after: datetime | None = None
     items: list[StudentReviewItem]
 
 

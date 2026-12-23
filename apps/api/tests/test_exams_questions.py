@@ -263,3 +263,26 @@ def test_committee_cannot_manage_questions(
 ) -> None:
     committee = login(client, "committee-a@example.edu")
     assert client.get("/api/v1/question-banks", headers=bearer(committee)).status_code == 403
+
+
+def test_every_teacher_has_a_personal_bank_with_the_same_name(
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    other_teacher_tokens: dict[str, str],
+    admin_tokens: dict[str, str],
+) -> None:
+    """Вопросы, созданные внутри экзамена, лежат в личном банке с общим для всех названием."""
+    name = "Вопросы экзаменов"
+    banks = [make_bank(client, tokens, name) for tokens in (teacher_tokens, other_teacher_tokens)]
+    assert len(set(banks)) == 2
+    for tokens, own in zip((teacher_tokens, other_teacher_tokens), banks, strict=True):
+        listed = client.get("/api/v1/question-banks", headers=bearer(tokens)).json()
+        assert [bank["id"] for bank in listed if bank["name"] == name] == [own]
+        make_question(client, tokens, own, "TRUE_FALSE")
+    # У одного автора названия по-прежнему не повторяются.
+    again = client.post(
+        "/api/v1/question-banks", headers=bearer(teacher_tokens), json={"name": name}
+    )
+    assert again.status_code == 409
+    seen = client.get("/api/v1/question-banks", headers=bearer(admin_tokens)).json()
+    assert {bank["id"] for bank in seen if bank["name"] == name} == set(banks)

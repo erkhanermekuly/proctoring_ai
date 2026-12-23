@@ -216,9 +216,11 @@ async def link_to_directory(db: AsyncSession, request: Request, user: User) -> N
     создавшему запись, выдавать ей новый пароль (groups_api.may_take_over_account)."""
     temporary = user.must_change_password
     if temporary:
+        await db.commit()  # очередь хеширования — без соединения с БД (см. login)
+        password_hash = await unusable_password_hash()
         user.must_change_password = False
         user.temporary_password_expires_at = None
-        user.password_hash = await unusable_password_hash()
+        user.password_hash = password_hash
     linked = await db.scalar(
         select(AuditLog.id)
         .where(
@@ -272,12 +274,14 @@ async def directory_user(
                 "ask the administrator to create an account",
                 login=found.login or None,
             )
+        await db.commit()  # очередь хеширования — без соединения с БД (см. login)
+        password_hash = await unusable_password_hash()
         roles = await roles_for_codes(db, organization_id, [role_code])
         user = User(
             organization_id=organization_id,
             email=email,
             full_name=found.full_name,
-            password_hash=await unusable_password_hash(),
+            password_hash=password_hash,
             status=UserStatus.ACTIVE,
         )
         user.roles = roles
@@ -377,6 +381,10 @@ async def login(
         user = await db.scalar(
             select(User).where(User.organization_id == organization.id, User.email == login_value)
         )
+    # Проверка пароля ждёт очереди (PASSWORD_HASH_CONCURRENCY), а каталог может и зависнуть:
+    # соединение с БД на это время возвращается в пул, иначе массовый вход занимает его целиком
+    # и останавливает идущие экзамены.
+    await db.commit()
     password_ok = await verify_password_async(
         payload.password, user.password_hash if user else None
     )

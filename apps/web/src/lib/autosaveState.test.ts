@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { applySyncResult, markRetrying, markSyncing, mergeRestored, summarize, type Answers } from "./autosaveState";
+import {
+  applySyncResult,
+  markRetrying,
+  markSyncing,
+  mergeRestored,
+  resendBeforeSubmit,
+  summarize,
+  type Answers,
+  type FlushResult,
+} from "./autosaveState";
 import type { PendingAnswer } from "./examCore";
 
 const confirmed = (question_id: string, value: unknown, version: number) => ({
@@ -81,5 +90,21 @@ describe("autosave state", () => {
     expect(merged.q2.value).toBe("typed now");
     expect(merged.q3).toMatchObject({ sync: "conflict", conflict: { questionId: "q3", serverVersion: 4 } });
     expect(merged.q4).toMatchObject({ sync: "rejected", error: { code: "ANSWER_TOO_LARGE" } });
+  });
+});
+
+describe("automatic submit", () => {
+  const lost: FlushResult = { ok: false, pending: 1, conflicts: 0, rejected: 0, network: true };
+
+  it("resends answers that did not reach the server while the server still accepts them", () => {
+    expect(resendBeforeSubmit(lost, 10_000, 3_000, 1_000)).toBe(true);
+    // Срок приёма вышел: сдаём то, что сохранено.
+    expect(resendBeforeSubmit(lost, 10_000, 3_000, 7_000)).toBe(false);
+  });
+
+  it("submits at once when nothing is waiting for the network", () => {
+    expect(resendBeforeSubmit({ ...lost, network: false, pending: 0, ok: true }, 10_000, 3_000, 0)).toBe(false);
+    expect(resendBeforeSubmit({ ...lost, network: false, pending: 0, conflicts: 1 }, 10_000, 3_000, 0)).toBe(false);
+    expect(resendBeforeSubmit(null, 10_000, 3_000, 0)).toBe(false);
   });
 });

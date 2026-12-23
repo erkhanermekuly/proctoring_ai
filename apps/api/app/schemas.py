@@ -129,7 +129,9 @@ class UserResponse(BaseModel):
 
     id: str
     organization_id: str
-    email: EmailStr
+    # Не EmailStr: адрес уже сохранён, а служебные зоны (ключи LMS на .invalid, каталог AD на
+    # .local) проверку ввода не проходят и роняли весь список пользователей.
+    email: str
     full_name: str
     status: str
     roles: list[RoleResponse]
@@ -451,6 +453,8 @@ class SessionResponse(BaseModel):
     score_earned: float | None
     score_possible: float | None
     grading_status: str | None
+    # Балл появится после решения проктора по эпизодам попытки (app.score_release).
+    awaiting_proctor_review: bool = False
     created_at: datetime
 
 

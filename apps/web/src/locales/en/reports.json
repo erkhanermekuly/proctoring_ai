@@ -77,7 +77,8 @@
   },
   "errors": {
     "codes": {
-      "SESSION_NOT_REOPENABLE": "Only the student's latest finished attempt can be reopened, and only if there is no other unfinished attempt."
+      "SESSION_NOT_REOPENABLE": "Only the student's latest finished attempt can be reopened, and only if there is no other unfinished attempt.",
+      "SESSION_NEVER_STARTED": "The student never started this attempt, so it cannot be reopened. Choose “Give another attempt” in the exam assignments."
     }
   }
 }

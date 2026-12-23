@@ -270,11 +270,15 @@ def student_exam(exam: Exam, assignment: ExamAssignment | None = None) -> Studen
     )
 
 
-def student_session(session: ExamSession) -> SessionResponse:
+def student_session(session: ExamSession, *, awaiting_review: bool) -> SessionResponse:
     """Сессия для студента: баллы скрыты, пока их нельзя показывать (results_visibility)."""
-    earned, possible = student_scores(session)
+    earned, possible = student_scores(session, awaiting_review=awaiting_review)
     return SessionResponse.model_validate(session).model_copy(
-        update={"score_earned": earned, "score_possible": possible}
+        update={
+            "score_earned": earned,
+            "score_possible": possible,
+            "awaiting_proctor_review": awaiting_review,
+        }
     )
 
 
@@ -296,12 +300,15 @@ def start_blocked_reason(
     return None
 
 
-def last_session_summary(attempts: list[ExamSession]) -> LastSessionSummary | None:
+def last_session_summary(
+    attempts: list[ExamSession], awaiting_review: set[str]
+) -> LastSessionSummary | None:
     finished = [item for item in attempts if item.status in FINISHED_SESSION_STATUSES]
     if not finished:
         return None
     last = max(finished, key=lambda item: item.attempt_number)
-    earned, possible = student_scores(last)
+    waiting = last.id in awaiting_review
+    earned, possible = student_scores(last, awaiting_review=waiting)
     return LastSessionSummary(
         id=last.id,
         attempt_number=last.attempt_number,
@@ -310,4 +317,5 @@ def last_session_summary(attempts: list[ExamSession]) -> LastSessionSummary | No
         score_earned=earned,
         score_possible=possible,
         grading_status=last.grading_status,
+        awaiting_proctor_review=waiting,
     )

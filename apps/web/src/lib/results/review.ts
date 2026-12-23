@@ -27,6 +27,10 @@ export type StudentReviewItem = Pick<
 
 export interface StudentReview {
   result: MyResult;
+  /** false — экзамен ещё идёт у других: правильных ответов, отметок и баллов по вопросам нет. */
+  answers_visible: boolean;
+  /** Раньше этого времени ответы не откроются; null — срок прошёл, но кто-то ещё сдаёт. */
+  answers_visible_after: string | null;
   items: StudentReviewItem[];
 }
 

@@ -2,6 +2,14 @@ import { ANSWER_VALUE_MAX_BYTES } from "../lib/types/delivery";
 import { uuid } from "../lib/uuid";
 import { isPositiveInteger } from "./attemptRules";
 
+/** Одна отправка ответа: повтор с тем же ключом безопасен, сервер вернёт прежний результат. */
+export interface AnswerAttempt {
+  value: unknown;
+  expectedVersion: number;
+  idempotencyKey: string;
+  clientTimestamp: string;
+}
+
 /**
  * Локальная очередь автосохранения ответов (IndexedDB), docs/api/contracts.md.
  *
@@ -13,16 +21,18 @@ import { isPositiveInteger } from "./attemptRules";
  * - Ответ 200 удаляет запись только если её ключ совпадает с отправленным. Правка, сделанная
  *   пока запрос был в полёте, перебазируется на подтверждённую версию и уходит следующим
  *   проходом (раньше она удалялась и терялась).
+ * - Если ответ сервера потерян (обрыв, таймаут, 5xx), неизвестно, сохранил ли он значение.
+ *   Отправка запоминается в `sent` и переживает новые правки: сначала она повторяется с тем же
+ *   ключом, и только потом уходит правка. Иначе собственная сохранённая версия выглядела бы
+ *   чужой: ложный конфликт, а при автосдаче — старый текст.
  * - Окончательные отказы (4xx, кроме конфликта версии) помечают запись `error` и больше не
  *   отправляются, пока значение не изменится; слишком большое значение отклоняется сразу.
  */
-export interface PendingAnswer {
+export interface PendingAnswer extends AnswerAttempt {
   sessionId: string;
   questionId: string;
-  value: unknown;
-  expectedVersion: number;
-  idempotencyKey: string;
-  clientTimestamp: string;
+  /** Последняя отправка, исход которой неизвестен; может быть старше текущего значения. */
+  sent?: AnswerAttempt;
   /** 409 ANSWER_VERSION_CONFLICT: запись ждёт решения через `resolveConflict`. */
   conflict: boolean;
   serverVersion?: number;
@@ -196,6 +206,7 @@ export async function saveAnswerLocally(
       clientTimestamp: new Date().toISOString(),
       conflict: existing?.conflict ?? false,
       ...(existing?.serverVersion !== undefined ? { serverVersion: existing.serverVersion } : {}),
+      ...(existing?.sent ? { sent: existing.sent } : {}),
       ...(tooLarge ? { error: ANSWER_TOO_LARGE } : {}),
     };
     answers.put(pending);
@@ -215,19 +226,34 @@ function isSendable(answer: PendingAnswer): boolean {
 }
 
 /** Ответ подтверждён: удалить запись, если это она же, иначе перебазировать новую правку. */
-async function settleConfirmed(sent: PendingAnswer, saved: ConfirmedAnswer): Promise<void> {
+async function settleConfirmed(sessionId: string, questionId: string, attempt: AnswerAttempt, saved: ConfirmedAnswer): Promise<void> {
   await withStores("readwrite", async ({ answers, versions }) => {
-    const known = await knownVersion(versions, sent.sessionId, sent.questionId);
-    versions.put({ sessionId: sent.sessionId, questionId: sent.questionId, version: Math.max(known, saved.version) });
-    const current = (await requestResult(answers.get([sent.sessionId, sent.questionId]))) as PendingAnswer | undefined;
+    const known = await knownVersion(versions, sessionId, questionId);
+    versions.put({ sessionId, questionId, version: Math.max(known, saved.version) });
+    const current = (await requestResult(answers.get([sessionId, questionId]))) as PendingAnswer | undefined;
     if (!current) return;
     const sameValue = stableStringify(current.value) === stableStringify(saved.value);
-    if (current.idempotencyKey === sent.idempotencyKey || (sameValue && !current.conflict)) {
-      answers.delete([sent.sessionId, sent.questionId]);
+    if (current.idempotencyKey === attempt.idempotencyKey || (sameValue && !current.conflict)) {
+      answers.delete([sessionId, questionId]);
       return;
     }
-    if (!current.conflict) answers.put({ ...current, expectedVersion: Math.max(current.expectedVersion, saved.version) });
+    const { sent: _sent, ...rest } = current;
+    answers.put(current.conflict ? rest : { ...rest, expectedVersion: Math.max(current.expectedVersion, saved.version) });
   });
+}
+
+/** Перед отправкой: её исход станет известен только из ответа сервера, а запись могут изменить. */
+async function rememberAttempt(sessionId: string, questionId: string, attempt: AnswerAttempt): Promise<void> {
+  await withStores("readwrite", async ({ answers }) => {
+    const current = (await requestResult(answers.get([sessionId, questionId]))) as PendingAnswer | undefined;
+    if (!current || current.sent?.idempotencyKey === attempt.idempotencyKey) return;
+    const { value, expectedVersion, idempotencyKey, clientTimestamp } = attempt;
+    answers.put({ ...current, sent: { value, expectedVersion, idempotencyKey, clientTimestamp } } satisfies PendingAnswer);
+  });
+}
+
+async function getPendingAnswer(sessionId: string, questionId: string): Promise<PendingAnswer | undefined> {
+  return withStores("readonly", ({ answers }) => requestResult(answers.get([sessionId, questionId]) as IDBRequest<PendingAnswer | undefined>));
 }
 
 /** Обновляет запись только если она не была изменена/удалена с момента чтения. */
@@ -257,7 +283,7 @@ export async function resolveConflict(
     }
     const current = (await requestResult(answers.get([sessionId, questionId]))) as PendingAnswer | undefined;
     if (!current) return;
-    const { serverVersion: _serverVersion, error: _error, errorReason: _reason, ...rest } = current;
+    const { serverVersion: _serverVersion, error: _error, errorReason: _reason, sent: _sent, ...rest } = current;
     answers.put({
       ...rest,
       expectedVersion: serverVersion,
@@ -311,9 +337,55 @@ function requestSignal(): AbortSignal | undefined {
   return controller.signal;
 }
 
+/** Определённый ответ сервера на одну отправку; неопределённый исход — исключение. */
+type AttemptOutcome =
+  | { kind: "saved"; saved: ConfirmedAnswer }
+  | { kind: "conflict"; currentVersion: number }
+  | { kind: "refused"; code: string; reason?: string };
+
+async function sendAttempt(
+  url: string,
+  sessionId: string,
+  questionId: string,
+  attempt: AnswerAttempt,
+  fetcher: typeof fetch,
+): Promise<AttemptOutcome> {
+  // Не записалось (переполнено хранилище) — ответ всё равно отправляется.
+  await rememberAttempt(sessionId, questionId, attempt).catch(() => undefined);
+  const response = await fetcher(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    signal: requestSignal(),
+    body: JSON.stringify({
+      question_id: questionId,
+      value: attempt.value,
+      expected_version: attempt.expectedVersion,
+      idempotency_key: attempt.idempotencyKey,
+      client_timestamp: attempt.clientTimestamp,
+    }),
+  });
+  if (response.ok) {
+    const saved = (await response.json()) as ConfirmedAnswer;
+    await settleConfirmed(sessionId, questionId, attempt, saved);
+    return { kind: "saved", saved };
+  }
+  if (response.status >= 500 || RETRY_LATER_STATUSES.has(response.status)) {
+    throw new Error(`Autosave failed with status ${response.status}`);
+  }
+  const detail = await readDetail(response);
+  const code = typeof detail === "string" ? detail : typeof detail?.code === "string" ? detail.code : `HTTP_${response.status}`;
+  if (response.status === 409 && code === VERSION_CONFLICT && detail && typeof detail === "object") {
+    return { kind: "conflict", currentVersion: typeof detail.current_version === "number" ? detail.current_version : 0 };
+  }
+  const reason = detail && typeof detail === "object" && typeof detail.reason === "string" ? detail.reason : undefined;
+  return { kind: "refused", code: response.status === 413 ? ANSWER_TOO_LARGE : code, reason };
+}
+
 /**
  * Отправляет ожидающие ответы по одному (`PATCH /sessions/{id}/answers`), у каждого запроса
  * таймаут 15 с.
+ * - прежняя отправка с неизвестным исходом (`sent`) сначала повторяется с тем же ключом: если
+ *   сервер её сохранил, правка перебазируется на эту версию;
  * - 2xx: запись удаляется (или перебазируется, если её успели изменить), ответ — в `confirmed`;
  * - 409 `ANSWER_VERSION_CONFLICT`: запись помечается `conflict`, очередь идёт дальше;
  * - 409 `IDEMPOTENCY_KEY_REUSED`: ключ заменяется, запись уйдёт следующим проходом;
@@ -329,52 +401,46 @@ export async function syncPendingAnswers(
   const confirmed: ConfirmedAnswer[] = [];
   const conflicts: AnswerConflict[] = [];
   const rejected: RejectedAnswer[] = [];
-  for (const answer of pending) {
+  const url = `${apiBaseUrl}/sessions/${sessionId}/answers`;
+  const conflicted = async (answer: PendingAnswer, currentVersion: number) => {
+    await updatePendingAnswer(answer, { conflict: true, serverVersion: currentVersion, error: undefined, sent: undefined });
+    conflicts.push({ questionId: answer.questionId, currentVersion });
+  };
+  for (const listed of pending) {
+    const { questionId } = listed;
+    let answer = listed;
     if (answer.conflict) {
-      conflicts.push({ questionId: answer.questionId, currentVersion: answer.serverVersion ?? 0 });
+      conflicts.push({ questionId, currentVersion: answer.serverVersion ?? 0 });
       continue;
     }
     if (answer.error) {
-      rejected.push({ questionId: answer.questionId, code: answer.error, reason: answer.errorReason });
+      rejected.push({ questionId, code: answer.error, reason: answer.errorReason });
       continue;
     }
-    const response = await fetcher(`${apiBaseUrl}/sessions/${sessionId}/answers`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      signal: requestSignal(),
-      body: JSON.stringify({
-        question_id: answer.questionId,
-        value: answer.value,
-        expected_version: answer.expectedVersion,
-        idempotency_key: answer.idempotencyKey,
-        client_timestamp: answer.clientTimestamp,
-      }),
-    });
-    if (response.ok) {
-      const saved = (await response.json()) as ConfirmedAnswer;
-      await settleConfirmed(answer, saved);
-      confirmed.push(saved);
-      continue;
+    if (answer.sent && answer.sent.idempotencyKey !== answer.idempotencyKey) {
+      const earlier = await sendAttempt(url, sessionId, questionId, answer.sent, fetcher);
+      if (earlier.kind === "conflict") {
+        // Прежняя отправка не сохранена, а версия на сервере ушла вперёд: ответ меняли в другом месте.
+        await conflicted(answer, earlier.currentVersion);
+        continue;
+      }
+      if (earlier.kind === "saved") confirmed.push(earlier.saved);
+      else await updatePendingAnswer(answer, { sent: undefined });
+      const current = await getPendingAnswer(sessionId, questionId);
+      if (!current || !isSendable(current)) continue;
+      answer = current;
     }
-    if (response.status >= 500 || RETRY_LATER_STATUSES.has(response.status)) {
-      throw new Error(`Autosave failed with status ${response.status}`);
+    const outcome = await sendAttempt(url, sessionId, questionId, answer, fetcher);
+    if (outcome.kind === "saved") {
+      confirmed.push(outcome.saved);
+    } else if (outcome.kind === "conflict") {
+      await conflicted(answer, outcome.currentVersion);
+    } else if (outcome.code === KEY_REUSED) {
+      await updatePendingAnswer(answer, { idempotencyKey: uuid(), sent: undefined });
+    } else {
+      await updatePendingAnswer(answer, { error: outcome.code, errorReason: outcome.reason, sent: undefined });
+      rejected.push({ questionId, code: outcome.code, reason: outcome.reason });
     }
-    const detail = await readDetail(response);
-    const code = typeof detail === "string" ? detail : typeof detail?.code === "string" ? detail.code : `HTTP_${response.status}`;
-    if (response.status === 409 && code === VERSION_CONFLICT && detail && typeof detail === "object") {
-      const currentVersion = typeof detail.current_version === "number" ? detail.current_version : 0;
-      await updatePendingAnswer(answer, { conflict: true, serverVersion: currentVersion, error: undefined });
-      conflicts.push({ questionId: answer.questionId, currentVersion });
-      continue;
-    }
-    if (response.status === 409 && code === KEY_REUSED) {
-      await updatePendingAnswer(answer, { idempotencyKey: uuid() });
-      continue;
-    }
-    const finalCode = response.status === 413 ? ANSWER_TOO_LARGE : code;
-    const reason = detail && typeof detail === "object" && typeof detail.reason === "string" ? detail.reason : undefined;
-    await updatePendingAnswer(answer, { error: finalCode, errorReason: reason });
-    rejected.push({ questionId: answer.questionId, code: finalCode, reason });
   }
   const remaining = (await listPendingAnswers(sessionId)).filter(isSendable).length;
   return { confirmed, conflicts, rejected, remaining };

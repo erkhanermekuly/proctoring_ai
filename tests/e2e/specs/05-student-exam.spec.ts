@@ -542,7 +542,12 @@ test.describe("05 — student: main exam (camera + microphone + identity check, 
       await result.getByRole("button", { name: "My results" }).click();
       await expect(page.locator("main h1", { hasText: "My results" })).toBeVisible();
       const attempt = page.locator("article.result-item").filter({ has: page.getByRole("heading", { name: exam.title }) });
-      await expect.soft(attempt).toContainText("The result will appear after your teacher has reviewed the answers.");
+      // Episodes marked during the attempt (offline, reload, simulated camera) hold the score first.
+      await expect.soft(attempt).toContainText(
+        submitted.awaiting_proctor_review
+          ? "Proctoring marked episodes that a proctor is checking."
+          : "The result will appear after your teacher has reviewed the answers.",
+      );
     }, "STUDENT-SUBMIT");
 
     await softStep("server: COMPLETED, answers locked, automatic grading of the 7 closed questions (regression BUG-01)", async () => {

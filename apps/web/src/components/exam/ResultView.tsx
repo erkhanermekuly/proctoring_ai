@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { formatDateTime, formatNumber } from "../../lib/format";
 import { lmsReturnUrl } from "../../lib/lmsLaunch";
 import type { SessionDetail } from "../../lib/types";
+import { Alert } from "../Alert";
 import { Icon } from "../Icon";
 import { PostTest } from "../results/PostTest";
 import { StatusBadge } from "../StatusBadge";
@@ -26,6 +27,7 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
   const returnUrl = lmsReturnUrl();
   const visibility = session.exam.results_visibility;
   const graded = session.grading_status === "GRADED";
+  const awaitingProctor = session.awaiting_proctor_review === true;
   const hasScore = session.score_earned !== null && session.score_possible !== null;
   const scoreText = hasScore
     ? t(graded ? "delivery.result.scoreValue" : "delivery.result.scorePreliminary", {
@@ -34,7 +36,9 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
       })
     : visibility === "HIDDEN"
       ? t("delivery.result.hidden")
-      : t("delivery.result.pending");
+      : awaitingProctor
+        ? t("delivery.result.awaitingProctorShort")
+        : t("delivery.result.pending");
   // Процент — крупно сразу под заголовком; баллы «N из M» — рядом
   const percent =
     hasScore && Number(session.score_possible) > 0
@@ -55,6 +59,7 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
       {(import.meta.env.VITE_POST_TEST === "true" || import.meta.env.VITE_DEV_INSTANCE === "true") && status === "COMPLETED" && (
         <PostTest key={session.id} sessionId={session.id} />
       )}
+      {awaitingProctor && <Alert tone="info">{t("delivery.result.awaitingProctor")}</Alert>}
       {percent !== null && (
         <div className="result-score" role="status">
           <span className="result-score-percent">{formatNumber(percent, i18n.language)}%</span>

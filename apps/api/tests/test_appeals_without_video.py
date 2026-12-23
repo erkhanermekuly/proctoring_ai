@@ -43,7 +43,11 @@ def test_the_student_sees_the_basis_and_the_committee_sees_that_no_video_was_due
     sid, incidents = finished(
         client, teacher_tokens, student_tokens, proctor_tokens, "PHONE_DETECTED"
     )
-    score = client.get(f"{API}/sessions/{sid}", headers=bearer(student_tokens)).json()
+    grading = f"{API}/sessions/{sid}/grading"
+    score = client.get(grading, headers=bearer(teacher_tokens)).json()["session"]
+    # The student waits for the decision on the episode and sees no score yet.
+    waiting = client.get(f"{API}/sessions/{sid}", headers=bearer(student_tokens)).json()
+    assert waiting["awaiting_proctor_review"] is True and waiting["score_earned"] is None
     assert mine(client, student_tokens, sid) == []
     incident_id = incidents["PHONE_DETECTED"]["id"]
     confirm(client, teacher_tokens, incident_id)
@@ -74,9 +78,11 @@ def test_the_student_sees_the_basis_and_the_committee_sees_that_no_video_was_due
     )
     assert resolved.status_code == 200, resolved.text
     # The academic result is the same before and after the whole story.
-    after = client.get(f"{API}/sessions/{sid}", headers=bearer(student_tokens)).json()
+    after = client.get(grading, headers=bearer(teacher_tokens)).json()["session"]
+    seen = client.get(f"{API}/sessions/{sid}", headers=bearer(student_tokens)).json()
+    assert score["score_possible"] is not None
     for key in ("status", "score_earned", "score_possible", "grading_status"):
-        assert after.get(key) == score.get(key), key
+        assert after[key] == score[key] == seen[key], key
 
 
 @pytest.mark.parametrize("kind", ["CAMERA_LOST", "MIC_LOST", "NETWORK_LOST"])

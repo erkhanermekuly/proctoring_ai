@@ -66,6 +66,7 @@
       "NOT_FINISHED": "The attempt is not finished yet.",
       "HIDDEN": "Your teacher does not publish scores for this exam.",
       "AWAITING_GRADING": "The result will appear after your teacher has reviewed the answers.",
+      "AWAITING_PROCTOR": "Proctoring marked episodes that a proctor is checking. The score will appear after the proctor's decision.",
       "PRELIMINARY": "Preliminary result: some answers are still being reviewed.",
       "FINAL": "Final result."
     },
@@ -88,7 +89,9 @@
         "pending": "Awaiting grading",
         "empty": "No answer"
       },
-      "hint": "Correct answers are shown according to the result visibility set by the teacher. Manually graded answers get their points after grading."
+      "hint": "Manually graded answers get their points after grading.",
+      "lockedUntil": "Correct answers, right/wrong marks and points per question open when the exam ends for all students: not before {{time}}.",
+      "locked": "Correct answers, right/wrong marks and points per question open when the exam ends for all students."
     }
   }
 }
