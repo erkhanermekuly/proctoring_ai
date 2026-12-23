@@ -4,19 +4,26 @@ import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures";
+import { adminCredentials } from "../helpers/api";
 import { newAppContext } from "../helpers/browsers";
 import { IMAGES_DIR } from "../helpers/env";
 import { record } from "../helpers/findings";
 import { apiAs, ensureReady, ensureUser, examOptions, questionDefs, type QuestionDef } from "../helpers/seed";
 import { loadWorld, updateWorld } from "../helpers/state";
 import { softStep } from "../helpers/steps";
-import { EN, goTo, uiLogin, bodyText } from "../helpers/ui";
+import { EN, bodyText, goTo, navLabels, uiLogin } from "../helpers/ui";
 
 const ATTACHMENT = path.join(IMAGES_DIR, "face.jpg");
 
 async function teacherLogin(page: Page): Promise<void> {
   const teacher = await ensureReady("teacher");
   await uiLogin(page, teacher.email, teacher.password);
+}
+
+/** The "Question bank" section is the administrator's: a teacher writes questions in the exam itself. */
+async function adminLogin(page: Page): Promise<void> {
+  const admin = adminCredentials();
+  await uiLogin(page, admin.email, admin.password, { totpSecret: admin.totpSecret });
 }
 
 function editor(page: Page): Locator {
@@ -128,16 +135,18 @@ test.describe("04 — teacher: question bank, exam authoring, assignments, staff
   test("question bank: every question type in the editor, image attachment, duplicate / delete / restore", async ({ page }) => {
     const world = loadWorld();
     const bankName = `E2E UI bank ${world.runId}`;
-    await teacherLogin(page);
+    const teacher = await ensureReady("teacher");
+    // The questions go to the teacher's bank, so that the teacher can take them into the exam.
+    const bankId = (await apiAs(teacher).must("POST", "/question-banks", { name: bankName, description: "Filled in the UI by the administrator" })).id as string;
+    await adminLogin(page);
     await goTo(page, EN.nav.questions);
-    let bankId = "";
-    await softStep("create the bank", async () => {
-      bankId = await createBankUi(page, bankName);
+    await softStep("create a bank; open the teacher's bank", async () => {
+      await createBankUi(page, `E2E Admin bank ${world.runId}`);
+      await selectBank(page, bankName);
       updateWorld((w) => {
         w.uiBankId = bankId;
       });
     }, "UI-BANK-CREATE");
-    if (!bankId) return;
 
     const created: Record<string, any> = {};
     for (const def of questionDefs(world.runId)) {
@@ -231,7 +240,7 @@ test.describe("04 — teacher: question bank, exam authoring, assignments, staff
 
   test("question bank: export JSON, import into a new bank with a preview of the errors", async ({ page }) => {
     const world = loadWorld();
-    await teacherLogin(page);
+    await adminLogin(page);
     await goTo(page, EN.nav.questions);
     const source = `E2E UI bank ${world.runId}`;
     let exported: any = null;
@@ -281,6 +290,9 @@ test.describe("04 — teacher: question bank, exam authoring, assignments, staff
       return;
     }
     await teacherLogin(page);
+    const sections = await navLabels(page);
+    expect.soft(sections, "a teacher has no separate bank and grading sections").not.toContain(EN.nav.questions);
+    expect.soft(sections).not.toContain(EN.nav.grading);
     await goTo(page, EN.nav.exams);
     let examId = "";
 
@@ -302,6 +314,10 @@ test.describe("04 — teacher: question bank, exam authoring, assignments, staff
       await examStep(page, "Proctoring rules");
       await expect(form.getByRole("checkbox", { name: "Camera", exact: true })).toBeChecked();
       await expect(form.getByRole("checkbox", { name: "Microphone", exact: true })).toBeChecked();
+      // A new exam asks for the screen by default; this one goes without it (13 covers the screen).
+      const screen = form.getByRole("checkbox", { name: "Screen sharing", exact: true });
+      await expect(screen).toBeChecked();
+      await screen.uncheck();
       const identity = form.getByRole("checkbox", { name: "Identity check", exact: true });
       record("INFO", "UI-EXAM-DEFAULT-IDENTITY", `identity check in a new exam: ${(await identity.isChecked()) ? "on" : "off"} by default`);
       await identity.check();
@@ -346,23 +362,30 @@ test.describe("04 — teacher: question bank, exam authoring, assignments, staff
       await expect(actions.getByText("Add at least one question.")).toBeVisible();
     }, "UI-EXAM-NOT-READY");
 
-    let questionIds: string[] = [];
-    await softStep("add all questions of the UI bank with the picker; save the draft", async () => {
+    await softStep("add the test questions of the bank with the picker; save the draft; add the open ones through the API", async () => {
       await examStep(page, "Basics");
       const form = page.locator("form.exam-form");
+      await form.locator("details.picker-source > summary").click();
       if (bankName) await form.getByLabel("Bank", { exact: true }).selectOption({ label: bankName });
       const addAll = form.getByRole("button", { name: /^Add all found \(\d+\)$/ });
-      await expect(addAll).toHaveText("Add all found (10)");
+      await expect(addAll).toHaveText("Add all found (7)");
       await addAll.click();
-      await expect(form.getByText(/Questions: 10, total points: 11/)).toBeVisible();
+      await expect(form.getByText(/Questions: 7, total points: 7/)).toBeVisible();
       const [response] = await Promise.all([
         page.waitForResponse((r) => r.url().endsWith(`/exams/${examId}`) && r.request().method() === "PATCH"),
         form.getByRole("button", { name: "Save draft" }).click(),
       ]);
       expect(response.status(), await bodyText(response)).toBe(200);
-      const exam = await response.json();
-      questionIds = (exam.questions ?? []).map((question: any) => question.id);
-      expect(questionIds).toHaveLength(10);
+      const picked = ((await response.json()).questions ?? []).map((question: any) => question.id);
+      expect(picked).toHaveLength(7);
+      // A teacher is offered automatically graded types only (no grading section). The later specs
+      // grade open answers as well, so the three open questions are added past the UI.
+      const open = ["SHORT_TEXT", "ESSAY", "IMAGE_FILE"].map((type) => loadWorld().questions[type].id);
+      const exam = await apiAs(loadWorld().users.teacher).must("PATCH", `/exams/${examId}`, { question_ids: [...picked, ...open] });
+      expect(exam.questions).toHaveLength(10);
+      await page.reload();
+      await goTo(page, EN.nav.exams);
+      await page.getByRole("button", { name: `Open exam “${options.title}”` }).click();
     }, "UI-EXAM-QUESTIONS");
 
     await softStep("publish", async () => {

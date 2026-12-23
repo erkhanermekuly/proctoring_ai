@@ -131,7 +131,9 @@ test.describe("05 — student: main exam (camera + microphone + identity check, 
       expect.soft(outcome.details?.liveness?.passed).toBe(false);
       expect.soft(["TIMEOUT", "QUALITY_NOT_REACHED", "DETECTOR_UNAVAILABLE"]).toContain(outcome.details?.liveness?.reason);
       const status = await studentApi.must("GET", `/me/sessions/${sessionId}/identity-status`);
-      expect.soft(status.status).toBe("CAPTURED");
+      // The photo is the one of the reference: the server confirms the identity without a person.
+      expect.soft(outcome.decision).toBe("MATCH");
+      expect.soft(status.status).toBe("VERIFIED");
     }, "STUDENT-IDENTITY");
 
     let fullscreenActive = false;

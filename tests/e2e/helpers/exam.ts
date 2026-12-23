@@ -317,9 +317,16 @@ export async function passIdentity(page: Page, scope: Locator = page.locator("bo
 
 export async function startExam(page: Page): Promise<void> {
   await expect(stepIndicator(page)).toContainText("Ready");
+  const start = page.getByTestId("exam-start");
+  // Each browser prompt needs its own user gesture: with screen sharing the first click shares the
+  // screen, the second one starts the attempt.
+  if ((await start.innerText()).includes("Share entire screen")) {
+    await start.click();
+    await expect(start, "the screen is shared, the attempt can be started").toContainText("Start exam");
+  }
   const [response] = await Promise.all([
     page.waitForResponse((r) => /\/sessions\/[^/]+\/start$/.test(r.url()) && r.request().method() === "POST"),
-    page.getByTestId("exam-start").click(),
+    start.click(),
   ]);
   expect(response.status(), "POST start").toBe(200);
   await expect(page.locator(".exam-runner")).toBeVisible({ timeout: 30_000 });

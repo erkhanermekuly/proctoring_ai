@@ -351,9 +351,8 @@ export async function uiLogin(page: Page, email: string, password: string, optio
 
 export async function uiLogout(page: Page): Promise<void> {
   await leaveExamFlow(page);
-  // "Sign out" lives in the user menu of the top bar (avatar → menu).
-  await page.locator("header.topbar .user-menu-toggle").click();
-  await page.locator("header.topbar button.logout").click();
+  // "Sign out" is at the bottom of the side navigation, under the user's name.
+  await page.locator("aside.sidebar button.sidebar-logout").click();
   await expect(page.locator('input[name="password"]')).toBeVisible({ timeout: 15_000 });
 }
 

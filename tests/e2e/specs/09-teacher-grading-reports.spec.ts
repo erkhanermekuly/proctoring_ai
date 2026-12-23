@@ -3,7 +3,7 @@ import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "../fixtures";
-import { ApiClient } from "../helpers/api";
+import { ApiClient, adminCredentials } from "../helpers/api";
 import { newAppContext } from "../helpers/browsers";
 import { answerCurrent, card, openQuestionOfType, submitFromRunner, waitSaved } from "../helpers/exam";
 import { ensureMainSession } from "../helpers/flows";
@@ -63,7 +63,9 @@ test.describe("09 — teacher: manual grading, grade override, reports, CSV", ()
     const student = world.users.student;
     const exam = world.exams.idcheck;
     const teacherApi = apiAs(world.users.teacher);
-    await teacherLogin(page);
+    // The "Grading" section is the administrator's: a teacher's exams have test questions only.
+    const admin = adminCredentials();
+    await uiLogin(page, admin.email, admin.password, { totpSecret: admin.totpSecret });
     await goTo(page, EN.nav.grading);
 
     await softStep("queue: the main attempt with 3 ungraded answers", async () => {

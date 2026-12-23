@@ -1,7 +1,7 @@
 import { expect, test } from "../fixtures";
 import { sleep, waitFor } from "../helpers/api";
 import { launchWithCamera } from "../helpers/browsers";
-import { PHONE_Y4M } from "../helpers/env";
+import { FACE_Y4M, PHONE_Y4M } from "../helpers/env";
 import { answerCurrent, navButtons, openQuestion, passConsent, passSystemCheck, startExam, startFromRules, submitFromRunner, waitSaved } from "../helpers/exam";
 import { record } from "../helpers/findings";
 import { IssueCollector } from "../helpers/monitor";
@@ -22,6 +22,14 @@ test.describe("06 — student with a phone in front of the camera (phone1.y4m)",
     await ensureStaff(teacher, exam.id, [proctor.id], "PROCTOR");
     const studentApi = apiAs(student2);
     const proctorApi = apiAs(proctor);
+
+    // First sign-in takes the reference photo, and the phone clip has no face: use the face clip.
+    const enrolment = await launchWithCamera(playwright.chromium, FACE_Y4M, testInfo);
+    try {
+      await uiLogin(await enrolment.context.newPage(), student2.email, student2.password);
+    } finally {
+      await enrolment.close();
+    }
 
     const { context, close } = await launchWithCamera(playwright.chromium, PHONE_Y4M, testInfo);
     const issues = new IssueCollector();
@@ -50,7 +58,7 @@ test.describe("06 — student with a phone in front of the camera (phone1.y4m)",
       }, "PHONE-AI");
 
       let phoneEvent: any = null;
-      await softStep("PHONE_DETECTED is emitted only after ~1.5 s of continuous detection and accepted by the API", async () => {
+      await softStep("PHONE_DETECTED is emitted once the phone is confirmed by a second frame and accepted by the API", async () => {
         phoneEvent = await waitFor(
           async () => net.sentEvents().find((event) => event.event_type === "PHONE_DETECTED" && event.status === 200),
           60_000,
@@ -58,7 +66,9 @@ test.describe("06 — student with a phone in front of the camera (phone1.y4m)",
           "PHONE_DETECTED sent (200)",
         );
         const duration = Date.parse(phoneEvent.ended_at) - Date.parse(phoneEvent.started_at);
-        expect.soft(duration, "temporal confirmation window (ms)").toBeGreaterThanOrEqual(1_400);
+        // Two analysed frames within a second (or three later ones): never a single frame.
+        expect.soft(duration, "the phone was seen on more than one frame (ms)").toBeGreaterThan(0);
+        expect.soft(phoneEvent.payload?.duration_ms).toBe(duration);
         expect.soft(phoneEvent.payload?.label).toBe("phone");
         expect.soft(phoneEvent.source).toBe("client_ai");
         expect.soft(phoneEvent.model_version).toContain("efficientdet-lite0");

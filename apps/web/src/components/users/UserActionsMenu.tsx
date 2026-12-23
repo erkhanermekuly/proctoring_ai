@@ -12,7 +12,7 @@ interface UserActionsMenuProps {
 /**
  * «⋯» disclosure with the account actions of one user. The panel is positioned `fixed` next to
  * the trigger so that the table's scroll container never clips it; Esc, a click outside, a
- * scroll or choosing an action closes it, and focus returns to the trigger.
+ * scroll of the trigger's container or choosing an action closes it, and focus returns to the trigger.
  */
 export function UserActionsMenu({ name, children }: UserActionsMenuProps) {
   const { t } = useTranslation();
@@ -37,7 +37,9 @@ export function UserActionsMenu({ name, children }: UserActionsMenuProps) {
     const close = (event: Event) => {
       const target = event.target as Node | null;
       if (event.type === "mousedown" && target && (panel.current?.contains(target) || trigger.current?.contains(target))) return;
-      if (event.type === "scroll" && target && panel.current?.contains(target)) return;
+      // Only a scroll that moves the trigger detaches the panel from it. A text field that loses
+      // focus scrolls its own long text back: that must not close the menu that was just opened.
+      if (event.type === "scroll" && target && !target.contains(trigger.current)) return;
       setOpen(false);
     };
     const key = (event: KeyboardEvent) => {

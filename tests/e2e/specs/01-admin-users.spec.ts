@@ -26,7 +26,10 @@ function userRow(page: Page, email: string) {
   return page.locator("table tbody tr").filter({ hasText: email });
 }
 
-/** Account actions live in the row's "⋯" menu ("Actions: <name>"); the items keep their names. */
+/**
+ * Account actions live in the row's "⋯" menu ("Actions: <name>"); the items keep their names. The
+ * search field holds a whole e-mail here: losing focus scrolls its text, which once closed the menu.
+ */
 async function rowAction(page: Page, email: string, fullName: string, action: string): Promise<void> {
   const row = userRow(page, email);
   await row.getByRole("button", { name: `Actions: ${fullName}`, exact: true }).click();
@@ -275,7 +278,7 @@ test.describe("01 — administrator: users, groups, CSV import, audit", () => {
     await adminLogin(page);
     await goTo(page, EN.nav.users);
     await openTab(page, "CSV import");
-    await page.getByLabel("CSV file", { exact: true }).setInputFiles({ name: "users.csv", mimeType: "text/csv", buffer: Buffer.from(`﻿${csv}`, "utf8") });
+    await page.getByLabel("Excel (.xlsx) or CSV file", { exact: true }).setInputFiles({ name: "users.csv", mimeType: "text/csv", buffer: Buffer.from(`﻿${csv}`, "utf8") });
 
     await softStep("dry run: plan and per-line errors; nothing is created", async () => {
       const [response] = await Promise.all([
@@ -305,8 +308,10 @@ test.describe("01 — administrator: users, groups, CSV import, audit", () => {
       const result = await response.json();
       expect(result.created).toBe(2);
       await expect(page.locator(".import-summary").getByRole("heading", { name: "Import completed" })).toBeVisible();
-      await expect(page.getByText("Temporary passwords generated: 2")).toBeVisible();
-      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download credentials (CSV)" }).click()]);
+      await expect(page.getByText(/^One-time passwords: 2\./)).toBeVisible();
+      const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download credentials (Excel)" }).click()]);
+      expect(download.suggestedFilename()).toBe("credentials.xlsx");
+      // The workbook is a zip without compression: the cells are readable as text.
       const text = fs.readFileSync((await download.path())!, "utf8");
       for (const email of emails) expect(text).toContain(email);
       const credential = result.credentials.find((item: any) => item.email === emails[0]);
@@ -325,6 +330,8 @@ test.describe("01 — administrator: users, groups, CSV import, audit", () => {
     await adminLogin(page);
     await goTo(page, EN.nav.audit);
     const rows = page.locator("main table tbody tr");
+    // The filters are used once the page has shown its first entries, as a person would.
+    await expect(rows.first()).toBeVisible();
 
     await softStep("action family “Users”: user.created entries of this run", async () => {
       // The action filter offers action families ("Users" → prefix user.) and, in newer builds,

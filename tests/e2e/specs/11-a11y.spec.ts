@@ -116,9 +116,10 @@ test.describe("11 — accessibility: keyboard-only flows and accessible names", 
     await expect(page.locator('input[name="password"]')).toBeVisible();
     expect.soft(await namelessControls(page)).toEqual([]);
     expect.soft(await unlabeledFormControls(page)).toEqual([]);
-    await expect(page.getByLabel("Organisation (slug)")).toBeVisible();
-    await expect(page.getByLabel("Email")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    // The organisation field exists only in a build without a fixed VITE_ORGANIZATION.
+    if (await page.locator("details.auth-org").count()) await expect(page.getByLabel("Organisation (slug)")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: /^Login or email/ })).toBeVisible();
+    await expect(page.locator('input[name="password"]')).toHaveAccessibleName(/^Password/);
   });
 
   test("exam with the keyboard: rules, consent, system check, navigator arrows, answers, submit dialog focus", async ({ page }) => {
@@ -211,6 +212,7 @@ test.describe("11 — accessibility: keyboard-only flows and accessible names", 
     await softStep("result, My results and account pages have named controls", async () => {
       const problems = await namelessControls(page);
       await page.locator("section.result-card").getByRole("button", { name: "My results" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "My results" })).toBeVisible();
       problems.push(...(await namelessControls(page)).map((item) => `My results: ${item}`));
       await goTo(page, EN.nav.account);
       problems.push(...(await namelessControls(page)).map((item) => `Account: ${item}`));

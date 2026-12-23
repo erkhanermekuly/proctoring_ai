@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures";
 import { ApiClient, adminCredentials } from "../helpers/api";
 import { record } from "../helpers/findings";
-import { apiAs, ensureReady } from "../helpers/seed";
+import { apiAs, ensureReady, ensureUser } from "../helpers/seed";
 import { loadWorld, updateWorld } from "../helpers/state";
 import { softStep } from "../helpers/steps";
 import { EN, goTo, uiLogin, bodyText } from "../helpers/ui";
@@ -143,8 +143,11 @@ test.describe("02 — administrator: proctoring policies and integrations", () =
         w.notes.customPolicyId = created.id;
         w.notes.riskDefaults = defaults.weights;
       });
+      // A teacher sets the weights in the rules of an own exam (exams.manage); a proctor does not.
       const teacherView = await apiAs(await ensureReady("teacher")).get("/policies/risk-defaults");
-      expect.soft(teacherView.status, "risk defaults need policies.manage").toBe(403);
+      expect.soft(teacherView.status, "risk defaults: policies.manage or exams.manage").toBe(200);
+      const proctorView = await apiAs(await ensureUser("proctor")).get("/policies/risk-defaults");
+      expect.soft(proctorView.status, "risk defaults without these rights").toBe(403);
     }, "UI-POLICY-CUSTOM");
 
     await softStep("an inactive policy that ends sessions after 1 minute offline (used by 07-student-edge)", async () => {
