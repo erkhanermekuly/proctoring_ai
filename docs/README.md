@@ -144,6 +144,7 @@
 ## Тесты и проверки
 
 - [../tests/e2e/README.md](../tests/e2e/README.md) — сквозные сценарии Playwright (ТЗ §29).
+- [operations/e2e-triage.md](operations/e2e-triage.md) — разбор 19 падавших сценариев E2E (HYB-13).
 - [../tests/load/README.md](../tests/load/README.md) — нагрузочные сценарии k6.
 - `apps/api/tests/` — тесты API (SQLite по умолчанию, MySQL — с `TEST_DATABASE_URL`).
 - `apps/web/src/**/*.test.ts` — модульные тесты фронтенда (Vitest).
