@@ -72,7 +72,7 @@
     },
     "none": "Your attempts will appear here once an exam starts.",
     "noneTitle": "No attempts yet",
-    "privacy": "Up to {{seconds}} seconds. Speech is recognized on this device. Review and edit the text before sending.",
+    "privacy": "Automatic proctoring signals do not affect your score: a person reviews any disputed episode, and confirmed incidents can be appealed.",
     "review": {
       "open": "Review answers",
       "close": "Hide review",
