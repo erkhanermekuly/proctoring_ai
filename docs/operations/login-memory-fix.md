@@ -34,7 +34,7 @@
 2. Собрать образ на основе работающего, чтобы не изменились зависимости и модели. Контекст — `apps/api`:
 
    ```dockerfile
-   FROM proctoring-api:kazutb-20261218-r2
+   FROM <тег работающего образа API>
    COPY app/security.py app/config.py ./app/
    ```
 
