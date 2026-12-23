@@ -266,6 +266,48 @@
         "title": "AiStatusResponse",
         "type": "object"
       },
+      "AlertDelay": {
+        "additionalProperties": false,
+        "properties": {
+          "book": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Book",
+            "type": "integer"
+          },
+          "dark": {
+            "default": 1500,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Dark",
+            "type": "integer"
+          },
+          "multiple_faces": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Multiple Faces",
+            "type": "integer"
+          },
+          "no_face": {
+            "default": 1000,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "No Face",
+            "type": "integer"
+          },
+          "phone": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Phone",
+            "type": "integer"
+          }
+        },
+        "title": "AlertDelay",
+        "type": "object"
+      },
       "AnalyticsOverviewResponse": {
         "properties": {
           "date_from": {
@@ -1510,6 +1552,93 @@
         "title": "AuthoringQuestionResponse",
         "type": "object"
       },
+      "CameraFeedback": {
+        "additionalProperties": false,
+        "properties": {
+          "book": {
+            "default": true,
+            "title": "Book",
+            "type": "boolean"
+          },
+          "dark": {
+            "default": true,
+            "title": "Dark",
+            "type": "boolean"
+          },
+          "identity_mismatch": {
+            "default": true,
+            "title": "Identity Mismatch",
+            "type": "boolean"
+          },
+          "look_away": {
+            "default": true,
+            "title": "Look Away",
+            "type": "boolean"
+          },
+          "multiple_faces": {
+            "default": true,
+            "title": "Multiple Faces",
+            "type": "boolean"
+          },
+          "no_face": {
+            "default": true,
+            "title": "No Face",
+            "type": "boolean"
+          },
+          "phone": {
+            "default": true,
+            "title": "Phone",
+            "type": "boolean"
+          }
+        },
+        "title": "CameraFeedback",
+        "type": "object"
+      },
+      "Change": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
+      "Confirm": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Code",
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "Confirm",
+        "type": "object"
+      },
       "ConsentRequest": {
         "properties": {
           "accepted": {
@@ -1528,6 +1657,38 @@
           "policy_version"
         ],
         "title": "ConsentRequest",
+        "type": "object"
+      },
+      "Controls": {
+        "additionalProperties": false,
+        "properties": {
+          "exam": {
+            "$ref": "#/components/schemas/ExamDefaults"
+          },
+          "followUp": {
+            "default": true,
+            "title": "Followup",
+            "type": "boolean"
+          },
+          "generation": {
+            "default": true,
+            "title": "Generation",
+            "type": "boolean"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "monitoring": {
+            "$ref": "#/components/schemas/Monitoring"
+          },
+          "oral": {
+            "$ref": "#/components/schemas/Oral"
+          }
+        },
+        "title": "Controls",
         "type": "object"
       },
       "DeliveryExamResponse": {
@@ -2050,6 +2211,28 @@
         "title": "EffectivePolicyResponse",
         "type": "object"
       },
+      "EmailChallengeRequest": {
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 20,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token",
+          "email"
+        ],
+        "title": "EmailChallengeRequest",
+        "type": "object"
+      },
       "EventBatchRequest": {
         "properties": {
           "events": {
@@ -2346,6 +2529,16 @@
               }
             ],
             "title": "Accommodations"
+          },
+          "directory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectoryStudentsRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "extra_time_minutes": {
             "default": 0,
@@ -2726,6 +2919,73 @@
           "duration_minutes"
         ],
         "title": "ExamCreateRequest",
+        "type": "object"
+      },
+      "ExamDefaults": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedMaterials": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Allowedmaterials",
+            "type": "string"
+          },
+          "duration": {
+            "default": 60,
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Duration",
+            "type": "integer"
+          },
+          "maxAttempts": {
+            "default": 1,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Maxattempts",
+            "type": "integer"
+          },
+          "randomizeOptions": {
+            "default": false,
+            "title": "Randomizeoptions",
+            "type": "boolean"
+          },
+          "randomizeQuestions": {
+            "default": false,
+            "title": "Randomizequestions",
+            "type": "boolean"
+          },
+          "requiresCamera": {
+            "default": true,
+            "title": "Requirescamera",
+            "type": "boolean"
+          },
+          "requiresIdentityCheck": {
+            "default": true,
+            "title": "Requiresidentitycheck",
+            "type": "boolean"
+          },
+          "requiresMicrophone": {
+            "default": true,
+            "title": "Requiresmicrophone",
+            "type": "boolean"
+          },
+          "requiresScreenShare": {
+            "default": false,
+            "title": "Requiresscreenshare",
+            "type": "boolean"
+          },
+          "resultsVisibility": {
+            "default": "AFTER_GRADING",
+            "enum": [
+              "HIDDEN",
+              "IMMEDIATE",
+              "AFTER_GRADING"
+            ],
+            "title": "Resultsvisibility",
+            "type": "string"
+          }
+        },
+        "title": "ExamDefaults",
         "type": "object"
       },
       "ExamGroupAssignmentRow": {
@@ -5974,6 +6234,11 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
+          },
           "grading_status": {
             "anyOf": [
               {
@@ -6921,6 +7186,11 @@
       "LoginRequest": {
         "description": "``email`` — e-mail локальной учётной записи или логин Active Directory (``ivanov``,\n``KAZTBU\\ivanov``, ``ivanov@kaztbu.edu.kz``), если вход через AD настроен.",
         "properties": {
+          "dev_admin": {
+            "default": false,
+            "title": "Dev Admin",
+            "type": "boolean"
+          },
           "email": {
             "maxLength": 320,
             "minLength": 1,
@@ -7124,6 +7394,11 @@
       "MfaChallengeResponse": {
         "description": "Ответ /auth/login при включённой MFA: токенов и cookie нет, нужен второй шаг.",
         "properties": {
+          "email_challenge": {
+            "default": false,
+            "title": "Email Challenge",
+            "type": "boolean"
+          },
           "expires_in": {
             "title": "Expires In",
             "type": "integer"
@@ -7300,6 +7575,47 @@
         "title": "ModelUsage",
         "type": "object"
       },
+      "Monitoring": {
+        "additionalProperties": false,
+        "properties": {
+          "alerts": {
+            "$ref": "#/components/schemas/CameraFeedback"
+          },
+          "clearMs": {
+            "default": 1500,
+            "maximum": 10000.0,
+            "minimum": 100.0,
+            "title": "Clearms",
+            "type": "integer"
+          },
+          "delay": {
+            "$ref": "#/components/schemas/AlertDelay"
+          },
+          "events": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Events",
+            "type": "object"
+          },
+          "minQuality": {
+            "default": 15,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Minquality",
+            "type": "integer"
+          },
+          "objectConfidence": {
+            "default": 60,
+            "maximum": 100.0,
+            "minimum": 10.0,
+            "title": "Objectconfidence",
+            "type": "integer"
+          }
+        },
+        "title": "Monitoring",
+        "type": "object"
+      },
       "MyResultResponse": {
         "properties": {
           "attempt_number": {
@@ -7391,6 +7707,7 @@
             "enum": [
               "NOT_FINISHED",
               "HIDDEN",
+              "AWAITING_PROCTOR",
               "AWAITING_GRADING",
               "PRELIMINARY",
               "FINAL"
@@ -7433,6 +7750,44 @@
           "name"
         ],
         "title": "NamedItem",
+        "type": "object"
+      },
+      "Oral": {
+        "additionalProperties": false,
+        "properties": {
+          "autoplay": {
+            "default": true,
+            "title": "Autoplay",
+            "type": "boolean"
+          },
+          "handsFree": {
+            "default": true,
+            "title": "Handsfree",
+            "type": "boolean"
+          },
+          "seconds": {
+            "default": 30,
+            "maximum": 30.0,
+            "minimum": 5.0,
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "speed": {
+            "default": 100,
+            "maximum": 125.0,
+            "minimum": 75.0,
+            "title": "Speed",
+            "type": "integer"
+          },
+          "total": {
+            "default": 3,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "title": "Oral",
         "type": "object"
       },
       "OverviewTotals": {
@@ -7852,6 +8207,18 @@
           "mode": {
             "title": "Mode",
             "type": "string"
+          },
+          "monitoring": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monitoring"
           },
           "offline_action": {
             "default": "CONTINUE",
@@ -9301,6 +9668,11 @@
             ],
             "title": "Risk Score"
           },
+          "score_awaits_review": {
+            "default": false,
+            "title": "Score Awaits Review",
+            "type": "boolean"
+          },
           "score_earned": {
             "anyOf": [
               {
@@ -9869,6 +10241,11 @@
           "attempt_number": {
             "title": "Attempt Number",
             "type": "integer"
+          },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
           },
           "created_at": {
             "format": "date-time",
@@ -10608,6 +10985,11 @@
           "attempt_number": {
             "title": "Attempt Number",
             "type": "integer"
+          },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
           },
           "created_at": {
             "format": "date-time",
@@ -11548,6 +11930,22 @@
       },
       "StudentReviewResponse": {
         "properties": {
+          "answers_visible": {
+            "title": "Answers Visible",
+            "type": "boolean"
+          },
+          "answers_visible_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers Visible After"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/StudentReviewItem"
@@ -11561,6 +11959,7 @@
         },
         "required": [
           "result",
+          "answers_visible",
           "items"
         ],
         "title": "StudentReviewResponse",
@@ -11833,6 +12232,25 @@
           "trust_average"
         ],
         "title": "TopRiskRow",
+        "type": "object"
+      },
+      "Update": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "values": {
+            "$ref": "#/components/schemas/Controls"
+          }
+        },
+        "required": [
+          "revision",
+          "values"
+        ],
+        "title": "Update",
         "type": "object"
       },
       "UserCreateRequest": {
@@ -12123,7 +12541,6 @@
             "type": "string"
           },
           "email": {
-            "format": "email",
             "title": "Email",
             "type": "string"
           },
@@ -12189,6 +12606,11 @@
             },
             "title": "Permissions",
             "type": "array"
+          },
+          "relaxed_dev_password": {
+            "default": false,
+            "title": "Relaxed Dev Password",
+            "type": "boolean"
           },
           "roles": {
             "items": {
@@ -12881,6 +13303,55 @@
           }
         ],
         "summary": "Directory Status",
+        "tags": [
+          "groups"
+        ]
+      }
+    },
+    "/api/v1/admin/directory-students": {
+      "get": {
+        "operationId": "search_exam_students_api_v1_admin_directory_students_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 2,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryStudentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Exam Students",
         "tags": [
           "groups"
         ]
@@ -14621,6 +15092,45 @@
         ]
       }
     },
+    "/api/v1/auth/mfa/email": {
+      "post": {
+        "operationId": "send_email_code_api_v1_auth_mfa_email_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChallengeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Email Code",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/mfa/verify": {
       "post": {
         "description": "Второй шаг входа: код приложения-аутентификатора или одноразовый код восстановления.",
@@ -14708,6 +15218,30 @@
         "summary": "Refresh",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/exam-defaults": {
+      "get": {
+        "operationId": "exam_defaults_api_v1_exam_defaults_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Exam Defaults",
+        "tags": [
+          "organization-settings"
         ]
       }
     },
@@ -17762,7 +18296,7 @@
     },
     "/api/v1/me/sessions/{session_id}/review": {
       "get": {
-        "description": "Разбор своей попытки: какие ответы верны, какие нет, баллы и правильные ответы.\n\nДоступен по тем же правилам, что и балл (``results_visible_to_student``): HIDDEN — никогда,\nAFTER_GRADING — после ручной проверки, IMMEDIATE — сразу после сдачи (ответы без ручной\nоценки помечены «ждёт проверки»). Иначе 409 ``RESULTS_NOT_AVAILABLE`` с ``visibility_state``.",
+        "description": "Разбор своей попытки. Доступен по тем же правилам, что и балл\n(``results_visible_to_student``), иначе 409 ``RESULTS_NOT_AVAILABLE`` с\n``visibility_state``.\n\nПравильные ответы, отметки «верно/неверно» и баллы по вопросам — после окончания экзамена\nдля всех (``answers_visible``); до этого студент видит вопросы и свои ответы.",
         "operationId": "my_session_review_api_v1_me_sessions__session_id__review_get",
         "parameters": [
           {
@@ -17922,6 +18456,184 @@
         "summary": "Get Media",
         "tags": [
           "media"
+        ]
+      }
+    },
+    "/api/v1/organization-settings": {
+      "get": {
+        "operationId": "get_controls_api_v1_organization_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Controls",
+        "tags": [
+          "organization-settings"
+        ]
+      },
+      "put": {
+        "operationId": "update_api_v1_organization_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Update"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update",
+        "tags": [
+          "organization-settings"
+        ]
+      }
+    },
+    "/api/v1/organization-settings/email": {
+      "get": {
+        "operationId": "status_api_v1_organization_settings_email_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Status",
+        "tags": [
+          "organization-settings"
+        ]
+      }
+    },
+    "/api/v1/organization-settings/email/confirm": {
+      "post": {
+        "operationId": "confirm_change_api_v1_organization_settings_email_confirm_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Change",
+        "tags": [
+          "organization-settings"
+        ]
+      }
+    },
+    "/api/v1/organization-settings/email/request": {
+      "post": {
+        "operationId": "request_change_api_v1_organization_settings_email_request_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Change",
+        "tags": [
+          "organization-settings"
         ]
       }
     },

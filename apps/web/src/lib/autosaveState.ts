@@ -77,6 +77,14 @@ export function summarize(answers: Answers, network: boolean): FlushResult {
   return { ok: !network && pending === 0 && conflicts === 0 && rejected === 0, pending, conflicts, rejected, network };
 }
 
+/**
+ * Автосдача: последние ответы не дошли из-за сети или сбоя сервера, а он их ещё принимает
+ * (`graceEndsAt`) — сначала повторить отправку, иначе сдача закрепит прежний текст.
+ */
+export function resendBeforeSubmit(flushed: FlushResult | null, graceEndsAt: number, retryMs: number, now = Date.now()): boolean {
+  return flushed !== null && flushed.network && flushed.pending > 0 && now + retryMs < graceEndsAt;
+}
+
 function mapSync(answers: Answers, from: ReadonlySet<SyncState>, to: SyncState): Answers {
   const next = { ...answers };
   for (const [id, state] of Object.entries(next)) if (from.has(state.sync)) next[id] = { ...state, sync: to };

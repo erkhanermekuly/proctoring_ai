@@ -8,6 +8,7 @@ import {
   answerValueLimit,
   clearSessionAnswers,
   listPendingAnswers,
+  rememberServerVersions,
   resolveConflict,
   saveAnswerLocally,
   setAnswerValueLimit,
@@ -257,5 +258,122 @@ describe("offline answer queue", () => {
   it("compares values structurally", () => {
     expect(stableStringify({ b: [1, { d: 1, c: 2 }], a: "x" })).toBe(stableStringify({ a: "x", b: [1, { c: 2, d: 1 }] }));
     expect(stableStringify([1, 2])).not.toBe(stableStringify([2, 1]));
+  });
+});
+
+/** Сервер с правилами autosave_answer(): сначала поиск ключа, затем проверка версии. */
+class AnswerServer {
+  version = 0;
+  value: unknown = null;
+  writes = 0;
+  /** Следующий запрос: «lose» — сохранён, но ответ потерян; «drop» — не дошёл. */
+  next: "ok" | "lose" | "drop" = "ok";
+  private revisions = new Map<string, { value: unknown; version: number }>();
+
+  fetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const mode = this.next;
+    this.next = "ok";
+    if (mode === "drop") throw new TypeError("offline");
+    const response = this.apply(requestBody(init));
+    if (mode === "lose") throw new DOMException("timeout", "TimeoutError");
+    return response;
+  }) as typeof fetch;
+
+  /** Правка того же ответа с другого устройства. */
+  writeElsewhere(value: unknown): void {
+    this.version += 1;
+    this.value = value;
+  }
+
+  private apply(body: Record<string, unknown>): Response {
+    const key = String(body.idempotency_key);
+    const seen = this.revisions.get(key);
+    if (seen) return confirmedResponse(String(body.question_id), seen.value, seen.version);
+    if (body.expected_version !== this.version) {
+      return json({ detail: { code: "ANSWER_VERSION_CONFLICT", current_version: this.version } }, 409);
+    }
+    this.version += 1;
+    this.writes += 1;
+    this.value = body.value;
+    this.revisions.set(key, { value: body.value, version: this.version });
+    return confirmedResponse(String(body.question_id), body.value, this.version);
+  }
+}
+
+describe("lost server response", () => {
+  const sync = (server: AnswerServer) => syncPendingAnswers("s", "/api", server.fetch);
+
+  it("saves the student's next edit instead of reporting a conflict with their own answer", async () => {
+    const server = new AnswerServer();
+    await saveAnswerLocally("s", "q", "part 1", 0);
+    server.next = "lose";
+    await expect(sync(server)).rejects.toBeDefined();
+    expect(server.value).toBe("part 1");
+
+    await saveAnswerLocally("s", "q", "part 1 and part 2", 0);
+    const result = await sync(server);
+    expect(result).toMatchObject({ conflicts: [], rejected: [], remaining: 0 });
+    expect(result.confirmed.map((item) => item.value)).toEqual(["part 1", "part 1 and part 2"]);
+    expect(server).toMatchObject({ value: "part 1 and part 2", version: 2 });
+    expect(await listPendingAnswers("s")).toEqual([]);
+  });
+
+  it("survives several failures, edits and a sync-state between them", async () => {
+    const server = new AnswerServer();
+    await saveAnswerLocally("s", "q", "a", 0);
+    server.next = "lose";
+    await expect(sync(server)).rejects.toBeDefined();
+    await saveAnswerLocally("s", "q", "ab", 0);
+    server.next = "drop";
+    await expect(sync(server)).rejects.toBeDefined();
+    await rememberServerVersions("s", { q: server.version });
+    await saveAnswerLocally("s", "q", "abc", server.version);
+    server.next = "lose"; // повтор «a» прошёл, но и его ответ потерян
+    await expect(sync(server)).rejects.toBeDefined();
+    await saveAnswerLocally("s", "q", "abcd", server.version);
+    expect(await sync(server)).toMatchObject({ conflicts: [], remaining: 0 });
+    expect(server.value).toBe("abcd");
+    expect(server.writes).toBe(2);
+  });
+
+  it("keeps the edit made while the lost request was in flight", async () => {
+    const server = new AnswerServer();
+    await saveAnswerLocally("s", "q", "old", 0);
+    const editing = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      await saveAnswerLocally("s", "q", "new", 0);
+      server.next = "lose";
+      return server.fetch(url, init);
+    }) as typeof fetch;
+    await expect(syncPendingAnswers("s", "/api", editing)).rejects.toBeDefined();
+    expect(await sync(server)).toMatchObject({ conflicts: [], remaining: 0 });
+    expect(server.value).toBe("new");
+  });
+
+  it("still reports an answer changed on another device", async () => {
+    const server = new AnswerServer();
+    await saveAnswerLocally("s", "q", "mine", 0);
+    server.next = "drop";
+    await expect(sync(server)).rejects.toBeDefined();
+    server.writeElsewhere("theirs");
+    await saveAnswerLocally("s", "q", "mine, longer", 0);
+    expect((await sync(server)).conflicts).toEqual([{ questionId: "q", currentVersion: 1 }]);
+    expect(server.value).toBe("theirs");
+
+    await resolveConflict("s", "q", false, 1);
+    expect(await sync(server)).toMatchObject({ conflicts: [], remaining: 0 });
+    expect(server.value).toBe("mine, longer");
+  });
+
+  it("sends the edit when the earlier value turns out to be refused", async () => {
+    await saveAnswerLocally("s", "q", "bad", 0);
+    await expect(syncPendingAnswers("s", "/api", (async () => json({}, 503)) as typeof fetch)).rejects.toBeDefined();
+    await saveAnswerLocally("s", "q", "good", 0);
+    const fetcher = (async (_url: RequestInfo | URL, init?: RequestInit) =>
+      requestBody(init).value === "bad"
+        ? json({ detail: { code: "ANSWER_INVALID", reason: "type" } }, 422)
+        : confirmedResponse("q", "good", 1)) as typeof fetch;
+    const result = await syncPendingAnswers("s", "/api", fetcher);
+    expect(result.rejected).toEqual([]);
+    expect(result.confirmed.map((item) => item.value)).toEqual(["good"]);
   });
 });

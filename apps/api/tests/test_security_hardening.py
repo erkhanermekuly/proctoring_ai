@@ -115,7 +115,7 @@ def auth_login(  # noqa: ANN201
     )
 
 
-# --- Ключ ответов — только когда попыток больше не будет ------------------------------------
+# --- Ключ ответов — только когда экзамен закончился для всех --------------------------------
 
 
 def test_review_withholds_the_answer_key_while_attempts_remain(
@@ -138,8 +138,8 @@ def test_review_withholds_the_answer_key_while_attempts_remain(
     assert review.status_code == 200, review.text
     [item] = review.json()["items"]
     assert item["correct_answer"] is None
-    # Балл и отметка «неверно» видны — скрыт только эталон.
-    assert item["is_correct"] is False
+    # Отметка «неверно» в вопросе «верно/неверно» — это и есть ответ: виден только общий балл.
+    assert item["is_correct"] is None and item["awarded_points"] is None
     assert review.json()["result"]["score_possible"] is not None
 
 

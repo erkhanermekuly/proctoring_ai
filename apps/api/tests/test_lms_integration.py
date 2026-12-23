@@ -18,6 +18,7 @@ from app.lms_service import process_results, reset_local_nonces, set_delivery_tr
 from app.models import Exam, ExamStatus
 from app.timeutils import utc_now
 from tests.conftest import bearer
+from tests.helpers_accounts import STRONG_PASSWORD
 from tests.helpers_delivery import autosave, detail, open_session, start
 
 SECRET = "lms-test-secret-0123456789abcdef"  # noqa: S105 - test fixture
@@ -420,3 +421,28 @@ def test_api_key_addresses_are_validated(client, admin_tokens) -> None:  # noqa:
     assert client.post(path, headers=bearer(admin_tokens), json=bad_origin).status_code == 422
     other = client.patch(f"{path}/missing", headers=bearer(admin_tokens), json={"is_active": False})
     assert other.status_code == 404
+
+
+def test_service_account_of_the_key_does_not_break_the_user_list(
+    client, admin_tokens, teacher_tokens
+) -> None:  # noqa: ANN001
+    """Адрес служебной записи LMS (.invalid) не проходит проверку ввода, но в списке он есть."""
+    issued = client.post(
+        "/api/v1/integrations/lms/clients",
+        headers=bearer(admin_tokens),
+        json={"name": "MOOC", "callback_url": None, "return_origins": []},
+    )
+    assert issued.status_code == 201, issued.text
+    listed = client.get("/api/v1/admin/users", headers=bearer(admin_tokens))
+    assert listed.status_code == 200, listed.text
+    assert any(item["email"].endswith(".invalid") for item in listed.json()["items"])
+    teachers = client.get("/api/v1/admin/users?role=TEACHER", headers=bearer(teacher_tokens))
+    assert teachers.status_code == 200
+    # Ввод проверяется по-прежнему.
+    refused = client.post(
+        "/api/v1/admin/users",
+        headers=bearer(admin_tokens),
+        json={"email": "x@lms.service.invalid", "full_name": "X Y", "password": STRONG_PASSWORD},
+    )
+    assert refused.status_code == 422
+    assert refused.json()["detail"][0]["loc"] == ["body", "email"]

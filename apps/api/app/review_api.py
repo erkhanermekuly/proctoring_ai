@@ -47,6 +47,7 @@ from app.proctoring_mode import session_mode
 from app.reports_api import csv_safe
 from app.schemas import UserGroupRef
 from app.schemas_exams import error_responses
+from app.score_release import is_awaiting_review
 
 router = APIRouter(tags=["review"])
 
@@ -143,6 +144,8 @@ class ReviewSessionDetail(ReviewSessionRow):
     score_earned: float | None
     score_possible: float | None
     decisions: list[ReviewDecision] = Field(default_factory=list)
+    # Студент сдал и не видит балл, пока остаются эпизоды без решения (app.score_release).
+    score_awaits_review: bool = False
 
 
 def academic(incident: Any = ProctoringIncident) -> ColumnElement[bool]:
@@ -440,6 +443,7 @@ async def review_session(
             else None
         ),
         decisions=await latest_decisions(db, [item.id for item in incidents]),
+        score_awaits_review=await is_awaiting_review(db, session),
     )
 
 

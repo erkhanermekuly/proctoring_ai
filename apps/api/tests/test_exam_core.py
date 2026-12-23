@@ -252,7 +252,20 @@ def test_exam_core_autosave_and_final_lock(
     assert graded.status_code == 200
     assert graded.json()["awarded_points"] == 1.5
     assert graded.json()["grading_status"] == "GRADED"
-    # После проверки балл виден студенту: 0 за неверный выбор + 1.5 за эссе из 3.
+    # Проверено, но эпизод попытки отмечен «Неоднозначно»: балл ждёт решения проктора.
+    waiting = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens)).json()
+    assert waiting["score_earned"] is None and waiting["awaiting_proctor_review"] is True
+    decided = client.post(
+        f"/api/v1/incidents/{incident_id}/review",
+        headers=bearer(teacher_tokens),
+        json={
+            "decision": "REJECTED",
+            "rationale": "По записи видно, что нарушения не было.",
+            "idempotency_key": "incident-review-0002",
+        },
+    )
+    assert decided.status_code == 200, decided.text
+    # Теперь балл виден студенту: 0 за неверный выбор + 1.5 за эссе из 3.
     after_grading = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens))
     assert after_grading.json()["score_earned"] == 1.5
     assert after_grading.json()["score_possible"] == 3
@@ -292,7 +305,7 @@ def test_exam_core_autosave_and_final_lock(
             )
             return int(incident_count or 0), int(review_count or 0), str(original_event_type)
 
-    assert asyncio.run(incident_counts()) == (1, 1, "TAB_HIDDEN")
+    assert asyncio.run(incident_counts()) == (1, 2, "TAB_HIDDEN")
 
     policy = client.post(
         "/api/v1/policies",
@@ -335,7 +348,7 @@ def test_exam_core_autosave_and_final_lock(
     report = client.get(f"/api/v1/reports/sessions/{session_id}", headers=bearer(teacher_tokens))
     assert report.status_code == 200
     assert report.json()["human_review_required"] is True
-    assert report.json()["incident_counts"] == {"INCONCLUSIVE": 1}
+    assert report.json()["incident_counts"] == {"REJECTED": 1}
     assert report.json()["evidence_count"] == 1
     exported = client.get(
         f"/api/v1/reports/exams/{exam_id}/export.csv", headers=bearer(teacher_tokens)

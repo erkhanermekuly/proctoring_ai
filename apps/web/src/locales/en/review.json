@@ -32,6 +32,7 @@
       "statusPending_one": "Awaiting decision · {{count}} event",
       "statusPending_other": "Awaiting decision · {{count}} events",
       "statusDone": "Review complete",
+      "scoreAwaits": "The student has submitted the exam and is waiting for the score. It opens once every event has the decision “Confirm the violation” or “False positive”. While an event is marked as inconclusive, the score stays hidden.",
       "statusEmpty": "No events to review",
       "attempt": "attempt {{number}}",
       "inProgress": "in progress",

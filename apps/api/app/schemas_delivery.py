@@ -129,6 +129,7 @@ class LastSessionSummary(BaseModel):
     score_earned: float | None
     score_possible: float | None
     grading_status: str | None
+    awaiting_proctor_review: bool = False
 
 
 class AnswerFileResponse(BaseModel):

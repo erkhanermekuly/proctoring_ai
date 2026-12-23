@@ -48,6 +48,7 @@ from app.schemas import (
     SessionResponse,
 )
 from app.schemas_delivery import ProctoringBlockResponse
+from app.score_release import awaiting_review, is_awaiting_review
 from app.session_answers_api import router as answers_router
 from app.session_lifecycle_api import iso, publish_status
 from app.session_lifecycle_api import router as lifecycle_router
@@ -104,6 +105,7 @@ async def my_assignments(
     by_assignment: dict[str, list[ExamSession]] = {}
     for session in sessions:
         by_assignment.setdefault(session.assignment_id, []).append(session)
+    waiting = await awaiting_review(db, sessions)
     result: list[AssignmentSummaryResponse] = []
     for assignment, exam in rows:
         attempts = by_assignment.get(assignment.id, [])
@@ -125,7 +127,7 @@ async def my_assignments(
                     if active
                     else None
                 ),
-                last_session=last_session_summary(attempts),
+                last_session=last_session_summary(attempts, waiting),
                 can_start=reason is None,
                 start_blocked_reason=reason,
                 extra_time_minutes=clamp_extra_minutes(assignment.extra_time_minutes),
@@ -240,7 +242,7 @@ async def create_session(
         },
     )
     await db.commit()
-    return student_session(session)
+    return student_session(session, awaiting_review=False)
 
 
 @router.post("/sessions/{session_id}/submit", response_model=SessionResponse)
@@ -254,7 +256,7 @@ async def submit_session(
     session = await owned_session(db, session_id, principal, lock=True)
     if session.status in FINISHED_SESSION_STATUSES:
         # Идемпотентно: повтор после потерянного ответа или сессия уже закрыта worker'ом.
-        return student_session(session)
+        return student_session(session, awaiting_review=await is_awaiting_review(db, session))
     if session.status not in ACTIVE_SESSION_STATUSES | {SessionStatus.SUBMITTING}:
         raise api_error(
             status.HTTP_409_CONFLICT,
@@ -295,7 +297,7 @@ async def submit_session(
         },
     )
     await db.commit()
-    result = student_session(session)
+    result = student_session(session, awaiting_review=await is_awaiting_review(db, session))
     await publish_status(session, "student", "review")
     # Экзамен из LMS (MOOC): итог уходит туда сразу после ответа студенту (app/lms_service.py)
     background_tasks.add_task(push_session_result, session.id)
@@ -336,7 +338,9 @@ async def get_session(
         include_questions=session.status in ACTIVE_SESSION_STATUSES,
     )
     return SessionDetailResponse(
-        **student_session(session).model_dump(),
+        **student_session(
+            session, awaiting_review=await is_awaiting_review(db, session)
+        ).model_dump(),
         exam=exam_view,
         answers=[
             AnswerResponse(

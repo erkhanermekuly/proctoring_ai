@@ -63,6 +63,8 @@ export interface ReviewSessionDetail extends ReviewSessionRow {
   score_earned: number | null;
   score_possible: number | null;
   decisions: ReviewDecision[];
+  /** Студент сдал и не видит балл, пока есть эпизоды без решения. */
+  score_awaits_review?: boolean;
 }
 
 export interface ReviewQueueFilters {

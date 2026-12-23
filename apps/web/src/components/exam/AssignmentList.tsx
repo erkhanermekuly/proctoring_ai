@@ -27,7 +27,9 @@ function LastResult({ assignment }: { assignment: Assignment }) {
         })
       : assignment.exam.results_visibility === "HIDDEN"
         ? t("delivery.list.resultHidden")
-        : t("delivery.list.resultPending");
+        : last.awaiting_proctor_review
+          ? t("delivery.list.resultAwaitingProctor")
+          : t("delivery.list.resultPending");
   return (
     <small className="last-result">
       {t("delivery.list.completed", { time: formatDateTime(last.submitted_at, i18n.language) })} · {score}

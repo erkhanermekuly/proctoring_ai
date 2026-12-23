@@ -263,3 +263,21 @@ def test_committee_cannot_manage_questions(
 ) -> None:
     committee = login(client, "committee-a@example.edu")
     assert client.get("/api/v1/question-banks", headers=bearer(committee)).status_code == 403
+
+
+def test_a_taken_bank_name_is_reported_and_a_marked_one_works(
+    client: TestClient, teacher_tokens: dict[str, str], other_teacher_tokens: dict[str, str]
+) -> None:
+    """Личный банк второго преподавателя: имя занято коллегой, веб создаёт банк с пометкой."""
+    name = "Вопросы экзаменов"
+    make_bank(client, teacher_tokens, name)
+    taken = client.post(
+        "/api/v1/question-banks", headers=bearer(other_teacher_tokens), json={"name": name}
+    )
+    assert taken.status_code == 409
+    assert taken.json()["detail"]["code"] == "QUESTION_BANK_EXISTS"
+    marked = make_bank(client, other_teacher_tokens, f"{name} (1a2b3c4d)")
+    make_question(client, other_teacher_tokens, marked, "TRUE_FALSE")
+    listed = client.get("/api/v1/question-banks", headers=bearer(other_teacher_tokens)).json()
+    assert marked in [bank["id"] for bank in listed]
+    assert name not in [bank["name"] for bank in listed]

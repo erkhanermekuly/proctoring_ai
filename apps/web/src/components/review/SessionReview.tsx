@@ -192,6 +192,7 @@ export function SessionReview({ sessionId }: { sessionId: string }) {
           </button>
         </div>
       </header>
+      {detail.score_awaits_review && <Alert tone="info">{t("review.session.scoreAwaits")}</Alert>}
       {exportError !== null && <Alert tone="error">{describeError(exportError, t)}</Alert>}
       {data.error !== null && <Alert tone="error">{describeError(data.error, t)}</Alert>}
 

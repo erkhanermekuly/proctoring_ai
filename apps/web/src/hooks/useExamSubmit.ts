@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api";
+import { resendBeforeSubmit } from "../lib/autosaveState";
 import { delay } from "../lib/time";
 import type { Session } from "../lib/types";
 import type { FlushResult } from "./useAutosave";
@@ -167,11 +168,16 @@ export function useExamSubmit(deps: SubmitDeps): ExamSubmitApi {
           return;
         }
         setAuto("running");
-        await Promise.all([
-          depsRef.current.flushAnswers().catch(() => undefined),
+        const [flushed] = await Promise.all([
+          depsRef.current.flushAnswers().catch(() => null),
           settleWithin(depsRef.current.flushProctoring(), PROCTORING_FLUSH_MS),
         ]);
         if (signal.aborted) return;
+        if (resendBeforeSubmit(flushed, depsRef.current.graceEndsAt(), AUTO_RETRY_MS)) {
+          setAuto("waiting");
+          await delay(AUTO_RETRY_MS, signal).catch(() => undefined);
+          continue;
+        }
         try {
           await depsRef.current.submit();
           await finish();
