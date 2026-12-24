@@ -19,6 +19,7 @@ import { FaceDetector, FaceLandmarker, FilesetResolver, ObjectDetector } from "@
 import { alignedFace } from "./identity/align";
 import { usableForIdentity } from "./identity/usable";
 import { screenPose, type ScreenPose } from "./screenAttention";
+import { mouthGap } from "./voice/mouth";
 import { LANDMARK_MODEL, FACE_MODEL, OBJECT_MODEL, SHAPE_DETECTION_VERSION, WASM_BASE_PATH } from "./aiModels";
 import {
   largestFace,
@@ -72,6 +73,7 @@ interface Engine {
     confidence: number;
     face: FaceGeometry | null;
     screenPose?: ScreenPose;
+    mouthGap?: number | null;
     objects: DetectedObject[];
     objectsChecked: boolean;
   }>;
@@ -116,7 +118,7 @@ function gpuAvailable(): boolean {
   }
 }
 
-async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean, headPose: boolean): Promise<Engine> {
+async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean, headPose: boolean, lips: boolean): Promise<Engine> {
   // useModule=true: в module worker нет importScripts, поэтому загружается ES-вариант
   // рантайма (vision_wasm_module_internal.js), иначе — "ModuleFactory not set".
   const fileset = await FilesetResolver.forVisionTasks(WASM_BASE_PATH, true);
@@ -164,7 +166,7 @@ async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean,
     }
   }
   let landmarks: FaceLandmarker | null = null;
-  if (headPose) {
+  if (headPose || lips) {
     try {
       landmarks = await FaceLandmarker.createFromOptions(
         { ...fileset, wasmLoaderPath: `${fileset.wasmLoaderPath}?task=attention` },
@@ -205,16 +207,21 @@ async function createMediaPipeEngine(requested: AiBackend, withObjects: boolean,
         objectsChecked = true;
       }
       let pose: ScreenPose | undefined;
+      let gap: number | null = null;
       if (landmarks && summary.faceCount === 1 && quality >= 0.3 && summary.confidence >= 0.6) {
         try {
           const result = landmarks.detectForVideo(bitmap, faceTs);
           pose = screenPose(result.facialTransformationMatrixes[0]?.data, result.faceBlendshapes[0]?.categories ?? []);
+          if (lips) gap = mouthGap(result.faceLandmarks[0], bitmap.width, bitmap.height, pose);
         } catch {
           landmarks.close();
           landmarks = null;
         }
       }
-      return { ...summary, face, screenPose: pose, objects: detected, objectsChecked };
+      return {
+        ...summary, face, screenPose: headPose ? pose : undefined, objects: detected, objectsChecked,
+        ...(lips ? { mouthGap: gap } : {}),
+      };
     },
     close() {
       landmarks?.close();
@@ -243,13 +250,13 @@ function createShapeDetectionEngine(): Engine | null {
   };
 }
 
-async function handleInit(requested: AiBackend, withObjects: boolean, headPose: boolean): Promise<void> {
+async function handleInit(requested: AiBackend, withObjects: boolean, headPose: boolean, lips: boolean): Promise<void> {
   backend = requested;
   engine?.close();
   engine = null;
   const reasons: string[] = [];
   try {
-    engine = await createMediaPipeEngine(requested, withObjects, headPose);
+    engine = await createMediaPipeEngine(requested, withObjects, headPose, lips);
   } catch (error) {
     reasons.push(`MediaPipe: ${describe(error)}`);
     try {
@@ -299,6 +306,7 @@ async function handleFrame(bitmap: ImageBitmap, timestampMs: number, crop = fals
       confidence: result.confidence,
       face: result.face,
       screenPose: result.screenPose,
+      ...(result.mouthGap !== undefined ? { mouthGap: result.mouthGap } : {}),
       quality,
       objects: result.objects,
       objectsChecked: result.objectsChecked,
@@ -319,7 +327,7 @@ if (typeof self !== "undefined" && typeof scope.addEventListener === "function")
   scope.addEventListener("message", (event) => {
     const message = event.data;
     if (message.type === "init") {
-      initializing = handleInit(message.backend, message.objects ?? true, message.headPose ?? false).finally(() => {
+      initializing = handleInit(message.backend, message.objects ?? true, message.headPose ?? false, message.lips ?? false).finally(() => {
         initializing = null;
       });
     } else if (message.type === "frame") {

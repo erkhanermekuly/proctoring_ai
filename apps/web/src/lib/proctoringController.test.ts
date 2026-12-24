@@ -6,6 +6,7 @@ vi.mock("../api", () => ({ api: vi.fn(), apiFetch: vi.fn(), API_BASE: "/api/v1" 
 import type { ClientEvent } from "../proctoring/events";
 import { attemptTemplate, holdAttemptTemplate, releaseAttemptTemplate } from "../proctoring/identity/attemptTemplate";
 import { resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
+import type { VoiceMonitorHandle, VoiceMonitorOptions } from "../proctoring/voice/voiceMonitor";
 import type { DevicePolicy } from "./examCore";
 import { ProctoringController } from "./proctoringController";
 import type { ProctoringSettings } from "./types";
@@ -19,11 +20,14 @@ async function eventually(done: () => boolean): Promise<void> {
   for (let turn = 0; turn < 3; turn += 1) await realTurn();
 }
 
+type VoiceHandle = VoiceMonitorHandle & { options: VoiceMonitorOptions };
+
 const mocks = vi.hoisted(() => ({
   queued: [] as ClientEvent[],
   local: [] as ClientEvent[],
   evidenceSessions: 0,
   fullRecordings: 0,
+  voices: [] as VoiceHandle[],
 }));
 
 vi.mock("./proctoringCore", async () => {
@@ -63,6 +67,14 @@ vi.mock("./evidenceSession", () => ({
     flushForSubmit = vi.fn(async () => undefined);
     stop = vi.fn();
   },
+}));
+
+vi.mock("../proctoring/voice/voiceMonitor", () => ({
+  startVoiceMonitor: vi.fn((_stream: MediaStream, options: VoiceMonitorOptions) => {
+    const handle = { options, observeMouth: vi.fn(), reset: vi.fn(), resume: vi.fn(async () => undefined), stop: vi.fn() };
+    mocks.voices.push(handle);
+    return handle;
+  }),
 }));
 
 vi.mock("./aiPipeline", () => ({
@@ -125,6 +137,7 @@ beforeEach(() => {
   mocks.local.length = 0;
   mocks.evidenceSessions = 0;
   mocks.fullRecordings = 0;
+  mocks.voices.length = 0;
   resetAttemptPolicies();
   setDeploymentProfile("SERVER_ASSISTED");
   fakeDocument = new FakeDocument();
@@ -602,5 +615,90 @@ describe("identity during a server-assisted attempt", () => {
     controller.stop();
     expect(identity.stop).toHaveBeenCalledOnce();
     grabber.mockRestore();
+  });
+});
+
+describe("outsider voice (detectors.audio, MULTIPLE_SPEAKERS)", () => {
+  const DEVICES: DevicePolicy = { requiresCamera: true, requiresMicrophone: true, requiresScreenShare: false };
+  const heard: ClientEvent = {
+    event_type: "MULTIPLE_SPEAKERS", source: "client_ai", started_at: "2026-12-24T09:00:00.000Z",
+    ended_at: "2026-12-24T09:00:02.000Z", payload: { reason: "speech_without_lip_movement" },
+  };
+
+  function devices(): void {
+    const track = new FakeTrack();
+    getUserMedia.mockImplementation(async (constraints: MediaStreamConstraints) =>
+      constraints.video ? cameraStream(track) : ({ getAudioTracks: () => [], getTracks: () => [] } as unknown as MediaStream),
+    );
+  }
+
+  async function pipelineOptions() {
+    const { startAiPipeline } = await import("./aiPipeline");
+    return vi.mocked(startAiPipeline).mock.calls.at(-1)![0];
+  }
+
+  it("compares speech with the lips, records the event and warns the student", async () => {
+    devices();
+    const controller = new ProctoringController("voice-1", DEVICES, vi.fn(), settings(true));
+    await controller.start();
+    expect(mocks.voices).toHaveLength(1);
+    const [voice] = mocks.voices;
+    const pipeline = await pipelineOptions();
+    expect(pipeline.detectors).toMatchObject({ lips: true });
+    // Nothing is recorded or shown before the attempt; the start of the attempt clears the memory.
+    voice.options.emit(heard);
+    voice.options.onChange?.(true);
+    expect(queuedTypes()).toEqual([]);
+    expect(controller.state.cameraAlerts).toEqual([]);
+    controller.setArmed(true);
+    expect(voice.reset).toHaveBeenCalledOnce();
+
+    pipeline.onObservation?.({
+      faceCount: 1, face: null, mouthGap: 0.004, confidence: 0.9, quality: 1, objects: [], objectsChecked: false,
+      timestampMs: 5_000, modelVersion: "m", models: { face: "m", objects: null }, inferenceMs: 1,
+    });
+    expect(voice.observeMouth).toHaveBeenCalledExactlyOnceWith(0.004, 5_000);
+    voice.options.onChange?.(true);
+    voice.options.emit(heard);
+    expect(queuedTypes()).toEqual(["MULTIPLE_SPEAKERS"]);
+    expect(controller.state.cameraAlerts).toEqual(["outside_voice"]);
+    voice.options.onChange?.(false);
+    expect(controller.state.cameraAlerts).toEqual([]);
+    controller.stop();
+    expect(voice.stop).toHaveBeenCalledOnce();
+  });
+
+  it("is off with the audio detector, with the event or without a camera", async () => {
+    const detectors = { face: true, objects: true, audio: false, head_pose: true, browser: true };
+    const monitoring = {
+      events: { MULTIPLE_SPEAKERS: false }, alerts: {}, delay: {}, clearMs: 1_500, objectConfidence: 60, minQuality: 15,
+    } as unknown as ProctoringSettings["monitoring"];
+    const cases: Array<[DevicePolicy, ProctoringSettings]> = [
+      [DEVICES, settings(true, { detectors })],
+      [DEVICES, settings(true, { monitoring })],
+      [{ ...DEVICES, requiresCamera: false }, settings(true)],
+    ];
+    for (const [index, [policy, options]] of cases.entries()) {
+      devices();
+      const controller = new ProctoringController(`voice-off-${index}`, policy, vi.fn(), options);
+      await controller.start();
+      controller.setArmed(true);
+      expect(controller.state.microphone).toBe("active");
+      if (policy.requiresCamera) expect((await pipelineOptions()).detectors).toMatchObject({ lips: false });
+      controller.stop();
+    }
+    expect(mocks.voices).toHaveLength(0);
+  });
+
+  it("sends a local-only attempt's event in the closed schema only", async () => {
+    devices();
+    const controller = new ProctoringController("voice-local", DEVICES, vi.fn(), settings(true, LOCAL));
+    await controller.start();
+    controller.setArmed(true);
+    mocks.voices[0].options.emit(heard);
+    expect(mocks.local.map((event) => event.event_type)).toEqual(["MULTIPLE_SPEAKERS"]);
+    expect(mocks.queued).toHaveLength(0);
+    expect(mocks.evidenceSessions).toBe(0);
+    controller.stop();
   });
 });

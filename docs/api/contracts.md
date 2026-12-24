@@ -325,6 +325,11 @@ RESOLVED с UPHELD — ещё `retention_days` политики после ре�
   `proctoring.detectors` сессии; режим MANUAL — без AI.
 - `proctoring/audioMonitor.ts`: RMS-энергия микрофона → `VoiceActivityDetector` →
   `VOICE_ACTIVITY` (`model_version: vad-rms-v1`); аудио не записывается.
+- `proctoring/voice/`: посторонний голос. Речь (Silero VAD, `voice.worker.ts`) при неподвижных губах
+  единственного человека в кадре (`mouthGap` в наблюдении AI-воркера, запрос `lips: true` в `init`) →
+  `MULTIPLE_SPEAKERS` (`model_version: silero-vad-v6.3-16k@59892301+lips-v1`, `payload {reason:
+  "speech_without_lip_movement", duration_ms, speech_ms, lip_range, lip_samples}`), клип камеры без
+  звука. Нужны камера, микрофон и `proctoring.detectors.audio`.
 
 ## Фаза B: общие соглашения
 

@@ -13,6 +13,7 @@ const ALERT_ICONS: Record<CameraAlert, IconName> = {
   book: "exams",
   no_face: "face",
   dark: "cameraOff",
+  outside_voice: "voice",
 };
 
 const POSITION_KEY = "proctoring.selfCamera.position";

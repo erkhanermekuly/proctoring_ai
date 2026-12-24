@@ -24,7 +24,8 @@ BlazeFace short-range (лица, `FACE_MISSING`/`MULTIPLE_FACES`) и EfficientDe
 иначе честный статус «недоступен». Аудио: RMS-VAD (`audioMonitor.ts`) → `VOICE_ACTIVITY`,
 звук не записывается. Проверка в реальном Chromium: `apps/web/scripts/ai-browser-check.mjs`.
 Ограничения: gaze/head pose не реализованы; `paper` не распознаётся (нет класса в COCO);
-`MULTIPLE_SPEAKERS` требует диаризации и не эмитится; для браузеров без WASM SIMD нужен
+`MULTIPLE_SPEAKERS` требует диаризации и не эмитится (с 24.12.2026 создаётся по речи при
+неподвижных губах, без диаризации: docs/ai/model-cards.md, 5.2); для браузеров без WASM SIMD нужен
 `vision_wasm_module_nosimd_internal`, которого в пакете нет.
 
 ## Уточнения после принятия (фаза B, 2026-09-29)

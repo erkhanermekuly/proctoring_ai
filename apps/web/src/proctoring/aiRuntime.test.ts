@@ -118,6 +118,7 @@ describe("client AI pipeline", () => {
     await pipeline.start();
     await vi.advanceTimersByTimeAsync(0);
     expect(pipeline.status).toBe("ready");
+    // Without `trackLips` the lips are not measured at all.
     expect(worker.requests[0]).toEqual({ type: "init", backend: "wasm", objects: true, headPose: false });
     expect(pipeline.info?.engine).toBe("mediapipe");
 

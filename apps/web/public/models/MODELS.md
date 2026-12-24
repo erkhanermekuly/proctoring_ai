@@ -12,6 +12,7 @@
 | `face_landmarker.task` | наклон головы и движение глаз, только локальная подсказка | `mediapipe-face-landmarker-f16@64184e22` | `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff` | Apache-2.0 |
 
 | `identity/face_recognition_sface_2021dec.onnx` | сверка личности на устройстве в режиме LOCAL_ONLY (SFace, 128 признаков) | `identity-1` (файл: `opencv-sface-2021dec@0ba9fbfa`) | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` | Apache-2.0 |
+| `voice/silero_vad_16k_op15.onnx` | есть ли в звуке речь (Silero VAD v6.3), для события «посторонний голос» | `silero-vad-v6.3-16k@59892301+lips-v1` | `59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b` | MIT (`voice/LICENSE`) |
 
 Источник: `https://storage.googleapis.com/mediapipe-models/...` (см. `aiModels.ts`). WASM-рантайм
 `@mediapipe/tasks-vision@1.0.1` копируется в `/mediapipe/wasm/` при сборке (`vite.config.ts`).

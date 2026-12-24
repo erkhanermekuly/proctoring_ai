@@ -429,7 +429,7 @@
     "detectorHelp": {
       "face": "No face or several faces (confirmed over time).",
       "objects": "Phone or book in frame (never from a single frame).",
-      "audio": "Conversation nearby; audio is not recorded.",
+      "audio": "Speech nearby and another person's voice (the student's lips are still); audio is not recorded.",
       "head_pose": "Long head turn; can be switched off as an accommodation.",
       "browser": "Leaving the tab, exiting full screen, stopping screen sharing."
     },

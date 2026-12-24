@@ -1,8 +1,8 @@
 /**
  * Предупреждения студенту в окне «Ваша камера» по наблюдениям AI-воркера: несколько человек,
- * телефон, книга/бумага, никого нет, камера закрыта/темно. Это подсказка студенту в реальном
- * времени; сами события (MULTIPLE_FACES, PHONE_DETECTED, …) записываются временными
- * детекторами aiRuntime независимо от этого модуля.
+ * телефон, книга/бумага, никого нет, камера закрыта/темно; здесь же — посторонний голос. Это
+ * подсказка студенту в реальном времени; сами события (MULTIPLE_FACES, PHONE_DETECTED, …)
+ * записываются временными детекторами независимо от этого модуля.
  *
  * Гистерезис: предупреждение появляется после короткого подтверждения и держится, пока
  * условие не пропадёт на `clearMs` — надпись не мигает от одиночных кадров.
@@ -10,10 +10,10 @@
 import { ScreenAttention } from "./screenAttention";
 import type { WorkerObservation } from "./aiProtocol";
 
-export type CameraAlert = "identity_mismatch" | "multiple_faces" | "phone" | "book" | "no_face" | "dark" | "look_away";
+export type CameraAlert = "identity_mismatch" | "multiple_faces" | "phone" | "book" | "no_face" | "dark" | "look_away" | "outside_voice";
 
 /** Порядок показа: самое серьёзное — первым. */
-export const CAMERA_ALERT_ORDER: readonly CameraAlert[] = ["multiple_faces", "identity_mismatch", "phone", "book", "no_face", "dark", "look_away"];
+export const CAMERA_ALERT_ORDER: readonly CameraAlert[] = ["multiple_faces", "identity_mismatch", "outside_voice", "phone", "book", "no_face", "dark", "look_away"];
 
 export interface CameraAlertOptions {
   /** Сколько условие должно держаться, чтобы предупреждение появилось. */
@@ -34,6 +34,7 @@ const DEFAULT_SHOW_MS: Record<CameraAlert, number> = {
   no_face: 1_000,
   dark: 1_500,
   look_away: 0,
+  outside_voice: 0,
 };
 
 type Observation = Pick<WorkerObservation, "faceCount" | "quality" | "objects" | "objectsChecked" | "timestampMs" | "screenPose">;
@@ -85,6 +86,10 @@ export class CameraAlertTracker {
 
   setMismatch(active: boolean): void {
     this.tracks.get("identity_mismatch")!.shown = active;
+  }
+
+  setOutsideVoice(active: boolean): void {
+    this.tracks.get("outside_voice")!.shown = active;
   }
 
   active(): CameraAlert[] {

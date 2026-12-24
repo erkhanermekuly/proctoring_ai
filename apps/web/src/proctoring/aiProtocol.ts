@@ -14,6 +14,8 @@ export interface AiInitRequest {
   /** Отключить детектор предметов (например, политикой экзамена). */
   objects?: boolean;
   headPose?: boolean;
+  /** Измерять просвет губ (для события «посторонний голос»). */
+  lips?: boolean;
 }
 
 export interface AiFrameRequest {
@@ -80,6 +82,8 @@ export interface AiObservationMessage {
   /** Самое крупное лицо (для оценки поворота головы и liveness); null — лиц нет/недоступно. */
   face?: FaceGeometry | null;
   screenPose?: import("./screenAttention").ScreenPose;
+  /** Просвет губ / высота лица (по запросу `lips`); null — губы достоверно не видны. */
+  mouthGap?: number | null;
   /** Уверенность детектора лиц (max score) либо оценка достоверности «лица нет». */
   confidence: number;
   quality: number;

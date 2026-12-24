@@ -8,7 +8,7 @@
       "PHONE_DETECTED": "Phone in view",
       "BOOK_PAPER_DETECTED": "Book or papers in view",
       "VOICE_ACTIVITY": "Speech near the candidate",
-      "MULTIPLE_SPEAKERS": "Several voices",
+      "MULTIPLE_SPEAKERS": "Another person's voice",
       "TAB_HIDDEN": "Exam tab hidden",
       "WINDOW_BLUR": "Exam window lost focus",
       "FULLSCREEN_EXIT": "Left full screen",

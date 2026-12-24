@@ -1,8 +1,8 @@
 /**
  * Типы событий для фильтров консоли проктора — только те, что реально формируются: браузер
- * студента (proctoring/*.ts) и сервер (PROCTOR_MANUAL). MULTIPLE_SPEAKERS и SCREEN_TRACK_ENDED
- * есть в каталоге сервера (ТЗ §34), но клиент их не создаёт (остановка экрана — SCREEN_SHARE_STOP);
- * их переводы сохранены для отображения старых данных.
+ * студента (proctoring/*.ts) и сервер (PROCTOR_MANUAL). SCREEN_TRACK_ENDED есть в каталоге
+ * сервера (ТЗ §34), но клиент его не создаёт (остановка экрана — SCREEN_SHARE_STOP); перевод
+ * сохранён для отображения старых данных.
  */
 export const EVENT_TYPES = [
   "PHONE_DETECTED",
@@ -11,6 +11,7 @@ export const EVENT_TYPES = [
   "FACE_MISSING",
   "HEAD_AWAY",
   "BOOK_PAPER_DETECTED",
+  "MULTIPLE_SPEAKERS",
   "VOICE_ACTIVITY",
   "TAB_HIDDEN",
   "WINDOW_BLUR",

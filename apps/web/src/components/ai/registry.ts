@@ -1,5 +1,6 @@
 import { FACE_MODEL, OBJECT_MODEL, SHAPE_DETECTION_VERSION } from "../../proctoring/aiModels";
 import { AUDIO_MODEL_VERSION } from "../../proctoring/audioMonitor";
+import { VOICE_MODEL } from "../../proctoring/voice/voiceModel";
 import type { AiLogEntry, AiStatus } from "./types";
 
 /**
@@ -30,7 +31,13 @@ export const MODELS: readonly ModelRow[] = [
   },
   { id: "headPose", version: `${FACE_MODEL.version}+yaw-proxy-v1`, where: "browser", events: ["HEAD_AWAY"], prefixes: [] },
   { id: "objects", version: OBJECT_MODEL.version, where: "browser", events: ["PHONE_DETECTED", "BOOK_PAPER_DETECTED"], prefixes: [OBJECT_MODEL.version] },
-  { id: "voice", version: AUDIO_MODEL_VERSION, where: "browser", events: ["VOICE_ACTIVITY"], prefixes: [AUDIO_MODEL_VERSION] },
+  {
+    id: "voice",
+    version: `${AUDIO_MODEL_VERSION}, ${VOICE_MODEL.version}`,
+    where: "browser",
+    events: ["VOICE_ACTIVITY", "MULTIPLE_SPEAKERS"],
+    prefixes: [AUDIO_MODEL_VERSION, VOICE_MODEL.version],
+  },
   { id: "browser", version: "", where: "browser", events: ["TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "COPY_PASTE", "SCREEN_SHARE_STOP"], prefixes: [] },
   { id: "serverFace", version: "", where: "server", events: [], prefixes: [] },
 ];

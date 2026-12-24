@@ -26,6 +26,7 @@ import {
   type ClientEvent,
 } from "./proctoringCore";
 import { isLocalProfile, rememberAttemptPolicy, serverMediaAllowed } from "../proctoring/sessionPolicy";
+import { startVoiceMonitor, type VoiceMonitorHandle } from "../proctoring/voice/voiceMonitor";
 import type { ProctoringSettings } from "./types";
 import type { StudentIdentityStatus } from "./types/proctoring";
 
@@ -114,6 +115,7 @@ export class ProctoringController {
   private continuity: HybridContinuity | null = null;
   private frameGrabber: ReturnType<typeof createFrameGrabber> | null = null;
   private audio: AudioMonitorHandle | null = null;
+  private voice: VoiceMonitorHandle | null = null;
   private alerts = new CameraAlertTracker();
   private evidence: EvidenceSession | null = null;
   private readonly reported = new Set<string>();
@@ -223,6 +225,8 @@ export class ProctoringController {
     flushEvents(this.sessionId).catch(noop);
     // Arming happens from the "start exam" gesture: AudioContext may resume now.
     void this.audio?.resume();
+    void this.voice?.resume();
+    this.voice?.reset();
     this.continuity?.begin();
     if (this.state.identityUnavailable) this.reportIdentityUnavailable();
     // B4: обязательное устройство недоступно при старте/возобновлении — фиксируется событие.
@@ -313,6 +317,8 @@ export class ProctoringController {
     if (this.policy.requiresMicrophone && this.state.microphone !== "active") {
       this.audio?.stop();
       this.audio = null;
+      this.voice?.stop();
+      this.voice = null;
       stopStream(this.microphoneStream);
       this.microphoneStream = null;
       this.reported.delete("microphone");
@@ -350,6 +356,8 @@ export class ProctoringController {
     this.frameGrabber = null;
     this.audio?.stop();
     this.audio = null;
+    this.voice?.stop();
+    this.voice = null;
     stopStream(this.cameraStream);
     stopStream(this.microphoneStream);
     stopStream(this.screenStream);
@@ -510,12 +518,40 @@ export class ProctoringController {
     this.microphoneStream = stream;
     stream.getAudioTracks().forEach((track) => this.cleanups.push(monitorMediaTrack(track, "microphone", this.emit)));
     if (this.settings.detectors.audio) this.audio = startAudioMonitor(stream, this.emit);
+    if (this.outsiderVoiceOn()) this.startVoice(stream);
     this.update({ microphone: "active" });
+  }
+
+  /**
+   * Посторонний голос определяется сопоставлением речи с губами студента, поэтому нужны и
+   * микрофон, и анализ камеры; отдельно отключается событием MULTIPLE_SPEAKERS в настройках.
+   */
+  private outsiderVoiceOn(): boolean {
+    return this.policy.requiresCamera && this.policy.requiresMicrophone && this.aiAllowed()
+      && this.settings.detectors.audio && this.records("MULTIPLE_SPEAKERS");
+  }
+
+  private startVoice(stream: MediaStream): void {
+    this.voice = startVoiceMonitor(stream, {
+      emit: this.emit,
+      onActive: (at) => {
+        if (this.armed) this.evidence?.extend("MULTIPLE_SPEAKERS", at);
+      },
+      onChange: (active) => {
+        if (this.stopped || (active && !this.armed)) return;
+        this.alerts.setOutsideVoice(active);
+        const cameraAlerts = this.alerts.active().filter((alert) => alert === "outside_voice" || this.state.cameraAlerts.includes(alert));
+        if (!sameAlerts(cameraAlerts, this.state.cameraAlerts)) this.update({ cameraAlerts });
+      },
+    });
   }
 
   /** B11d: AudioContext часто остаётся suspended — пробуем возобновить на любом жесте. */
   private resumeAudioOnGesture(): () => void {
-    const resume = () => void this.audio?.resume();
+    const resume = () => {
+      void this.audio?.resume();
+      void this.voice?.resume();
+    };
     GESTURES.forEach((name) => window.addEventListener(name, resume, { capture: true, passive: true }));
     return () => GESTURES.forEach((name) => window.removeEventListener(name, resume, { capture: true }));
   }
@@ -525,7 +561,7 @@ export class ProctoringController {
     this.startIdentityMonitor(stream, face && this.records("IDENTITY_MISMATCH"));
     this.ai = startAiPipeline({
       stream,
-      detectors: { face, objects, headPose },
+      detectors: { face, objects, headPose, lips: this.outsiderVoiceOn() },
       objectMinConfidence: (this.settings.monitoring?.objectConfidence ?? 60) / 100,
       onEvent: this.emit,
       // Нарушение продолжается: клип evidence покрывает весь эпизод, а не только его начало.
@@ -551,11 +587,13 @@ export class ProctoringController {
             timestampMs: observation.timestampMs,
           });
         }
+        if (observation.mouthGap !== undefined) this.voice?.observeMouth(observation.mouthGap, observation.timestampMs);
         // Подсказки только по включённым политикой детекторам.
         const next = this.alerts
           .observe(observation)
           .filter((alert) => {
             if (this.settings.monitoring?.alerts[alert] === false) return false;
+            if (alert === "outside_voice") return this.armed;
             if (alert === "look_away") return this.armed && headPose;
             return alert === "phone" || alert === "book" ? objects : alert === "dark" || face;
           });

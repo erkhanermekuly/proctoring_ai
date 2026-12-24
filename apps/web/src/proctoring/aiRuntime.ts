@@ -60,6 +60,8 @@ export interface ClientAiPipelineOptions {
   /** HEAD_AWAY с индивидуальной калибровкой (детектор политики `head_pose`). */
   detectHeadPose?: boolean;
   headPose?: HeadPoseOptions;
+  /** Измерять просвет губ (`mouthGap` в наблюдении). */
+  trackLips?: boolean;
   /** Границы адаптивного FPS (по умолчанию 2–10). */
   minFps?: number;
   maxFps?: number;
@@ -158,6 +160,7 @@ export class ClientAiPipeline {
       backend,
       objects: this.options.detectObjects ?? true,
       headPose: this.options.detectHeadPose ?? false,
+      ...(this.options.trackLips ? { lips: true } : {}),
     } satisfies AiWorkerRequest);
   }
 
@@ -286,6 +289,7 @@ export class ClientAiPipeline {
           faceCount: message.faceCount,
           face: message.face ?? null,
           screenPose: message.screenPose,
+          mouthGap: message.mouthGap,
           confidence: message.confidence,
           quality: message.quality,
           objects: message.objects ?? [],

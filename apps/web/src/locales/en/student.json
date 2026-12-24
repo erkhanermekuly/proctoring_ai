@@ -150,6 +150,7 @@
       "hide": "Collapse the camera",
       "alerts": {
         "look_away": "You appear to be looking away. Please look at the screen.",
+        "outside_voice": "Another person's voice is heard. No one should be talking near you.",
         "identity_mismatch": "A different person may be in view. Face does not match the photo.",
         "multiple_faces": "More than one person in view",
         "phone": "Phone in the camera view",

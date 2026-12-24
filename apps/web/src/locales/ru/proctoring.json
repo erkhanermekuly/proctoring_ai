@@ -8,7 +8,7 @@
       "PHONE_DETECTED": "Телефон в кадре",
       "BOOK_PAPER_DETECTED": "Книга или бумаги в кадре",
       "VOICE_ACTIVITY": "Речь рядом с экзаменуемым",
-      "MULTIPLE_SPEAKERS": "Несколько голосов",
+      "MULTIPLE_SPEAKERS": "Посторонний голос",
       "TAB_HIDDEN": "Вкладка экзамена скрыта",
       "WINDOW_BLUR": "Окно экзамена не в фокусе",
       "FULLSCREEN_EXIT": "Выход из полноэкранного режима",

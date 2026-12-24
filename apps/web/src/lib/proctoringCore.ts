@@ -82,6 +82,7 @@ export const EVIDENCE_TRIGGERS: ReadonlySet<string> = new Set([
   "IDENTITY_MISMATCH",
   "PHONE_DETECTED",
   "BOOK_PAPER_DETECTED",
+  "MULTIPLE_SPEAKERS",
   "SCREEN_SHARE_STOP",
 ]);
 

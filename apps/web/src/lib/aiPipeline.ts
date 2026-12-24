@@ -24,6 +24,8 @@ export interface AiDetectors {
   face: boolean;
   objects: boolean;
   headPose: boolean;
+  /** Просвет губ для события «посторонний голос». */
+  lips?: boolean;
 }
 
 export interface AiPipelineOptions {
@@ -75,6 +77,7 @@ export function startAiPipeline(options: AiPipelineOptions): AiPipelineHandle {
     phoneConfirmationMs: 0,
     detectFaces: detectors.face,
     detectHeadPose: detectors.headPose,
+    trackLips: detectors.lips,
     emit: (event) => {
       if (!stopped) options.onEvent(event);
     },
