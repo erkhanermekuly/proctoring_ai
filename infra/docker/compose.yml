@@ -98,7 +98,7 @@ x-api-environment: &api-environment
   FACE_MIN_SIZE_PX: ${FACE_MIN_SIZE_PX:-64}
   FACE_ANALYSIS_CONCURRENCY: ${FACE_ANALYSIS_CONCURRENCY:-2}
   FACE_CAPTURE_RATE_LIMIT_PER_MINUTE: ${FACE_CAPTURE_RATE_LIMIT_PER_MINUTE:-10}
-  IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE: ${IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE:-120}
+  IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE: ${IDENTITY_PROBE_RATE_LIMIT_PER_MINUTE:-30}
   # LOCAL_ONLY keeps camera, microphone, screen and biometrics on the student's device (the
   # dissertation pilot); HYBRID_IDENTITY checks identity on the server before admission only
   # (ADR-013). The API refuses to start with either while recording or Live View is on.
@@ -379,6 +379,12 @@ services:
     expose:
       - "8000"
       - "9100" # internal Prometheus metrics, not proxied by the gateway
+    # One WebSocket per student stays open for the whole exam. The Docker default (soft limit 1024)
+    # makes one process refuse connections at about 1000 students (docs/operations/scaling.md).
+    ulimits:
+      nofile:
+        soft: 16384
+        hard: 16384
     stop_grace_period: 30s
     depends_on:
       migrate:
@@ -616,7 +622,7 @@ services:
         limits:
           pids: 128
           cpus: "${WEB_CPUS:-1}"
-          memory: ${WEB_MEMORY_LIMIT:-128M}
+          memory: ${WEB_MEMORY_LIMIT:-512M}
 
   # --- profile `tools`: image used by infra/backup/*.sh (docker compose run) --------------------
   backup-tools:

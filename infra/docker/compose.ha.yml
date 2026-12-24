@@ -11,6 +11,7 @@
 #   serve any request or WebSocket.
 # - migrate stays a single one-shot job; worker stays a single replica (the maintenance loop is not
 #   partitioned - two loops would race on the same rows).
+# - Every replica gets the full API_CPUS and API_MEMORY_LIMIT: check that the host has 3 x both.
 # - MySQL, Redis and MinIO remain SINGLE-NODE: this overlay exercises API horizontal scaling only
 #   (docs/operations/scaling.md).
 # - Connection budget: 3 x (DB_POOL_SIZE + DB_MAX_OVERFLOW) + worker + migrate + backups must stay

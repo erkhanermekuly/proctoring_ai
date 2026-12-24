@@ -62,6 +62,11 @@ export class LocalIdentity {
     return response?.type === "verified" ? response.result : UNAVAILABLE;
   }
 
+  /** Стирает шаблон и опорный снимок в памяти воркера; воркер продолжает работу. */
+  forget(): void {
+    this.post({ type: "release" });
+  }
+
   /** Освобождает шаблон и временные признаки, завершает воркер. */
   stop(): void {
     if (this.status === "stopped") return;
