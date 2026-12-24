@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Incident } from "../../lib/types";
-import { incidentTitle } from "../monitoring/incidentText";
+import { incidentTitle, otherEvents } from "../monitoring/incidentText";
 import { formatOffset, isTechnicalIncident, severityTone, toMillis } from "./reviewModel";
 
 interface EventListProps {
@@ -37,11 +37,15 @@ export function EventList({ incidents, origin, selectedId, onSelect, toolbar }: 
             const title = incidentTitle(t, incident);
             const tone = severityTone(incident.severity);
             const technical = isTechnicalIncident(incident);
+            const others = otherEvents(t, incident).map((item) => item.label);
             return (
               <li key={incident.id}>
                 <button type="button" className={`event-row${selected ? " selected" : ""}`} aria-pressed={selected} onClick={() => onSelect(incident.id)}>
                   <span className="event-time">{time}</span>
-                  <span className="event-title">{title}</span>
+                  <span className="event-title">
+                    {title}
+                    {others.length > 0 && <small className="event-also">{t("review.events.also", { items: others.join(", ") })}</small>}
+                  </span>
                   <span className="event-kind">{technical ? t("review.incident.technical") : t(`risk.band.${tone}`)}</span>
                 </button>
               </li>

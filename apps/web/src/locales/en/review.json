@@ -107,7 +107,8 @@
         "REJECTED": "false positive",
         "INCONCLUSIVE": "inconclusive"
       },
-      "commentShown": "The student will see this rationale. Write what was recorded; a signal of a model alone does not prove a violation."
+      "commentShown": "The student will see this rationale. Write what was recorded; a signal of a model alone does not prove a violation.",
+      "also": "At the same time"
     },
     "events": {
       "title": "All events · {{count}}",
@@ -122,7 +123,8 @@
         "appealed": "Appeal",
         "resolved": "Closed",
         "technical": "Tech. failure"
-      }
+      },
+      "also": "Also: {{items}}"
     },
     "recording": {
       "title": "Attempt recording",

@@ -8,7 +8,7 @@ import { uuid } from "../../lib/uuid";
 import { Alert } from "../Alert";
 import { Icon } from "../Icon";
 import { EscalateForm } from "../monitoring/EscalateForm";
-import { incidentTitle } from "../monitoring/incidentText";
+import { incidentTitle, otherEvents } from "../monitoring/incidentText";
 import { reviewIncident, type Decision, type ReviewDecision } from "./reviewApi";
 import {
   awaitsDecision,
@@ -19,6 +19,8 @@ import {
 } from "./reviewModel";
 
 const MIN_RATIONALE = 10;
+/** Сколько отметок времени показать у каждого из остальных событий инцидента. */
+const MAX_TIMES = 5;
 const ESCALATABLE = new Set(["NEW", "AUTO_GROUPED", "NEEDS_REVIEW", "INCONCLUSIVE"]);
 
 interface IncidentCardProps {
@@ -63,6 +65,10 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
   const notes = incident.events
     .map((event) => (typeof event.payload?.note === "string" ? event.payload.note.trim() : ""))
     .filter(Boolean);
+  const others = otherEvents(t, incident).map((item) => {
+    const times = origin === null ? [] : item.startedAt.slice(0, MAX_TIMES).map((value) => formatOffset(Date.parse(value), origin));
+    return { ...item, times: times.join(", ") + (times.length > 0 && item.startedAt.length > MAX_TIMES ? "…" : "") };
+  });
   const bandWord = tone === "tech" ? t("review.incident.technical") : t(`risk.band.${tone}`);
   // «Другие действия» — одно раскрытие: «неясно» (нужен комментарий) и эскалация.
   const canMarkInconclusive = reviewable && !reviewAfterExam && incident.status !== "INCONCLUSIVE";
@@ -106,6 +112,19 @@ export function IncidentCard({ incident, decision, origin, clips, activeClipId, 
       <h2 id={titleId} className="incident-title">
         {incidentTitle(t, incident)}
       </h2>
+      {others.length > 0 && (
+        <div className="incident-also">
+          <b>{t("review.incident.also")}</b>
+          <ul>
+            {others.map((item) => (
+              <li key={item.type}>
+                {item.label}
+                {item.times && <span className="muted"> · {item.times}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {clips.length > 0 && (
         <ul className="incident-clips" aria-label={t("review.incident.clipsLabel")}>
