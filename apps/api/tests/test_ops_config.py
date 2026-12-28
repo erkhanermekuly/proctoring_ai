@@ -30,6 +30,14 @@ def test_env_example_documents_every_setting() -> None:
     assert not missing, f".env.example lacks {sorted(missing)}"
 
 
+def test_env_example_defines_each_setting_once() -> None:
+    # Compose берёт последнее определение: при дубле правка первой строки ничего не меняет.
+    text = ENV_EXAMPLE.read_text(encoding="utf-8")
+    names = re.findall(r"^([A-Z][A-Z0-9_]*)=", text, flags=re.MULTILINE)
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    assert not repeated, f".env.example defines {repeated} more than once"
+
+
 def test_compose_passes_every_runtime_setting_to_the_api() -> None:
     api_env = set(_compose()["services"]["api"]["environment"])
     # API_PREFIX is fixed by the gateway; the migration URL is given to `migrate` only and the
