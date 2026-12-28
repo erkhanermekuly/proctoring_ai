@@ -264,7 +264,7 @@ export function ExamRunner({ sessionId, detail, session, proctoring }: ExamRunne
         </div>
       </div>
 
-      {showCamera && <SelfCamera stream={proctoring.cameraStream} camera={proctoring.camera} alerts={proctoring.cameraAlerts} watchers={watchers} />}
+      {showCamera && <SelfCamera stream={proctoring.cameraStream} camera={proctoring.camera} alerts={proctoring.cameraAlerts} watchers={watchers} screenShared={proctoring.screen === "active"} />}
 
       <SubmitDialog submit={submission} unanswered={unanswered} pending={autosave.pendingCount} flagged={flaggedCount} />
       <ConflictDialog

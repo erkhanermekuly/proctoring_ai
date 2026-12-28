@@ -41,10 +41,22 @@ describe("the student's monitor and camera for the proctor", () => {
     expect(stage({ state: "connecting", camera: null, screen: null, screenShare: null })).not.toContain("live.screen");
   });
 
-  it("does not call the view live-only when the camera is lost and the monitor stays", () => {
+  it("says that the camera is lost while the monitor stays", () => {
     const html = stage({ camera: null });
     expect(html).toContain("live.camera.state.unavailable");
     expect(html).toContain("live.camera.screenOf:Student");
+    expect(html).not.toContain("LIVE");
+  });
+
+  it("keeps the picture of the monitor free of marks and buttons", () => {
+    const monitor = stage({ faceAlert: "MULTIPLE_FACES" }).match(/live-stage-screen">(.*?)<\/div>/)?.[1] ?? "";
+    expect(monitor).toMatch(/^<video[^>]*><\/video>$/);
+  });
+
+  it("puts the face warning of a tile under the monitor, not over it", () => {
+    const html = tile({ faceAlert: "MULTIPLE_FACES" });
+    expect(html.indexOf("live.camera.screenOf:Student")).toBeGreaterThan(-1);
+    expect(html.indexOf("wall-face-alert")).toBeGreaterThan(html.indexOf("live.camera.screenOf:Student"));
   });
 
   it("marks a wall tile only when the required monitor is missing", () => {

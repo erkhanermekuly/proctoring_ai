@@ -28,72 +28,78 @@ function LiveChip() {
   );
 }
 
-/** Камера студента или причина, почему её нет; поверх — сигнал ИИ о лице в кадре. */
+/** Камера студента или причина, почему её нет. */
 function LiveCamera({ stream, name, iconSize }: LiveProps & { iconSize: number }) {
   const { t } = useTranslation();
+  if (stream.camera) {
+    return (
+      <>
+        <LiveVideo stream={stream.camera} className="wall-camera" label={t("live.camera.cameraOf", { name })} />
+        {stream.state === "live" && <LiveChip />}
+      </>
+    );
+  }
   const lost = stream.state === "live" || stream.state === "unavailable" || stream.state === "failed";
   return (
-    <>
-      {stream.camera ? (
-        <LiveVideo stream={stream.camera} className="wall-camera" label={t("live.camera.cameraOf", { name })} />
-      ) : (
-        <div className="wall-placeholder">
-          <Icon name={lost ? "cameraOff" : "camera"} size={iconSize} />
-          {/* Соединение есть, а камеры в нём нет: виден только монитор. */}
-          <p>{t(`live.camera.state.${stream.state === "live" ? "unavailable" : stream.state}`)}</p>
-          {stream.state === "connecting" && <span className="spinner" aria-hidden="true" />}
-        </div>
-      )}
-      {stream.faceAlert && <span className="wall-face-alert" role="alert">{name} · {eventTypeLabel(t, stream.faceAlert)}</span>}
-    </>
+    <div className="wall-placeholder">
+      <Icon name={lost ? "cameraOff" : "camera"} size={iconSize} />
+      {/* Соединение есть, а камеры в нём нет: виден только монитор. */}
+      <p>{t(`live.camera.state.${stream.state === "live" ? "unavailable" : stream.state}`)}</p>
+      {stream.state === "connecting" && <span className="spinner" aria-hidden="true" />}
+    </div>
   );
 }
 
-/** Плитка видеостены: камера, в углу — монитор или отметка, что студент его не показывает. */
+/** Сигнал ИИ о лице в кадре. ФИО уже подписано рядом, поэтому его слышит только экранный диктор. */
+function FaceAlert({ stream, name }: LiveProps) {
+  const { t } = useTranslation();
+  if (!stream.faceAlert) return null;
+  return (
+    <span className="wall-face-alert" role="alert">
+      <span className="sr-only">{name} · </span>
+      {eventTypeLabel(t, stream.faceAlert)}
+    </span>
+  );
+}
+
+/** Плитка видеостены: камера, в углу над предупреждением — монитор или отметка, что его не показывают. */
 export function LiveTile({ stream, name }: LiveProps) {
   const { t } = useTranslation();
   return (
     <>
       <LiveCamera stream={stream} name={name} iconSize={26} />
-      {stream.screen ? (
-        <LiveVideo stream={stream.screen} className="wall-screen" label={t("live.camera.screenOf", { name })} />
-      ) : stream.screenShare === "inactive" ? (
-        <span className="wall-screen-off">
-          <Icon name="screen" size={14} />
-          {t("live.screen.inactiveShort")}
-        </span>
-      ) : null}
-      {stream.state === "live" && <LiveChip />}
+      <span className="wall-corner">
+        {stream.screen ? (
+          <LiveVideo stream={stream.screen} className="wall-screen" label={t("live.camera.screenOf", { name })} />
+        ) : stream.screenShare === "inactive" ? (
+          <span className="wall-screen-off">
+            <Icon name="screen" size={14} />
+            {t("live.screen.inactiveShort")}
+          </span>
+        ) : null}
+        <FaceAlert stream={stream} name={name} />
+      </span>
     </>
   );
 }
 
 /**
- * Студент крупно: монитор и камера рядом. Камера монитор не закрывает — уведомления и мессенджеры
- * появляются в углу экрана, — а сам он разворачивается во весь экран, чтобы прочитать мелкий текст.
- * Если монитора нет, проверяющий видит причину: студент его не показывает или экзамен не требует.
+ * Студент крупно: монитор и камера рядом. Поверх монитора ничего нет: вкладки браузера и уведомления
+ * стоят по краям экрана. Чтобы прочитать мелкий текст, его разворачивают во весь экран. Если
+ * монитора нет, проверяющий видит причину: студент его не показывает или экзамен не требует.
  */
 export function LiveStage({ stream, name }: LiveProps) {
   const { t } = useTranslation();
   const monitor = useRef<HTMLDivElement>(null);
   const withScreen = stream.screen !== null || stream.screenShare === "inactive";
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void monitor.current?.requestFullscreen?.().catch(() => undefined);
-  };
+  const openFullscreen = () => void monitor.current?.requestFullscreen?.().catch(() => undefined);
   return (
     <div className="live-stage">
       <div className={`live-stage-grid${withScreen ? " with-screen" : ""}`}>
         {withScreen && (
           <div ref={monitor} className="live-stage-box live-stage-screen">
             {stream.screen ? (
-              <>
-                <LiveVideo stream={stream.screen} className="wall-screen" label={t("live.camera.screenOf", { name })} />
-                {stream.state === "live" && <LiveChip />}
-                <button type="button" className="live-stage-full" onClick={toggleFullscreen} aria-label={t("live.screen.fullscreen")} title={t("live.screen.fullscreen")}>
-                  <Icon name="frame" size={18} />
-                </button>
-              </>
+              <LiveVideo stream={stream.screen} className="wall-screen" label={t("live.camera.screenOf", { name })} />
             ) : (
               <div className="wall-placeholder">
                 <Icon name="screen" size={36} />
@@ -104,9 +110,15 @@ export function LiveStage({ stream, name }: LiveProps) {
         )}
         <div className="live-stage-box live-stage-camera">
           <LiveCamera stream={stream} name={name} iconSize={withScreen ? 26 : 36} />
-          {!stream.screen && stream.state === "live" && <LiveChip />}
+          <FaceAlert stream={stream} name={name} />
         </div>
         <div className="live-stage-notes muted small-text">
+          {stream.screen && (
+            <button type="button" className="secondary small" onClick={openFullscreen}>
+              <Icon name="frame" size={16} />
+              {t("live.screen.fullscreen")}
+            </button>
+          )}
           {stream.screenShare === "not_required" && (
             <p>
               <Icon name="screen" size={16} />

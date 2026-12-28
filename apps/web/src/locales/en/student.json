@@ -169,7 +169,8 @@
       "titleScreen": "A proctor is watching your camera and screen",
       "text": "Watching now: {{names}}. The video goes directly to the proctor and is not recorded.",
       "badge": "Proctor watching",
-      "toast": "{{names}} is now watching your camera. The video is not recorded."
+      "toast": "{{names}} is now watching your camera. The video is not recorded.",
+      "toastScreen": "{{names}} is now watching your camera and screen. The video is not recorded."
     },
     "watching": {
       "title": "A proctor is watching your attempt",

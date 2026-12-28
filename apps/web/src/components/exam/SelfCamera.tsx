@@ -58,6 +58,8 @@ interface SelfCameraProps {
   alerts?: readonly CameraAlert[];
   /** ФИО проверяющих, которые сейчас смотрят камеру: метка «Проктор смотрит» и уведомление. */
   watchers?: readonly string[];
+  /** Студент показывает экран: проверяющие видят и его, уведомление об этом говорит. */
+  screenShared?: boolean;
 }
 
 /**
@@ -66,7 +68,7 @@ interface SelfCameraProps {
  * It can be collapsed so it never hides the question. AI warnings (several people, a phone,
  * nobody in view…) are shown over the video — and in the collapsed card too.
  */
-export function SelfCamera({ stream, camera, alerts = [], watchers = [] }: SelfCameraProps) {
+export function SelfCamera({ stream, camera, alerts = [], watchers = [], screenShared = false }: SelfCameraProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -221,7 +223,7 @@ export function SelfCamera({ stream, camera, alerts = [], watchers = [] }: SelfC
       {toast && (
         <div className={`self-camera-toast${position && position.y < 120 ? " below" : ""}`} role="status">
           <Icon name="eye" size={16} strokeWidth={2.2} />
-          <span>{t("student.live.toast", { names: toast })}</span>
+          <span>{t(screenShared ? "student.live.toastScreen" : "student.live.toast", { names: toast })}</span>
         </div>
       )}
       <p className="sr-only" role="status" aria-live="assertive">
