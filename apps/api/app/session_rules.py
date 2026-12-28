@@ -361,9 +361,6 @@ def build_policy_snapshot(
         if assignment
         else 0,
         "results_visibility": exam.results_visibility or ResultsVisibility.AFTER_GRADING,
-        # Балл — после решения проктора по эпизодам (app.score_release). У попыток, созданных
-        # до этого правила, ключа нет: уже показанный студенту балл не пропадает.
-        "score_after_review": True,
         # Личный срок повторного доступа (если позже окна экзамена).
         "window_ends_at": window_end(exam, assignment).isoformat()
         if assignment is not None and assignment.access_until is not None
@@ -515,26 +512,24 @@ def results_visibility(session: ExamSession) -> str:
     )
 
 
-def results_visible_to_student(session: ExamSession, *, awaiting_review: bool) -> bool:
+def results_visible_to_student(session: ExamSession) -> bool:
     """Показывать ли студенту балл (фильтрация на сервере во всех ответах студенту).
 
-    ``awaiting_review`` — по попытке есть эпизоды прокторинга без решения
-    (``score_release.awaiting_review``)."""
+    Зависит только от настройки экзамена и проверки ответов: эпизоды прокторинга без решения
+    балл не задерживают (``app.score_release``)."""
     visibility = results_visibility(session)
     if visibility == ResultsVisibility.HIDDEN:
         return False
-    if session.status not in FINISHED_SESSION_STATUSES or awaiting_review:
+    if session.status not in FINISHED_SESSION_STATUSES:
         return False
     if visibility == ResultsVisibility.IMMEDIATE:
         return True
     return session.grading_status == GradingStatus.GRADED
 
 
-def student_scores(
-    session: ExamSession, *, awaiting_review: bool
-) -> tuple[float | None, float | None]:
+def student_scores(session: ExamSession) -> tuple[float | None, float | None]:
     """(score_earned, score_possible) для ответа студенту: ``None``, пока балл скрыт."""
-    if not results_visible_to_student(session, awaiting_review=awaiting_review):
+    if not results_visible_to_student(session):
         return None, None
 
     def as_float(value: Any) -> float | None:

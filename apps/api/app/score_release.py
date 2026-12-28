@@ -1,7 +1,9 @@
-"""Когда студент видит балл и правильные ответы (решение владельца системы от 23.12.2026).
+"""Когда студент видит балл и правильные ответы.
 
-Балл — сразу после сдачи, если по попытке нет эпизодов прокторинга, ждущих решения; иначе
-после решения проктора по каждому эпизоду. Решение балл не меняет, только открывает.
+Балл — сразу после сдачи, по настройке экзамена (``session_rules.results_visible_to_student``).
+Эпизоды прокторинга его не задерживают (решение владельца системы от 28.12.2026; с 23.12 по
+28.12.2026 балл ждал решения проктора): студенту только сообщается, что их проверяет проктор.
+Решение проктора балл не меняет.
 Правильные ответы — когда экзамен закончился для всех: ответы одного студента не должны
 попасть к тем, кто ещё пишет.
 """
@@ -20,25 +22,18 @@ from app.models import (
     ExamSession,
     IncidentKind,
     ProctoringIncident,
-    ResultsVisibility,
     Severity,
 )
-from app.session_rules import FINISHED_SESSION_STATUSES, results_visibility
+from app.session_rules import FINISHED_SESSION_STATUSES
 from app.timeutils import as_utc, utc_now
 
 
 async def awaiting_review(db: AsyncSession, sessions: Iterable[ExamSession]) -> set[str]:
-    """id завершённых попыток, балл которых ждёт решения проктора.
+    """id завершённых попыток, эпизоды которых ещё проверяет проктор (сведение для студента).
 
     Эпизоды — те же, что в очереди проверки: «Требует проверки» и «Неоднозначно»; технические
-    сбои (камера, сеть) нарушением не считаются и балл не задерживают."""
-    candidates = [
-        session.id
-        for session in sessions
-        if session.status in FINISHED_SESSION_STATUSES
-        and (session.policy_snapshot or {}).get("score_after_review") is True
-        and results_visibility(session) != ResultsVisibility.HIDDEN
-    ]
+    сбои (камера, сеть) нарушением не считаются. На показ балла это не влияет."""
+    candidates = [session.id for session in sessions if session.status in FINISHED_SESSION_STATUSES]
     if not candidates:
         return set()
     return set(

@@ -27,6 +27,7 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
   const returnUrl = lmsReturnUrl();
   const visibility = session.exam.results_visibility;
   const graded = session.grading_status === "GRADED";
+  // Эпизоды прокторинга проверяет проктор: это сведение, балл оно не задерживает.
   const awaitingProctor = session.awaiting_proctor_review === true;
   const hasScore = session.score_earned !== null && session.score_possible !== null;
   const scoreText = hasScore
@@ -36,9 +37,7 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
       })
     : visibility === "HIDDEN"
       ? t("delivery.result.hidden")
-      : awaitingProctor
-        ? t("delivery.result.awaitingProctorShort")
-        : t("delivery.result.pending");
+      : t("delivery.result.pending");
   // Процент — крупно сразу под заголовком; баллы «N из M» — рядом
   const percent =
     hasScore && Number(session.score_possible) > 0
@@ -59,13 +58,13 @@ export function ResultView({ session, status, onExit, onOpenResults }: ResultVie
       {(import.meta.env.VITE_POST_TEST === "true" || import.meta.env.VITE_DEV_INSTANCE === "true") && status === "COMPLETED" && (
         <PostTest key={session.id} sessionId={session.id} />
       )}
-      {awaitingProctor && <Alert tone="info">{t("delivery.result.awaitingProctor")}</Alert>}
       {percent !== null && (
         <div className="result-score" role="status">
           <span className="result-score-percent">{formatNumber(percent, i18n.language)}%</span>
           <span className="result-score-points">{scoreText}</span>
         </div>
       )}
+      {awaitingProctor && <Alert tone="info">{t("delivery.result.awaitingProctor")}</Alert>}
       <dl className="summary-list result-facts">
         <dt>{t("exam.result.status")}</dt>
         <dd>

@@ -1,4 +1,4 @@
-"""Балл — сразу или после решения проктора; правильные ответы — после экзамена для всех."""
+"""Балл — сразу, прокторинг его не задерживает; правильные ответы — после экзамена для всех."""
 
 from datetime import timedelta
 from typing import Any
@@ -73,7 +73,7 @@ def test_score_is_shown_at_once_without_violations(
 
 
 @pytest.mark.parametrize("decision", ["CONFIRMED", "REJECTED"])
-def test_score_waits_for_the_proctor_and_opens_after_the_decision(
+def test_score_is_shown_at_once_while_the_proctor_still_reviews_episodes(
     client: TestClient,
     teacher_tokens: dict[str, str],
     student_tokens: dict[str, str],
@@ -83,43 +83,40 @@ def test_score_waits_for_the_proctor_and_opens_after_the_decision(
     session_id = attempt["session_id"]
     post_events(client, student_tokens, session_id, ai_event(1, "PHONE_DETECTED"))
     submitted = submit(client, student_tokens, session_id)
-    assert (submitted["score_earned"], submitted["score_possible"]) == (None, None)
+    # Балл — в ответе на сдачу; о проверке эпизодов студенту только сообщается.
+    assert submitted["score_earned"] == submitted["score_possible"] > 0
     assert submitted["awaiting_proctor_review"] is True
 
-    # Балл скрыт во всех ответах студенту, причина названа.
+    # Балл виден во всех ответах студенту.
     detail = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens)).json()
-    assert detail["score_earned"] is None and detail["awaiting_proctor_review"] is True
+    assert detail["score_earned"] == submitted["score_earned"]
+    assert detail["awaiting_proctor_review"] is True
     [listed] = client.get("/api/v1/me/assignments", headers=bearer(student_tokens)).json()
-    assert listed["last_session"]["score_earned"] is None
+    assert listed["last_session"]["score_earned"] == submitted["score_earned"]
     assert listed["last_session"]["awaiting_proctor_review"] is True
     result = result_of(client, student_tokens, session_id)
-    assert (result["visibility_state"], result["score_earned"]) == ("AWAITING_PROCTOR", None)
-    refused = own_review(client, student_tokens, session_id)
-    assert refused.status_code == 409
-    assert refused.json()["detail"]["visibility_state"] == "AWAITING_PROCTOR"
-    # Проверяющий видит, что студент ждёт.
-    screen = f"/api/v1/review/sessions/{session_id}"
-    seen = client.get(screen, headers=bearer(teacher_tokens)).json()
-    assert seen["score_awaits_review"] is True and seen["score_earned"] is not None
+    assert (result["visibility_state"], result["score_visible"]) == ("FINAL", True)
+    assert result["score_earned"] == submitted["score_earned"]
+    assert result["awaiting_proctor_review"] is True
+    opened = own_review(client, student_tokens, session_id)
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["result"]["awaiting_proctor_review"] is True
 
     [incident] = incidents(client, teacher_tokens, session_id)
-    # «Неоднозначно» — ещё не решение.
+    # «Неоднозначно» — ещё не решение: эпизод остаётся в очереди проктора.
     undecided = review(client, teacher_tokens, incident["id"], "INCONCLUSIVE", "release-0001")
     assert undecided.status_code == 200
-    state = result_of(client, student_tokens, session_id)["visibility_state"]
-    assert state == "AWAITING_PROCTOR"
+    assert result_of(client, student_tokens, session_id)["awaiting_proctor_review"] is True
 
     decided = review(client, teacher_tokens, incident["id"], decision, "release-0002")
     assert decided.status_code == 200, decided.text
     final = result_of(client, student_tokens, session_id)
-    assert final["visibility_state"] == "FINAL"
-    # Решение проктора балл не меняет.
+    # Решение проктора балл не меняет; сообщение о проверке снимается.
+    assert (final["visibility_state"], final["awaiting_proctor_review"]) == ("FINAL", False)
     assert final["score_earned"] == final["score_possible"] > 0
-    seen = client.get(screen, headers=bearer(teacher_tokens)).json()
-    assert seen["score_awaits_review"] is False
 
 
-def test_every_episode_needs_a_decision(
+def test_the_notice_stays_until_every_episode_is_decided(
     client: TestClient,
     teacher_tokens: dict[str, str],
     student_tokens: dict[str, str],
@@ -136,13 +133,13 @@ def test_every_episode_needs_a_decision(
     submit(client, student_tokens, session_id)
     first, second = incidents(client, teacher_tokens, session_id)
     review(client, teacher_tokens, first["id"], "REJECTED", "release-0001")
-    state = result_of(client, student_tokens, session_id)["visibility_state"]
-    assert state == "AWAITING_PROCTOR"
+    result = result_of(client, student_tokens, session_id)
+    assert (result["awaiting_proctor_review"], result["score_visible"]) == (True, True)
     review(client, teacher_tokens, second["id"], "REJECTED", "release-0002")
-    assert result_of(client, student_tokens, session_id)["visibility_state"] == "FINAL"
+    assert result_of(client, student_tokens, session_id)["awaiting_proctor_review"] is False
 
 
-def test_hidden_results_and_older_attempts_keep_their_rules(
+def test_the_exam_setting_still_decides_and_attempts_held_before_are_released(
     client: TestClient,
     student_tokens: dict[str, str],
     attempt: dict[str, str],
@@ -152,19 +149,23 @@ def test_hidden_results_and_older_attempts_keep_their_rules(
     post_events(client, student_tokens, session_id, ai_event(1, "PHONE_DETECTED"))
     submit(client, student_tokens, session_id)
     snapshot = dict(load_session(session_factory, session_id).policy_snapshot)
+    # Новые попытки правило задержки в снимок не записывают.
+    assert "score_after_review" not in snapshot
 
-    # «Не показывать»: оценки не будет и после проктора, обещать её нельзя.
+    # «Не показывать»: балла нет, что бы ни решил проктор.
     set_session(
         session_factory, session_id, policy_snapshot={**snapshot, "results_visibility": "HIDDEN"}
     )
-    assert result_of(client, student_tokens, session_id)["visibility_state"] == "HIDDEN"
-    detail = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens)).json()
-    assert detail["awaiting_proctor_review"] is False
+    hidden = result_of(client, student_tokens, session_id)
+    assert (hidden["visibility_state"], hidden["score_earned"]) == ("HIDDEN", None)
 
-    # Попытка до этого правила: уже показанный балл не пропадает.
-    snapshot.pop("score_after_review")
-    set_session(session_factory, session_id, policy_snapshot=snapshot)
-    assert result_of(client, student_tokens, session_id)["visibility_state"] == "FINAL"
+    # Попытка 23–28.12.2026, чей балл ждал проктора: теперь он виден.
+    set_session(
+        session_factory, session_id, policy_snapshot={**snapshot, "score_after_review": True}
+    )
+    released = result_of(client, student_tokens, session_id)
+    assert (released["visibility_state"], released["score_visible"]) == ("FINAL", True)
+    assert released["score_earned"] == released["score_possible"] > 0
 
 
 def test_answers_open_only_when_the_exam_is_over_for_everyone(

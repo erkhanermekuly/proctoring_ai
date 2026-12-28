@@ -252,9 +252,10 @@ def test_exam_core_autosave_and_final_lock(
     assert graded.status_code == 200
     assert graded.json()["awarded_points"] == 1.5
     assert graded.json()["grading_status"] == "GRADED"
-    # Проверено, но эпизод попытки отмечен «Неоднозначно»: балл ждёт решения проктора.
-    waiting = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens)).json()
-    assert waiting["score_earned"] is None and waiting["awaiting_proctor_review"] is True
+    # Проверено: балл виден сразу, хотя эпизод попытки ещё ждёт решения проктора.
+    shown = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens)).json()
+    assert (shown["score_earned"], shown["score_possible"]) == (1.5, 3)
+    assert shown["awaiting_proctor_review"] is True
     decided = client.post(
         f"/api/v1/incidents/{incident_id}/review",
         headers=bearer(teacher_tokens),
@@ -265,10 +266,11 @@ def test_exam_core_autosave_and_final_lock(
         },
     )
     assert decided.status_code == 200, decided.text
-    # Теперь балл виден студенту: 0 за неверный выбор + 1.5 за эссе из 3.
+    # Решение проктора балл не меняет: 0 за неверный выбор + 1.5 за эссе из 3.
     after_grading = client.get(f"/api/v1/sessions/{session_id}", headers=bearer(student_tokens))
     assert after_grading.json()["score_earned"] == 1.5
     assert after_grading.json()["score_possible"] == 3
+    assert after_grading.json()["awaiting_proctor_review"] is False
 
     locked = client.patch(
         f"/api/v1/sessions/{session_id}/answers",

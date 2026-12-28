@@ -66,8 +66,6 @@ export interface ReviewSessionDetail extends ReviewSessionRow {
   decisions: ReviewDecision[];
   processing_profile: string;
   identity: IdentitySummary;
-  /** Студент сдал и не видит балл, пока есть эпизоды без решения. */
-  score_awaits_review?: boolean;
 }
 
 export interface ReviewQueueFilters {

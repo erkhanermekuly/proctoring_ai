@@ -455,7 +455,7 @@ class SessionResponse(BaseModel):
     score_earned: float | None
     score_possible: float | None
     grading_status: str | None
-    # Балл появится после решения проктора по эпизодам попытки (app.score_release).
+    # Эпизоды попытки ещё проверяет проктор; на показ балла не влияет (app.score_release).
     awaiting_proctor_review: bool = False
     created_at: datetime
 

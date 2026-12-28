@@ -275,7 +275,7 @@ export interface ManualGradeResult {
   score_possible: number | null;
 }
 
-export type VisibilityState = "NOT_FINISHED" | "HIDDEN" | "AWAITING_PROCTOR" | "AWAITING_GRADING" | "PRELIMINARY" | "FINAL";
+export type VisibilityState = "NOT_FINISHED" | "HIDDEN" | "AWAITING_GRADING" | "PRELIMINARY" | "FINAL";
 
 export interface MyResult {
   session_id: string;
@@ -291,6 +291,8 @@ export interface MyResult {
   visibility_state: VisibilityState;
   score_earned: number | null;
   score_possible: number | null;
+  /** Эпизоды попытки ещё проверяет проктор; балл это не задерживает. */
+  awaiting_proctor_review?: boolean;
 }
 
 export interface QuestionStat {

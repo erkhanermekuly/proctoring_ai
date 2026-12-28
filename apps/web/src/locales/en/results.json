@@ -61,12 +61,12 @@
     "submittedAt": "Submitted",
     "score": "Result",
     "scoreValue": "{{earned}} of {{possible}}",
+    "proctorReview": "Proctoring marked episodes that a proctor is checking. This does not affect the score.",
     "grading": "Answer review",
     "state": {
       "NOT_FINISHED": "The attempt is not finished yet.",
       "HIDDEN": "Your teacher does not publish scores for this exam.",
       "AWAITING_GRADING": "The result will appear after your teacher has reviewed the answers.",
-      "AWAITING_PROCTOR": "Proctoring marked episodes that a proctor is checking. The score will appear after the proctor's decision.",
       "PRELIMINARY": "Preliminary result: some answers are still being reviewed.",
       "FINAL": "Final result."
     },

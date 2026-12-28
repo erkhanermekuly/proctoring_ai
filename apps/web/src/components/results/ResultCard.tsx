@@ -41,6 +41,9 @@ export function ResultCard({ result }: { result: MyResult }) {
         <dd>
           {score && result.visibility_state !== "HIDDEN" && <span className="result-score">{score}</span>}
           <span className="block muted">{t(`results.state.${result.visibility_state}`)}</span>
+          {FINISHED.has(result.status) && result.awaiting_proctor_review && (
+            <span className="block muted">{t("results.proctorReview")}</span>
+          )}
         </dd>
         {FINISHED.has(result.status) && result.grading_status && (
           <>

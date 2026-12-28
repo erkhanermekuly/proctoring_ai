@@ -435,9 +435,8 @@ RECORDED_REVIEW → детекторы как настроено, живого �
 `policy_snapshot` при создании сессии содержит прежние поля + `detectors` (итоговые, с учётом
 mode и приспособлений), `require_fullscreen`, `allow_copy_paste`, `retention_days`,
 `extra_time_minutes`, `results_visibility`, `policy_id/policy_version`, `rules_source` (`EXAM` —
-правила экзамена, `POLICY` — версия политики, `DEFAULT` — политики нет), `score_after_review`
-(`true` — балл ждёт решения проктора; у попыток, созданных до этого правила, ключа нет, и уже
-показанный балл не скрывается).
+правила экзамена, `POLICY` — версия политики, `DEFAULT` — политики нет). У попыток, созданных с
+23 по 28.12.2026, в снимке остался ключ `score_after_review`: он больше не читается.
 `GET /sessions/{id}` отдаёт `proctoring: {mode, detectors, require_fullscreen, allow_copy_paste,
 offline_action}`,
 `extra_time_minutes`, `exam.allowed_materials`, `exam.results_visibility`.
@@ -448,14 +447,14 @@ offline_action}`,
 проверка). Фильтрация выполняется на сервере во всех ответах для студента
 (`score_earned/score_possible = null`).
 
-**Балл и прокторинг** (`score_release.py`). Если у завершённой попытки есть нетехнический инцидент
-в `NEEDS_REVIEW` или `INCONCLUSIVE`, балл студенту не отдаётся, а `SessionResponse` и
-`last_session` в `GET /me/assignments` содержат `awaiting_proctor_review: true`. Балл открывается,
-когда по каждому такому инциденту принято решение `CONFIRMED` или `REJECTED`; само решение балл
-не меняет. Технические инциденты (`CAMERA_LOST`, `NETWORK_LOST` и другие) балл не задерживают. При
-`HIDDEN` признак всегда `false`. `GET /review/sessions/{id}` отдаёт проверяющему
-`score_awaits_review`. Выгрузка в LMS от этого правила не зависит: балл и число инцидентов
-уходят сразу.
+**Балл и прокторинг** (`score_release.py`). Эпизоды прокторинга балл не задерживают: он
+отдаётся студенту по `results_visibility` сразу после сдачи. Если у завершённой попытки есть
+нетехнический инцидент в `NEEDS_REVIEW` или `INCONCLUSIVE`, то `SessionResponse`, `last_session` в
+`GET /me/assignments` и элементы `GET /me/results` содержат `awaiting_proctor_review: true` —
+сведение для студента, что эпизоды проверяет проктор. Признак снимается, когда по каждому такому
+инциденту принято решение `CONFIRMED` или `REJECTED`; решение балл не меняет. Технические
+инциденты (`CAMERA_LOST`, `NETWORK_LOST` и другие) признак не ставят. С 23 по 28.12.2026 балл
+ждал решения проктора; это правило отменено, и ранее задержанные баллы видны.
 
 ### WebSocket (дополнения)
 Первое сообщение — объект `{"type":"auth","access_token"}`; иное (не объект, бинарный кадр,
@@ -760,7 +759,7 @@ MATCHING/ORDERING), `OPTION_EMPTY`, `OPTION_DUPLICATE`, `OPTIONS_NOT_ALLOWED` (�
 - Результаты студента: `GET /me/results` (`sessions.self`) → `[{session_id, exam_id,
   exam_title, attempt_number, status, started_at, submitted_at, grading_status,
   results_visibility, score_visible, visibility_state: NOT_FINISHED|HIDDEN|AWAITING_GRADING|
-  AWAITING_PROCTOR|PRELIMINARY|FINAL, score_earned, score_possible}]`; баллы — через
+  PRELIMINARY|FINAL, score_earned, score_possible, awaiting_proctor_review}]`; баллы — через
   `session_rules.student_scores`. Разбор своей попытки: `GET /me/sessions/{id}/review`
   (`sessions.self`, только своя сессия → иначе 404) → `{result: <элемент /me/results>, items:
   [{question_id, number, question_type, prompt, content_json, options, correct_answer,

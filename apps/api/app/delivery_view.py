@@ -271,8 +271,11 @@ def student_exam(exam: Exam, assignment: ExamAssignment | None = None) -> Studen
 
 
 def student_session(session: ExamSession, *, awaiting_review: bool) -> SessionResponse:
-    """Сессия для студента: баллы скрыты, пока их нельзя показывать (results_visibility)."""
-    earned, possible = student_scores(session, awaiting_review=awaiting_review)
+    """Сессия для студента: баллы скрыты, пока их нельзя показывать (results_visibility).
+
+    ``awaiting_review`` — эпизоды попытки ещё проверяет проктор: студенту это сообщается,
+    балл от этого не зависит."""
+    earned, possible = student_scores(session)
     return SessionResponse.model_validate(session).model_copy(
         update={
             "score_earned": earned,
@@ -308,7 +311,7 @@ def last_session_summary(
         return None
     last = max(finished, key=lambda item: item.attempt_number)
     waiting = last.id in awaiting_review
-    earned, possible = student_scores(last, awaiting_review=waiting)
+    earned, possible = student_scores(last)
     return LastSessionSummary(
         id=last.id,
         attempt_number=last.attempt_number,

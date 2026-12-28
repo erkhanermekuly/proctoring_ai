@@ -8322,6 +8322,11 @@
             "title": "Attempt Number",
             "type": "integer"
           },
+          "awaiting_proctor_review": {
+            "default": false,
+            "title": "Awaiting Proctor Review",
+            "type": "boolean"
+          },
           "exam_id": {
             "title": "Exam Id",
             "type": "string"
@@ -8407,7 +8412,6 @@
             "enum": [
               "NOT_FINISHED",
               "HIDDEN",
-              "AWAITING_PROCTOR",
               "AWAITING_GRADING",
               "PRELIMINARY",
               "FINAL"
@@ -10442,11 +10446,6 @@
               }
             ],
             "title": "Risk Score"
-          },
-          "score_awaits_review": {
-            "default": false,
-            "title": "Score Awaits Review",
-            "type": "boolean"
           },
           "score_earned": {
             "anyOf": [

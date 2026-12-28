@@ -199,7 +199,7 @@ export interface Session {
   score_earned: number | null;
   score_possible: number | null;
   grading_status: string | null;
-  /** Балл появится после решения проктора по эпизодам попытки. */
+  /** Эпизоды попытки ещё проверяет проктор; балл это не задерживает. */
   awaiting_proctor_review?: boolean;
   created_at: string;
   server_time?: string;

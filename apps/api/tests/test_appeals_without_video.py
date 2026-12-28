@@ -45,9 +45,10 @@ def test_the_student_sees_the_basis_and_the_committee_sees_that_no_video_was_due
     )
     grading = f"{API}/sessions/{sid}/grading"
     score = client.get(grading, headers=bearer(teacher_tokens)).json()["session"]
-    # The student waits for the decision on the episode and sees no score yet.
+    # The episode waits for a decision; the student sees the score at once all the same.
     waiting = client.get(f"{API}/sessions/{sid}", headers=bearer(student_tokens)).json()
-    assert waiting["awaiting_proctor_review"] is True and waiting["score_earned"] is None
+    assert waiting["awaiting_proctor_review"] is True
+    assert waiting["score_earned"] == score["score_earned"] is not None
     assert mine(client, student_tokens, sid) == []
     incident_id = incidents["PHONE_DETECTED"]["id"]
     confirm(client, teacher_tokens, incident_id)

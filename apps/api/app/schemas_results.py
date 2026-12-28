@@ -87,10 +87,7 @@ class SessionGradingResponse(BaseModel):
 
 # --- Результаты студента ---------------------------------------------------------------------
 
-# AWAITING_PROCTOR — есть эпизоды прокторинга без решения: балл появится после решения проктора.
-VisibilityState = Literal[
-    "NOT_FINISHED", "HIDDEN", "AWAITING_PROCTOR", "AWAITING_GRADING", "PRELIMINARY", "FINAL"
-]
+VisibilityState = Literal["NOT_FINISHED", "HIDDEN", "AWAITING_GRADING", "PRELIMINARY", "FINAL"]
 
 
 class MyResultResponse(BaseModel):
@@ -108,6 +105,8 @@ class MyResultResponse(BaseModel):
     visibility_state: VisibilityState
     score_earned: float | None
     score_possible: float | None
+    # Эпизоды попытки ещё проверяет проктор; на показ балла не влияет (app.score_release).
+    awaiting_proctor_review: bool = False
 
 
 class StudentReviewItem(BaseModel):

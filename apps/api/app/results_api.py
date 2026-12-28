@@ -2,8 +2,9 @@
 
 Балл отдаётся только если ``session_rules.results_visible_to_student`` разрешает его
 показать (HIDDEN — никогда, AFTER_GRADING — после ручной проверки, IMMEDIATE — сразу,
-предварительно при незавершённой ручной проверке) и по попытке не осталось эпизодов
-прокторинга без решения (``score_release``). Фильтр выполняется на сервере.
+предварительно при незавершённой ручной проверке). Эпизоды прокторинга без решения балл не
+задерживают: о них студенту сообщает ``awaiting_proctor_review`` (``score_release``). Фильтр
+выполняется на сервере.
 """
 
 from typing import Any
@@ -47,15 +48,11 @@ router = APIRouter(tags=["results"])
 OWN_ANSWER_CONTENT_KEYS = STUDENT_CONTENT_KEYS | {"targets"}
 
 
-def visibility_state(
-    session: ExamSession, visible: bool, *, awaiting_review: bool
-) -> VisibilityState:
+def visibility_state(session: ExamSession, visible: bool) -> VisibilityState:
     if session.status not in FINISHED_SESSION_STATUSES:
         return "NOT_FINISHED"
     if results_visibility(session) == ResultsVisibility.HIDDEN:
         return "HIDDEN"
-    if awaiting_review:
-        return "AWAITING_PROCTOR"
     if not visible:
         return "AWAITING_GRADING"
     if session.grading_status == GradingStatus.GRADED:
@@ -88,9 +85,9 @@ async def my_results(
 
 
 def result_response(session: ExamSession, title: str, *, awaiting_review: bool) -> MyResultResponse:
-    visible = results_visible_to_student(session, awaiting_review=awaiting_review)
+    visible = results_visible_to_student(session)
     # Единое правило видимости баллов для всех ответов студенту (F2b: session_rules).
-    earned, possible = student_scores(session, awaiting_review=awaiting_review)
+    earned, possible = student_scores(session)
     return MyResultResponse(
         session_id=session.id,
         exam_id=session.exam_id,
@@ -104,9 +101,10 @@ def result_response(session: ExamSession, title: str, *, awaiting_review: bool) 
         ),
         results_visibility=results_visibility(session),
         score_visible=visible,
-        visibility_state=visibility_state(session, visible, awaiting_review=awaiting_review),
+        visibility_state=visibility_state(session, visible),
         score_earned=earned,
         score_possible=possible,
+        awaiting_proctor_review=awaiting_review,
     )
 
 
@@ -165,13 +163,12 @@ async def my_session_review(
     для всех (``answers_visible``); до этого студент видит вопросы и свои ответы.
     """
     session = await owned_session(db, session_id, principal)
-    waiting = await is_awaiting_review(db, session)
-    if not results_visible_to_student(session, awaiting_review=waiting):
+    if not results_visible_to_student(session):
         raise api_error(
             409,
             "RESULTS_NOT_AVAILABLE",
             "Results are not available to the student yet",
-            visibility_state=visibility_state(session, False, awaiting_review=waiting),
+            visibility_state=visibility_state(session, False),
         )
     exam = await db.get(Exam, session.exam_id, options=[raiseload(Exam.questions)])
     if exam is None:  # pragma: no cover - внешний ключ гарантирует наличие экзамена
@@ -179,7 +176,9 @@ async def my_session_review(
     grading = await session_grading(db, principal, session)
     answers_visible, visible_after = await answers_visibility(db, exam)
     return StudentReviewResponse(
-        result=result_response(session, exam.title, awaiting_review=waiting),
+        result=result_response(
+            session, exam.title, awaiting_review=await is_awaiting_review(db, session)
+        ),
         items=[
             review_item(item) if answers_visible else own_answer_only(session, item)
             for item in grading.items
