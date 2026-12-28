@@ -1,5 +1,6 @@
 import { FACE_MODEL, OBJECT_MODEL, SHAPE_DETECTION_VERSION } from "../../proctoring/aiModels";
 import { AUDIO_MODEL_VERSION } from "../../proctoring/audioMonitor";
+import { HEAD_POSE_VERSION_SUFFIX, LEGACY_HEAD_POSE_VERSION_SUFFIX } from "../../proctoring/headPoseTemporal";
 import { VOICE_MODEL } from "../../proctoring/voice/voiceModel";
 import type { AiLogEntry, AiStatus } from "./types";
 
@@ -29,7 +30,7 @@ export const MODELS: readonly ModelRow[] = [
     events: ["FACE_MISSING", "MULTIPLE_FACES"],
     prefixes: [FACE_MODEL.version, SHAPE_DETECTION_VERSION],
   },
-  { id: "headPose", version: `${FACE_MODEL.version}+yaw-proxy-v1`, where: "browser", events: ["HEAD_AWAY"], prefixes: [] },
+  { id: "headPose", version: `${FACE_MODEL.version}${HEAD_POSE_VERSION_SUFFIX}`, where: "browser", events: ["HEAD_AWAY"], prefixes: [] },
   { id: "objects", version: OBJECT_MODEL.version, where: "browser", events: ["PHONE_DETECTED", "BOOK_PAPER_DETECTED"], prefixes: [OBJECT_MODEL.version] },
   {
     id: "voice",
@@ -44,7 +45,8 @@ export const MODELS: readonly ModelRow[] = [
 
 /**
  * Client AI events of the last 24 h per model row (by `model_version`); head pose events carry
- * «<face version>+yaw-proxy-v1» and are counted there, not under the face detector.
+ * «<face version>+head-pose-v2» (before v2: «+yaw-proxy-v1») and are counted there, not under
+ * the face detector.
  */
 export function modelEventCounts(status: AiStatus): { counts: Record<ModelId, number>; unversioned: number } {
   const counts: Record<ModelId, number> = { face: 0, headPose: 0, objects: 0, voice: 0, browser: 0, serverFace: 0 };
@@ -55,7 +57,7 @@ export function modelEventCounts(status: AiStatus): { counts: Record<ModelId, nu
       unversioned += usage.events;
       continue;
     }
-    if (version.includes("+yaw-proxy")) counts.headPose += usage.events;
+    if (version.endsWith(HEAD_POSE_VERSION_SUFFIX) || version.endsWith(LEGACY_HEAD_POSE_VERSION_SUFFIX)) counts.headPose += usage.events;
     else {
       const row = MODELS.find((model) => model.prefixes.some((prefix) => version.startsWith(prefix)));
       if (row) counts[row.id] += usage.events;

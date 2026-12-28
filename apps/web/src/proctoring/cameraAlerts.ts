@@ -65,9 +65,8 @@ export class CameraAlertTracker {
   observe(observation: Observation): CameraAlert[] {
     const now = observation.timestampMs;
     const dark = observation.quality < this.minQuality;
-    this.tracks.get("look_away")!.shown = this.attention.observe(
-      !dark && observation.faceCount === 1 ? observation.screenPose : undefined, now,
-    );
+    const oneFace = !dark && observation.faceCount === 1;
+    this.tracks.get("look_away")!.shown = this.attention.observe(oneFace ? observation.screenPose : undefined, now, oneFace);
     this.step("dark", dark, now);
     // В тёмном кадре лица не видны не потому, что человека нет: оценка лиц пропускается.
     if (!dark) {
@@ -82,6 +81,11 @@ export class CameraAlertTracker {
       this.step("book", seen("book"), now);
     }
     return this.active();
+  }
+
+  /** Нажатие клавиши (только время): взгляд вниз на клавиатуру не считается отведённым. */
+  noteTyping(timestampMs: number): void {
+    this.attention.noteTyping(timestampMs);
   }
 
   setMismatch(active: boolean): void {

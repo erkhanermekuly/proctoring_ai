@@ -55,7 +55,7 @@
     },
     "models": {
       "face": "Faces in frame",
-      "headPose": "Head turn",
+      "headPose": "Head turn and tilt",
       "objects": "Phone and books",
       "voice": "Voice nearby",
       "browser": "Tab, window, copying",

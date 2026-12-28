@@ -337,7 +337,7 @@
         "face": "Face in frame",
         "objects": "Objects",
         "audio": "Voices and sounds",
-        "head_pose": "Gaze direction (head turns)"
+        "head_pose": "Gaze direction (head turns and tilt)"
       },
       "note": "Note for staff",
       "noteHint": "Do not record diagnoses or medical details — only the conditions needed."

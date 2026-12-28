@@ -9,7 +9,9 @@ describe("AI centre registry", () => {
     const status = {
       models_last_24h: [
         { model_version: FACE_MODEL.version, events: 3 },
+        // События до и после появления наклона вниз относятся к одной строке.
         { model_version: `${FACE_MODEL.version}+yaw-proxy-v1`, events: 2 },
+        { model_version: `${FACE_MODEL.version}+head-pose-v2`, events: 3 },
         { model_version: OBJECT_MODEL.version, events: 1 },
         { model_version: "vad-rms-v1", events: 4 },
         { model_version: null, events: 5 },
@@ -17,7 +19,7 @@ describe("AI centre registry", () => {
       ],
     } as AiStatus;
     const { counts, unversioned } = modelEventCounts(status);
-    expect(counts).toMatchObject({ face: 3, headPose: 2, objects: 1, voice: 4 });
+    expect(counts).toMatchObject({ face: 3, headPose: 5, objects: 1, voice: 4 });
     expect(unversioned).toBe(6);
   });
 

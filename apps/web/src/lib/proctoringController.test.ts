@@ -78,7 +78,7 @@ vi.mock("../proctoring/voice/voiceMonitor", () => ({
 }));
 
 vi.mock("./aiPipeline", () => ({
-  startAiPipeline: vi.fn(() => ({ stop: vi.fn(), fps: () => null })),
+  startAiPipeline: vi.fn(() => ({ stop: vi.fn(), fps: () => null, noteTyping: vi.fn() })),
 }));
 
 class FakeDocument extends EventTarget {
@@ -351,7 +351,7 @@ describe("processing policy (plan P0-01, P0-02)", () => {
     let options: Parameters<typeof startAiPipeline>[0] | null = null;
     vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
       options = given;
-      return { stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => null) };
+      return { stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => null), noteTyping: vi.fn() };
     });
     const controller = new ProctoringController(
       "local-model-failure",
@@ -407,7 +407,7 @@ describe("on-device identity during a local-only attempt (plan P0-05)", () => {
     let options: Parameters<typeof startAiPipeline>[0] | null = null;
     vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
       options = given;
-      return { stop: vi.fn(), fps: () => null, faceCrop };
+      return { stop: vi.fn(), fps: () => null, faceCrop, noteTyping: vi.fn() };
     });
     const identity = { verify: vi.fn(async () => ({ decision })), stop: vi.fn() };
     const controller = new ProctoringController(
@@ -468,7 +468,7 @@ describe("continuity of identity during a hybrid attempt (ADR-013, HYB-04)", () 
     let options: Parameters<typeof startAiPipeline>[0] | null = null;
     vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
       options = given;
-      return { stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => new ArrayBuffer(4)) };
+      return { stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => new ArrayBuffer(4)), noteTyping: vi.fn() };
     });
     const local = vi.fn();
     const controller = new ProctoringController(
@@ -577,7 +577,7 @@ describe("identity during a server-assisted attempt", () => {
     let options: Parameters<typeof startAiPipeline>[0] | null = null;
     vi.mocked(startAiPipeline).mockImplementationOnce((given) => {
       options = given;
-      return { stop: vi.fn(), fps: () => null, faceCrop: async () => new ArrayBuffer(112 * 112 * 4) };
+      return { stop: vi.fn(), fps: () => null, faceCrop: async () => new ArrayBuffer(112 * 112 * 4), noteTyping: vi.fn() };
     });
     let localDecision = "MATCH";
     const identity = { status: "ready", verify: vi.fn(async () => ({ decision: localDecision })), forget: vi.fn(), stop: vi.fn() };
@@ -700,6 +700,49 @@ describe("outsider voice (detectors.audio, MULTIPLE_SPEAKERS)", () => {
     expect(mocks.local.map((event) => event.event_type)).toEqual(["MULTIPLE_SPEAKERS"]);
     expect(mocks.queued).toHaveLength(0);
     expect(mocks.evidenceSessions).toBe(0);
+    controller.stop();
+  });
+});
+
+describe("typing while the head is lowered (detectors.head_pose)", () => {
+  const CAMERA: DevicePolicy = { requiresCamera: true, requiresMicrophone: false, requiresScreenShare: false };
+
+  async function started(session: string, options: ProctoringSettings) {
+    const { startAiPipeline } = await import("./aiPipeline");
+    const track = new FakeTrack();
+    getUserMedia.mockImplementation(async () => cameraStream(track));
+    const noteTyping = vi.fn();
+    vi.mocked(startAiPipeline).mockImplementationOnce(() => ({ stop: vi.fn(), fps: () => null, faceCrop: vi.fn(async () => null), noteTyping }));
+    const controller = new ProctoringController(session, CAMERA, vi.fn(), options);
+    await controller.start();
+    return { controller, noteTyping };
+  }
+
+  const key = (repeat = false) => Object.assign(new Event("keydown"), { key: "a", repeat });
+
+  it("passes on the time of a key press and nothing else", async () => {
+    const { controller, noteTyping } = await started("typing-1", settings(true));
+    vi.setSystemTime(50_000);
+    fakeWindow.dispatchEvent(key());
+    // Только время: ни клавиша, ни текст дальше не идут, и в события ничего не попадает.
+    expect(noteTyping.mock.calls).toEqual([[50_000]]);
+    // Удержанная клавиша не должна выключать проверку наклона.
+    fakeWindow.dispatchEvent(key(true));
+    expect(noteTyping).toHaveBeenCalledOnce();
+    controller.setArmed(true);
+    fakeWindow.dispatchEvent(key());
+    expect(noteTyping).toHaveBeenCalledTimes(2);
+    expect(mocks.queued).toHaveLength(0);
+    controller.stop();
+    fakeWindow.dispatchEvent(key());
+    expect(noteTyping).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not watch the keyboard when the head pose check is off", async () => {
+    const detectors = { face: true, objects: true, audio: true, head_pose: false, browser: true };
+    const { controller, noteTyping } = await started("typing-2", settings(true, { detectors }));
+    fakeWindow.dispatchEvent(key());
+    expect(noteTyping).not.toHaveBeenCalled();
     controller.stop();
   });
 });

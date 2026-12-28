@@ -423,14 +423,14 @@
       "face": "Face in frame",
       "objects": "Phone and books",
       "audio": "Voice activity",
-      "head_pose": "Head turn",
+      "head_pose": "Head turn and tilt",
       "browser": "Browser and screen"
     },
     "detectorHelp": {
       "face": "No face or several faces (confirmed over time).",
       "objects": "Phone or book in frame (never from a single frame).",
       "audio": "Speech nearby and another person's voice (the student's lips are still); audio is not recorded.",
-      "head_pose": "Long head turn; can be switched off as an accommodation.",
+      "head_pose": "Head turned aside or lowered for a long time; can be switched off as an accommodation.",
       "browser": "Leaving the tab, exiting full screen, stopping screen sharing."
     },
     "browserControl": "Browser control",
@@ -467,7 +467,7 @@
       "detectors.face": "Face detector",
       "detectors.objects": "Object detector",
       "detectors.audio": "Voice detector",
-      "detectors.head_pose": "Head turn detector",
+      "detectors.head_pose": "Head turn and tilt detector",
       "detectors.browser": "Browser control",
       "require_fullscreen": "Full screen",
       "allow_copy_paste": "Copy and paste",

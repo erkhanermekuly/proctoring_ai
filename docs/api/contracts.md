@@ -320,8 +320,11 @@ RESOLVED с UPHELD — ещё `retention_days` политики после ре�
   confidence}], objectsChecked, timestampMs, models, inferenceMs}` (`face` — самое крупное лицо,
   нормированные координаты, без изображения). События создаются только после временного
   подтверждения (`faceTemporal.ts`, `objectTemporal.ts`, `headPoseTemporal.ts` — HEAD_AWAY:
-  калибровка медианы прокси-рыскания `(nose.x − середина глаз)/межзрачковое` за первые 10 с,
-  поворот > 0,25 дольше 3 с) и несут `model_version`. Детекторы включаются по блоку
+  калибровка по медиане за первые 10 с; поворот — прокси-рыскание
+  `(nose.x − середина глаз)/межзрачковое` > 0,25 дольше 3 с, `payload.direction: left|right`;
+  наклон вниз — угол головы Face Landmarker ниже исходного больше чем на 12° дольше 3 с, кроме
+  2 с после нажатия клавиши, `payload {duration_ms, pitch_delta, pitch_baseline, direction: down}`)
+  и несут `model_version`. Детекторы включаются по блоку
   `proctoring.detectors` сессии; режим MANUAL — без AI.
 - `proctoring/audioMonitor.ts`: RMS-энергия микрофона → `VoiceActivityDetector` →
   `VOICE_ACTIVITY` (`model_version: vad-rms-v1`); аудио не записывается.

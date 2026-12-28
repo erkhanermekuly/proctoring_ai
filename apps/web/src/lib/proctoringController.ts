@@ -199,6 +199,7 @@ export class ProctoringController {
       }),
     );
     this.cleanups.push(this.resumeAudioOnGesture());
+    if (this.policy.requiresCamera && this.settings.detectors.head_pose) this.cleanups.push(this.watchTyping());
     // B11b: часы, выравнивание нумерации событий по серверу при старте и возобновлении.
     void loadSyncState(this.sessionId).catch(noop);
     if (this.policy.requiresCamera) await this.startCamera();
@@ -546,6 +547,22 @@ export class ProctoringController {
         if (!sameAlerts(cameraAlerts, this.state.cameraAlerts)) this.update({ cameraAlerts });
       },
     });
+  }
+
+  /**
+   * Пока студент печатает, взгляд вниз — это взгляд на клавиатуру, а не отведённый взгляд.
+   * Запоминается только время последнего нажатия: ни клавиша, ни текст никуда не попадают.
+   */
+  private watchTyping(): () => void {
+    const typed = (event: KeyboardEvent) => {
+      // Зажатая клавиша не должна выключать проверку наклона.
+      if (event.repeat) return;
+      const now = Date.now();
+      this.alerts.noteTyping(now);
+      this.ai?.noteTyping(now);
+    };
+    window.addEventListener("keydown", typed, { capture: true, passive: true });
+    return () => window.removeEventListener("keydown", typed, { capture: true });
   }
 
   /** B11d: AudioContext часто остаётся suspended — пробуем возобновить на любом жесте. */

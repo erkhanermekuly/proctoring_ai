@@ -442,7 +442,7 @@ test.describe("04 — teacher: question bank, exam authoring, assignments, staff
       await workspace.getByRole("button", { name: `Edit accommodations: ${student2.full_name}` }).click();
       const form = workspace.getByRole("form", { name: `Accommodations: ${student2.full_name}` });
       await form.getByLabel("Extra time, min", { exact: true }).fill("15");
-      await form.getByRole("checkbox", { name: "Gaze direction (head turns)" }).check();
+      await form.getByRole("checkbox", { name: "Gaze direction (head turns and tilt)" }).check();
       await form.getByLabel("Note for staff", { exact: true }).fill("E2E: extended time");
       const [response] = await Promise.all([
         page.waitForResponse((r) => /\/assignments\/[^/]+$/.test(r.url()) && r.request().method() === "PATCH"),

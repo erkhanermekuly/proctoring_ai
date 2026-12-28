@@ -46,6 +46,8 @@ export interface AiPipelineHandle {
   fps(): number | null;
   /** Выровненное лицо следующего кадра для локальной сверки личности; null — лицо непригодно. */
   faceCrop(): Promise<ArrayBuffer | null>;
+  /** Нажатие клавиши (только время): наклон головы к клавиатуре не считается отклонением. */
+  noteTyping(timestampMs: number): void;
 }
 
 function normalizeStatus(status: PipelineStatus): AiStatus {
@@ -65,7 +67,7 @@ export function startAiPipeline(options: AiPipelineOptions): AiPipelineHandle {
   const [track] = options.stream.getVideoTracks();
   if (!track || typeof Worker === "undefined") {
     options.onStatus("unavailable", "NO_VIDEO_TRACK");
-    return { stop: () => undefined, fps: () => null, faceCrop: async () => null };
+    return { stop: () => undefined, fps: () => null, faceCrop: async () => null, noteTyping: () => undefined };
   }
   const detectors = options.detectors ?? { face: true, objects: true, headPose: true };
 
@@ -120,6 +122,9 @@ export function startAiPipeline(options: AiPipelineOptions): AiPipelineHandle {
     },
     faceCrop() {
       return stopped ? Promise.resolve(null) : pipeline.requestFaceCrop();
+    },
+    noteTyping(timestampMs) {
+      if (!stopped) pipeline.noteTyping(timestampMs);
     },
   };
 }

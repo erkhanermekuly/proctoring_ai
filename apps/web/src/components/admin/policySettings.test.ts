@@ -53,7 +53,7 @@ describe("policy settings", () => {
     expect(DETECTOR_ORDER).toEqual(["face", "objects", "head_pose", "audio", "browser"]);
     expect(detectorModel("face")).toMatch(/^mediapipe-blazeface/);
     expect(detectorModel("objects")).toMatch(/^mediapipe-efficientdet/);
-    expect(detectorModel("head_pose")).toMatch(/\+yaw-proxy-v1$/);
+    expect(detectorModel("head_pose")).toMatch(/\+head-pose-v2$/);
     expect(detectorModel("audio")).toMatch(/^vad-rms-v1, silero-vad-/);
     expect(detectorModel("browser")).toBeNull();
     expect(isAiDetector("head_pose")).toBe(true);

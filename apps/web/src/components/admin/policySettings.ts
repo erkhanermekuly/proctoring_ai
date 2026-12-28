@@ -3,6 +3,7 @@
 import type { Policy } from "../../lib/types";
 import { FACE_MODEL, OBJECT_MODEL } from "../../proctoring/aiModels";
 import { AUDIO_MODEL_VERSION } from "../../proctoring/audioMonitor";
+import { HEAD_POSE_VERSION_SUFFIX } from "../../proctoring/headPoseTemporal";
 import { VOICE_MODEL } from "../../proctoring/voice/voiceModel";
 import { DEFAULT_POLICY_SETTINGS, type PolicySettings } from "../../lib/types/accounts";
 
@@ -46,7 +47,7 @@ export function detectorModel(name: string): string | null {
     case "objects":
       return OBJECT_MODEL.version;
     case "head_pose":
-      return `${FACE_MODEL.version}+yaw-proxy-v1`;
+      return `${FACE_MODEL.version}${HEAD_POSE_VERSION_SUFFIX}`;
     case "audio":
       return `${AUDIO_MODEL_VERSION}, ${VOICE_MODEL.version}`;
     default:

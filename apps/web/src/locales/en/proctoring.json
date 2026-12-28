@@ -4,7 +4,7 @@
       "FACE_MISSING": "Face not visible",
       "IDENTITY_MISMATCH": "Possible impersonation — face did not match the photo",
       "MULTIPLE_FACES": "Several faces in view",
-      "HEAD_AWAY": "Head turned away for a long time",
+      "HEAD_AWAY": "Head turned away or lowered for a long time",
       "PHONE_DETECTED": "Phone in view",
       "BOOK_PAPER_DETECTED": "Book or papers in view",
       "VOICE_ACTIVITY": "Speech near the candidate",

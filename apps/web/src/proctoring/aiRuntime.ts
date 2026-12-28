@@ -122,6 +122,11 @@ export class ClientAiPipeline {
     return this.currentStatus;
   }
 
+  /** Студент нажал клавишу: наклон головы к клавиатуре не считается отклонением. */
+  noteTyping(timestampMs: number): void {
+    this.headPose?.noteTyping(timestampMs);
+  }
+
   /** Причина статуса `unavailable`. */
   get reason(): string | undefined {
     return this.currentReason;
@@ -273,6 +278,7 @@ export class ClientAiPipeline {
         this.headPose?.observe(
           {
             yaw: yawProxy(message.face),
+            pitch: message.screenPose?.pitch ?? null,
             faceCount: message.faceCount,
             confidence: message.face?.score ?? message.confidence,
             quality: message.quality,
