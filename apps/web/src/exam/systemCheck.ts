@@ -73,6 +73,12 @@ const SILENT_LEVEL = 0.0001;
 const RAW_AUDIO: MediaTrackConstraints = { noiseSuppression: false, echoCancellation: false, autoGainControl: false };
 const FRAME_TIMEOUT_MS = 3_000;
 const MIC_SAMPLE_MS = 1_500;
+const MIC_STEP_MS = 100;
+/**
+ * Окно замера длиннее шага (171 мс при 48 кГц): замер слышит всё время проверки. С окном 2048
+ * (43 мс) больше половины звука пропускалось, и короткий сигнал принимался за тишину.
+ */
+const MIC_WINDOW = 8192;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -130,13 +136,13 @@ export async function measureMicrophoneLevel(stream: MediaStream): Promise<numbe
     context = new AudioContextClass();
     if (context.state === "suspended") await context.resume().catch(() => undefined);
     const analyser = context.createAnalyser();
-    analyser.fftSize = 2048;
+    analyser.fftSize = MIC_WINDOW;
     context.createMediaStreamSource(stream).connect(analyser);
     const buffer = new Float32Array(analyser.fftSize);
     let peak = 0;
     const until = Date.now() + MIC_SAMPLE_MS;
     while (Date.now() < until) {
-      await sleep(100);
+      await sleep(MIC_STEP_MS);
       analyser.getFloatTimeDomainData(buffer);
       let squares = 0;
       for (const sample of buffer) squares += sample * sample;
