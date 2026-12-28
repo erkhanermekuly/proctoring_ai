@@ -700,7 +700,8 @@ MATCHING/ORDERING), `OPTION_EMPTY`, `OPTION_DUPLICATE`, `OPTIONS_NOT_ALLOWED` (�
 - Экзамены (`exams.manage`): `POST /exams` — прежние поля + `allowed_materials?`,
   `results_visibility` (HIDDEN|AFTER_GRADING|IMMEDIATE), `policy_id?` (версия политики своей
   организации, иначе 422 `POLICY_NOT_FOUND`), `proctoring?` (собственные правила прокторинга
-  экзамена, см. «Политика прокторинга»; 422 `EXAM_PROCTORING_INVALID`), `questions_per_attempt?`;
+  экзамена, см. «Политика прокторинга»; 422 `EXAM_PROCTORING_INVALID`), `questions_per_attempt?`,
+  `requires_screen_share?` (без поля или `null` — настройка организации, исходно `true`);
   `question_ids` может
   быть пустым (черновик). Ответ `ExamResponse` + `can_manage`, `question_count`. `can_manage` —
   право `exams.manage` **и** область управления (владелец, TEACHER-сотрудник, надзор): комиссия

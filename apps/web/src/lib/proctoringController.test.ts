@@ -161,6 +161,7 @@ describe("browser and screen detector (detectors.browser)", () => {
     fakeDocument.dispatchEvent(new Event("copy"));
     expect(queuedTypes()).toEqual([]); // nothing is recorded before the attempt starts
     controller.setArmed(true);
+    expect(controller.liveStreams()).toMatchObject({ screen: null, screenRequired: true });
     studentLeavesAndCopies();
     expect(queuedTypes()).toEqual(["SCREEN_SHARE_STOP", "TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "COPY_PASTE", "NETWORK_LOST"]);
     controller.stop();
@@ -332,7 +333,7 @@ describe("processing policy (plan P0-01, P0-02)", () => {
     expect(mocks.queued).toHaveLength(0);
     expect(mocks.evidenceSessions).toBe(0);
     expect(mocks.fullRecordings).toBe(0);
-    expect(controller.liveStreams()).toEqual({ camera: null, screen: null });
+    expect(controller.liveStreams()).toEqual({ camera: null, screen: null, screenRequired: false });
     // No frame is sent for a server-side face comparison.
     expect(vi.mocked(api)).not.toHaveBeenCalled();
     await controller.flush();
@@ -373,7 +374,7 @@ describe("processing policy (plan P0-01, P0-02)", () => {
     expect(vi.mocked(api)).not.toHaveBeenCalled();
     // Попытка продолжается, и на запись участника никто не переводит.
     expect(controller.state.camera).toBe("active");
-    expect(controller.liveStreams()).toEqual({ camera: null, screen: null });
+    expect(controller.liveStreams()).toEqual({ camera: null, screen: null, screenRequired: false });
     studentLeavesAndCopies();
     expect(mocks.local.map((event) => event.event_type)).toEqual([
       "TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "COPY_PASTE", "NETWORK_LOST",
@@ -515,7 +516,7 @@ describe("continuity of identity during a hybrid attempt (ADR-013, HYB-04)", () 
     expect(vi.mocked(api)).not.toHaveBeenCalled();
     expect(local).not.toHaveBeenCalled();
     expect(mocks.evidenceSessions).toBe(0);
-    expect(controller.liveStreams()).toEqual({ camera: null, screen: null });
+    expect(controller.liveStreams()).toEqual({ camera: null, screen: null, screenRequired: false });
     controller.stop();
     expect(identity.stop).not.toHaveBeenCalled();
     releaseAttemptTemplate("hybrid-attempt");

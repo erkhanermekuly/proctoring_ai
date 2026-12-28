@@ -73,7 +73,7 @@ export function LiveViewResponder({ sessionId, getStreams, onViewers, cameraStat
         <Icon name="eye" size={20} />
       </span>
       <div>
-        <b>{t("student.live.title")}</b>
+        <b>{t(screenState === "active" ? "student.live.titleScreen" : "student.live.title")}</b>
         <p>{t("student.live.text", { names: viewers.join(", ") })}</p>
       </div>
     </div>

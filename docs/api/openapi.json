@@ -3140,9 +3140,15 @@
             "type": "boolean"
           },
           "requires_screen_share": {
-            "default": false,
-            "title": "Requires Screen Share",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requires Screen Share"
           },
           "results_visibility": {
             "default": "IMMEDIATE",

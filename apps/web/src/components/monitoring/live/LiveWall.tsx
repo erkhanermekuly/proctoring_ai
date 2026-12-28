@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatRelativeSeconds, initials } from "../../../lib/format";
-import { eventTypeLabel } from "../incidentText";
 import { Icon } from "../../Icon";
 import { Modal } from "../../Modal";
+import { LiveStage, LiveTile } from "./LiveStage";
 import { isActive, liveState, type LiveRow } from "./liveModel";
-import { useLiveStream, type LiveStreamState } from "./useLiveStream";
+import { useLiveStream } from "./useLiveStream";
 
 /** Режим «Проверка по записи»: живой просмотр сервер запрещает (409 LIVE_PROCTORING_DISABLED). */
 function liveAllowed(row: LiveRow): boolean {
@@ -16,49 +16,17 @@ function liveAllowed(row: LiveRow): boolean {
 /** Пауза между стартами плиток: 30 запросов к браузерам студентов уходят за ~6 секунд. */
 const START_STEP_MS = 200;
 
-function Video({ stream, label, className }: { stream: MediaStream; label: string; className: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
-  }, [stream]);
-  return <video ref={ref} className={className} autoPlay playsInline muted aria-label={label} />;
-}
-
-function StreamStage({ stream, row, big }: { stream: LiveStreamState; row: LiveRow; big?: boolean }) {
+/** Попытка ещё не началась (идут проверки), завершена или экзамен проверяется по записи. */
+function NoLive({ row, iconSize }: { row: LiveRow; iconSize: number }) {
   const { t } = useTranslation();
-  const name = row.student_name;
   const rowState = liveState(row);
-  if (!liveAllowed(row)) {
-    // Попытка ещё не началась (идут проверки), завершена или экзамен проверяется по записи.
-    const key = isActive(row) ? "recorded" : rowState;
-    const icon = rowState === "waiting" ? "clock" : isActive(row) ? "review" : "checkCircle";
-    return (
-      <div className="wall-placeholder">
-        <Icon name={icon} size={big ? 36 : 26} />
-        <p>{t(`live.wall.notActive.${key}`)}</p>
-      </div>
-    );
-  }
+  const key = isActive(row) ? "recorded" : rowState;
+  const icon = rowState === "waiting" ? "clock" : isActive(row) ? "review" : "checkCircle";
   return (
-    <>
-      {stream.camera ? (
-        <Video stream={stream.camera} className="wall-camera" label={t("live.camera.cameraOf", { name })} />
-      ) : (
-        <div className="wall-placeholder">
-          <Icon name={stream.state === "unavailable" || stream.state === "failed" ? "cameraOff" : "camera"} size={big ? 36 : 26} />
-          <p>{t(`live.camera.state.${stream.state}`)}</p>
-          {stream.state === "connecting" && <span className="spinner" aria-hidden="true" />}
-        </div>
-      )}
-      {stream.faceAlert && <span className="wall-face-alert" role="alert">{name} · {eventTypeLabel(t, stream.faceAlert)}</span>}
-      {stream.screen && <Video stream={stream.screen} className="wall-screen" label={t("live.camera.screenOf", { name })} />}
-      {stream.state === "live" && (
-        <span className="wall-live-chip">
-          <span className="wall-live-dot" aria-hidden="true" />
-          LIVE
-        </span>
-      )}
-    </>
+    <div className="wall-placeholder">
+      <Icon name={icon} size={iconSize} />
+      <p>{t(`live.wall.notActive.${key}`)}</p>
+    </div>
   );
 }
 
@@ -81,7 +49,7 @@ function WallTile({ row, index, paused, serverNow, onFocus, onReview }: TileProp
   return (
     <li className={`wall-tile state-${state}${attention ? " attention" : ""}`}>
       <button type="button" className="wall-stage" onClick={() => onFocus(row)} aria-label={t("live.wall.expand", { name: row.student_name })} disabled={!liveAllowed(row)}>
-        <StreamStage stream={stream} row={row} />
+        {liveAllowed(row) ? <LiveTile stream={stream} name={row.student_name} /> : <NoLive row={row} iconSize={26} />}
         {liveAllowed(row) && (
           <span className="wall-expand" aria-hidden="true">
             <Icon name="frame" size={16} />
@@ -155,10 +123,13 @@ function FocusView({ row, onClose, onReview }: { row: LiveRow; onClose: () => vo
         </button>
       </>
     }>
-      <p className="muted small-text">{t("live.camera.hint")}</p>
-      <div className="wall-focus-stage">
-        <StreamStage stream={stream} row={row} big />
-      </div>
+      {liveAllowed(row) ? (
+        <LiveStage stream={stream} name={row.student_name} />
+      ) : (
+        <div className="live-stage-box">
+          <NoLive row={row} iconSize={36} />
+        </div>
+      )}
     </Modal>
   );
 }

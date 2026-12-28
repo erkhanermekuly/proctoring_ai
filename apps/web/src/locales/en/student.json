@@ -166,6 +166,7 @@
     },
     "live": {
       "title": "A proctor is watching your camera",
+      "titleScreen": "A proctor is watching your camera and screen",
       "text": "Watching now: {{names}}. The video goes directly to the proctor and is not recorded.",
       "badge": "Proctor watching",
       "toast": "{{names}} is now watching your camera. The video is not recorded."

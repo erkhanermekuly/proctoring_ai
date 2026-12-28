@@ -48,6 +48,7 @@ from app.models import (
     ExamSession,
     ExamStatus,
 )
+from app.organization_settings import read_controls
 from app.schemas import (
     ExamCreateRequest,
     ExamResponse,
@@ -111,6 +112,10 @@ async def create_exam(
     proctoring_rules = validated_exam_rules(payload.proctoring)
     if payload.question_bank_id is not None:
         await authorize_bank(db, principal, payload.question_bank_id)
+    requires_screen_share = payload.requires_screen_share
+    if requires_screen_share is None:
+        controls = await read_controls(db, organization_id)
+        requires_screen_share = controls.exam.requiresScreenShare
     exam = Exam(
         organization_id=organization_id,
         title=payload.title.strip(),
@@ -124,7 +129,7 @@ async def create_exam(
         consent_version=payload.consent_version,
         requires_camera=payload.requires_camera,
         requires_microphone=payload.requires_microphone,
-        requires_screen_share=payload.requires_screen_share,
+        requires_screen_share=requires_screen_share,
         requires_identity_check=payload.requires_identity_check,
         allowed_materials=payload.allowed_materials,
         results_visibility=payload.results_visibility,

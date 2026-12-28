@@ -109,6 +109,7 @@ def create_exam(
             "question_ids": question_ids,
             "requires_camera": False,
             "requires_microphone": False,
+            "requires_screen_share": False,
             "requires_identity_check": False,
         },
     )

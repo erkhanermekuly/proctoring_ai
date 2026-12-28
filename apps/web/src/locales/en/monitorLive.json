@@ -65,6 +65,12 @@
         "unsupported": "This browser does not support live view (WebRTC)."
       }
     },
+    "screen": {
+      "fullscreen": "Student's monitor in full screen",
+      "inactive": "The student is not sharing the screen, although the exam requires it. The student's page has a “Resume screen sharing” button.",
+      "inactiveShort": "Screen not shared",
+      "notRequired": "The student's monitor is not visible: “Screen sharing” is not enabled in the rules of this exam. It is enabled before the exam is published."
+    },
     "wall": {
       "label": "Student video wall",
       "viewLabel": "Monitoring view",

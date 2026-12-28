@@ -129,35 +129,34 @@
 .wall-who b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wall-who small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wall-flag { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: var(--ink-900); color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
-.wall-focus { width: min(1100px, calc(100vw - 32px)); }
-.wall-focus-stage { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--ink-900); color: var(--ink-200); margin-top: 10px; }
-.wall-focus-stage .wall-camera { object-fit: contain; }
-.wall-focus-stage .wall-screen { width: 38%; right: 12px; bottom: 12px; }
+.wall-screen-off { position: absolute; right: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: var(--radius-xs); background: var(--warning-bg); color: var(--warning); font-size: 11.5px; font-weight: 600; }
+.wall-focus { width: min(1200px, calc(100vw - 32px)); }
 @media (prefers-reduced-motion: reduce) { .wall-live-dot { animation: none; } }
 
 /* ---------- Прямой эфир в «Разборе сессий» (components/monitoring/live/LiveBroadcast.tsx) ---------- */
 .player-mode { margin-bottom: 12px; }
 .player-mode button { display: inline-flex; align-items: center; gap: 8px; }
-.broadcast { display: flex; flex-direction: column; gap: 10px; }
-.broadcast-stage { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--ink-900); color: var(--ink-200); }
-.broadcast-stage .wall-camera { object-fit: contain; }
-.broadcast-stage .wall-screen { width: 36%; right: 12px; bottom: 12px; }
-.broadcast-note { display: flex; align-items: center; gap: 6px; margin: 0; }
 
-/* Keep the shared desktop readable in the focused teacher view. */
-:is(.broadcast-stage, .wall-focus-stage):has(.wall-screen) .wall-camera {
-  inset: auto 12px 12px auto;
-  width: 24%;
-  height: auto;
-  aspect-ratio: 4 / 3;
-  object-fit: contain;
-  background: #000;
-  border: 1px solid #fff;
-  z-index: 1;
-}
-:is(.broadcast-stage, .wall-focus-stage) .wall-screen {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
+/* ---------- Студент крупно: монитор и камера (components/monitoring/live/LiveStage.tsx) ---------- */
+.live-stage { container-type: inline-size; }
+.live-stage-grid { display: grid; gap: 12px; grid-template-areas: "camera" "notes"; }
+.live-stage-box { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-md); overflow: hidden; background: var(--ink-900); color: var(--ink-200); }
+.live-stage-box .wall-camera { object-fit: contain; }
+.live-stage-box .wall-placeholder p { max-width: 44ch; font-size: 14px; }
+.live-stage-camera { grid-area: camera; }
+.live-stage-notes { grid-area: notes; display: grid; gap: 8px; align-content: start; }
+.live-stage-notes p { display: flex; align-items: flex-start; gap: 6px; margin: 0; }
+.live-stage-notes svg { flex: none; }
+/* Монитор занимает всю ширину, камера его не закрывает: она под ним, на широком месте — сбоку. */
+.live-stage-screen { grid-area: screen; }
+.live-stage-screen .wall-screen { inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; }
+.live-stage-screen:fullscreen { aspect-ratio: auto; border-radius: 0; }
+.live-stage-full { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-xs); background: rgb(0 0 0 / 0.55); color: #fff; cursor: pointer; }
+.live-stage-full:hover { background: rgb(0 0 0 / 0.8); }
+.live-stage-full:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.with-screen { grid-template-columns: minmax(0, 240px) minmax(0, 1fr); grid-template-areas: "screen screen" "camera notes"; }
+.with-screen .live-stage-camera { aspect-ratio: 4 / 3; }
+.with-screen .live-stage-camera .wall-placeholder p { font-size: 12.5px; }
+@container (min-width: 900px) {
+  .with-screen { grid-template-columns: minmax(0, 1fr) 240px; grid-template-rows: auto 1fr; grid-template-areas: "screen camera" "screen notes"; }
 }

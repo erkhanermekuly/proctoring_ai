@@ -18,11 +18,14 @@ const POINTS: Array<{ key: string; icon: IconName }> = [
 interface ConsentStepProps {
   sessionId: string;
   exam: StudentExam;
+  /** Профиль попытки допускает живой просмотр: в LOCAL_ONLY и HYBRID_IDENTITY видео не передаётся. */
+  liveView: boolean;
   onDone: () => void;
 }
 
-export function ConsentStep({ sessionId, exam, onDone }: ConsentStepProps) {
+export function ConsentStep({ sessionId, exam, liveView, onDone }: ConsentStepProps) {
   const { t } = useTranslation();
+  const watched = liveView && (exam.requires_camera || exam.requires_screen_share);
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -70,6 +73,14 @@ export function ConsentStep({ sessionId, exam, onDone }: ConsentStepProps) {
             <span>{t(`exam.consent.${point.key}`)}</span>
           </li>
         ))}
+        {watched && (
+          <li>
+            <span className="student-point-icon" aria-hidden="true">
+              <Icon name="screen" size={18} />
+            </span>
+            <span>{t("exam.consent.live")}</span>
+          </li>
+        )}
       </ul>
       <form onSubmit={(event) => void submit(event)} className="consent-form">
         <label className="choice">

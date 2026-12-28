@@ -13,7 +13,7 @@ vi.mock("../api", () => ({
 }));
 
 import { rememberAttemptPolicy, resetAttemptPolicies, setDeploymentProfile } from "../proctoring/sessionPolicy";
-import { LiveResponder, LiveViewer, parseLiveSignal, type LiveSignal, type ViewerState } from "./liveView";
+import { LiveResponder, LiveViewer, parseLiveSignal, type LiveSignal, type ViewedStreams, type ViewerState } from "./liveView";
 
 const SERVER = { processing_profile: "SERVER_ASSISTED", policy_version: "server-1", config_hash: "a".repeat(64) };
 const LOCAL = { processing_profile: "LOCAL_ONLY", policy_version: "local-1", config_hash: "b".repeat(64) };
@@ -83,14 +83,21 @@ describe("live view signalling", () => {
   it("adds a resumed desktop to the existing viewer without dropping the camera", async () => {
     const camera = stream("cam");
     let screen: MediaStream | null = null;
-    const responder = new LiveResponder("s1", () => ({ camera, screen }), vi.fn());
-    const viewer = new LiveViewer("s1", { onState: vi.fn(), onStreams: vi.fn() });
+    const responder = new LiveResponder("s1", () => ({ camera, screen, screenRequired: true }), vi.fn());
+    const shares: unknown[] = [];
+    const viewer = new LiveViewer("s1", { onState: vi.fn(), onStreams: (value) => shares.push(value.screenShare) });
     await viewer.start();
     await responder.handle(relayed("/sessions/s1/live/signal"));
+    // The exam requires the screen, but the student has not shared it: the proctor learns why.
+    expect(relayed("/me/sessions/s1/live/signal").data).toMatchObject({ camera: "cam", screen: null, screen_share: "inactive" });
+    await viewer.handle(relayed("/me/sessions/s1/live/signal"));
+    expect(shares.at(-1)).toBe("inactive");
     screen = stream("resumed");
     responder.refreshStreams();
     await vi.waitFor(() => expect(relayed("/me/sessions/s1/live/signal").data)
-      .toMatchObject({ camera: "cam", screen: "resumed" }));
+      .toMatchObject({ camera: "cam", screen: "resumed", screen_share: "active" }));
+    await viewer.handle(relayed("/me/sessions/s1/live/signal"));
+    expect(shares.at(-1)).toBe("active");
     expect(FakePeer.instances[0].closed).toBe(true);
     viewer.stop();
     responder.closeAll();
@@ -100,9 +107,9 @@ describe("live view signalling", () => {
     const camera = stream("cam");
     const screen = stream("scr");
     const viewers: string[][] = [];
-    const responder = new LiveResponder("s1", () => ({ camera, screen }), (names) => viewers.push(names));
+    const responder = new LiveResponder("s1", () => ({ camera, screen, screenRequired: true }), (names) => viewers.push(names));
     const states: ViewerState[] = [];
-    const shown: { camera: MediaStream | null; screen: MediaStream | null }[] = [];
+    const shown: ViewedStreams[] = [];
     const viewer = new LiveViewer("s1", { onState: (state) => states.push(state), onStreams: (value) => shown.push(value) });
 
     await viewer.start();
@@ -122,7 +129,7 @@ describe("live view signalling", () => {
 
     proctorPeer.ontrack?.({ track: {}, streams: [{ id: "scr" }] });
     proctorPeer.ontrack?.({ track: {}, streams: [{ id: "cam" }] });
-    expect(shown.at(-1)).toEqual({ camera: { id: "cam" }, screen: { id: "scr" } });
+    expect(shown.at(-1)).toEqual({ camera: { id: "cam" }, screen: { id: "scr" }, screenShare: "active" });
     proctorPeer.connectionState = "connected";
     proctorPeer.onconnectionstatechange?.();
     expect(states.at(-1)).toBe("live");
@@ -140,9 +147,10 @@ describe("live view signalling", () => {
   });
 
   it("answers «unavailable» without a live camera and ignores other viewers' signals", async () => {
-    const responder = new LiveResponder("s1", () => ({ camera: stream("cam", "ended"), screen: null }), () => undefined);
+    const responder = new LiveResponder("s1", () => ({ camera: stream("cam", "ended"), screen: null, screenRequired: true }), () => undefined);
     const states: ViewerState[] = [];
-    const viewer = new LiveViewer("s1", { onState: (state) => states.push(state), onStreams: () => undefined });
+    const shares: unknown[] = [];
+    const viewer = new LiveViewer("s1", { onState: (state) => states.push(state), onStreams: (value) => shares.push(value.screenShare) });
     await viewer.start();
     await responder.handle(relayed("/sessions/s1/live/signal"));
     expect(FakePeer.instances).toHaveLength(0);
@@ -153,6 +161,21 @@ describe("live view signalling", () => {
     expect(states.at(-1)).toBe("connecting");
     await viewer.handle(reply);
     expect(states.at(-1)).toBe("unavailable");
+    expect(shares.at(-1)).toBe("inactive");
+  });
+
+  it("tells an exam without screen sharing from an older student page that says nothing", async () => {
+    const responder = new LiveResponder("s1", () => ({ camera: stream("cam"), screen: null, screenRequired: false }), () => undefined);
+    const shares: unknown[] = [];
+    const viewer = new LiveViewer("s1", { onState: vi.fn(), onStreams: (value) => shares.push(value.screenShare) });
+    await viewer.start();
+    await responder.handle(relayed("/sessions/s1/live/signal"));
+    const offer = relayed("/me/sessions/s1/live/signal");
+    await viewer.handle(offer);
+    expect(shares.at(-1)).toBe("not_required");
+    await viewer.handle({ ...offer, data: { ...offer.data, screen_share: undefined } });
+    expect(shares.at(-1)).toBeNull();
+    viewer.stop();
   });
 
   it.each([
@@ -162,7 +185,7 @@ describe("live view signalling", () => {
   ])("never opens a peer connection or signals for %s", async (_name, arrange) => {
     arrange();
     const viewers: string[][] = [];
-    const responder = new LiveResponder("local", () => ({ camera: stream("cam"), screen: stream("screen") }), (names) => viewers.push(names));
+    const responder = new LiveResponder("local", () => ({ camera: stream("cam"), screen: stream("screen"), screenRequired: true }), (names) => viewers.push(names));
     await responder.handle({ viewer_id: "v-1", kind: "request", data: null, viewer_name: "Проктор А" });
     responder.refreshStreams();
     await responder.handle({ viewer_id: "v-1", kind: "candidate", data: { candidate: "x" } });
@@ -172,7 +195,7 @@ describe("live view signalling", () => {
   });
 
   it("drops the connection without signalling when the policy is lost during a view", async () => {
-    const responder = new LiveResponder("s1", () => ({ camera: stream("cam"), screen: null }), () => undefined);
+    const responder = new LiveResponder("s1", () => ({ camera: stream("cam"), screen: null, screenRequired: false }), () => undefined);
     await responder.handle({ viewer_id: "v-1", kind: "request", data: null, viewer_name: "Проктор А" });
     const [peer] = FakePeer.instances;
     expect(peer.closed).toBe(false);

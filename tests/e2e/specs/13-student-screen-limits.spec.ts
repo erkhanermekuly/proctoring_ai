@@ -1,14 +1,17 @@
 import crypto from "node:crypto";
 
+import type { Page } from "@playwright/test";
+
 import { expect, test } from "../fixtures";
 import { ApiClient, sleep, waitFor } from "../helpers/api";
+import { newAppContext } from "../helpers/browsers";
 import { card, openQuestionOfType, passConsent, passSystemCheck, startExam, startFromRules, submitFromRunner, syncBadge } from "../helpers/exam";
 import { record } from "../helpers/findings";
 import { NetLog } from "../helpers/netlog";
 import { apiAs, ensureAssigned, ensureExam, ensureReady, ensureStaff, ensureUser } from "../helpers/seed";
 import { loadWorld, updateWorld } from "../helpers/state";
 import { softStep } from "../helpers/steps";
-import { proctoringItem, uiLogin } from "../helpers/ui";
+import { EN, goTo, proctoringItem, uiLogin } from "../helpers/ui";
 
 /** Keeps every getDisplayMedia stream reachable so the test can simulate "Stop sharing". */
 const CAPTURE_SCREEN_STREAMS = `
@@ -24,11 +27,39 @@ const CAPTURE_SCREEN_STREAMS = `
 })();
 `;
 
+/** Monitoring → list → the student's attempt: Session review opens with the live view. */
+async function openLiveReview(page: Page, examTitle: string, studentName: string): Promise<void> {
+  await goTo(page, EN.nav.monitoring);
+  const select = page.getByLabel("Exam", { exact: true }).first();
+  await expect(select.locator("option", { hasText: examTitle }).first()).toBeAttached();
+  const label = (await select.locator("option").allInnerTexts()).find((text) => text.startsWith(examTitle));
+  await select.selectOption({ label });
+  await page.getByRole("group", { name: "Monitoring view" }).getByRole("button", { name: "List", exact: true }).click();
+  await page.getByRole("button", { name: `Open ${studentName}`, exact: true }).click();
+  await expect(page.locator(".review-header h1")).toHaveText(studentName);
+}
+
+/** The video really plays: it has a picture and its clock moves. */
+async function expectPlaying(page: Page, selector: string): Promise<{ width: number; height: number }> {
+  const video = page.locator(selector);
+  await expect(video).toBeVisible({ timeout: 40_000 });
+  const read = () => video.evaluate((element) => {
+    const { videoWidth, videoHeight, currentTime } = element as HTMLVideoElement;
+    return { width: videoWidth, height: videoHeight, time: currentTime };
+  });
+  await expect.poll(async () => (await read()).width, { timeout: 30_000 }).toBeGreaterThan(0);
+  const { time } = await read();
+  await expect.poll(async () => (await read()).time, { timeout: 15_000 }).toBeGreaterThan(time);
+  const { width, height } = await read();
+  return { width, height };
+}
+
 test.describe("13 — screen sharing and answer limits", () => {
-  test("screen-share exam: system check, one SCREEN_SHARE_STOP signal with evidence, resume sharing", async ({ page, context }) => {
-    test.setTimeout(6 * 60_000);
+  test("screen-share exam: the proctor and the teacher see the monitor live, one SCREEN_SHARE_STOP signal with evidence, resume sharing", async ({ page, context, browser }) => {
+    test.setTimeout(8 * 60_000);
     await context.addInitScript(CAPTURE_SCREEN_STREAMS);
-    const teacher = apiAs(await ensureReady("teacher"));
+    const teacherUser = await ensureReady("teacher");
+    const teacher = apiAs(teacherUser);
     const proctor = await ensureUser("proctor");
     const student2 = await ensureUser("student2");
     // The exam uses the policy version from 02 (retention 21 days, full screen not required) so
@@ -63,6 +94,30 @@ test.describe("13 — screen sharing and answer limits", () => {
       await expect(proctoringItem(page, "Screen").locator(".status-text")).toHaveText("active");
       await expect(proctoringItem(page, "AI analysis").locator(".status-text")).toHaveText(/local analysis running/, { timeout: 90_000 });
     });
+
+    // Two staff members watch the same attempt: each has a connection of their own.
+    const staff = [
+      { role: "proctor", user: proctor, context: await newAppContext(browser) },
+      { role: "teacher", user: teacherUser, context: await newAppContext(browser) },
+    ];
+    const watching: Page[] = [];
+    await softStep("the proctor and the teacher see the student's monitor and camera; the student is told", async () => {
+      for (const { role, user, context: staffContext } of staff) {
+        const staffPage = await staffContext.newPage();
+        watching.push(staffPage);
+        await uiLogin(staffPage, user.email, user.password);
+        await openLiveReview(staffPage, exam.title, student2.full_name);
+        const monitor = await expectPlaying(staffPage, "video.wall-screen");
+        await expectPlaying(staffPage, "video.wall-camera");
+        record("INFO", "LIVE-MONITOR", `${role} watches the monitor ${monitor.width}×${monitor.height}`);
+        // The monitor is shown whole: the camera never covers its corner, where messages pop up.
+        const boxes = await Promise.all(["video.wall-screen", "video.wall-camera"].map((selector) => staffPage.locator(selector).boundingBox()));
+        const [screenBox, cameraBox] = boxes.map((box) => box!);
+        expect.soft(screenBox.y + screenBox.height <= cameraBox.y || screenBox.x + screenBox.width <= cameraBox.x, "the camera does not overlap the monitor").toBe(true);
+        await expect.soft(staffPage.getByRole("button", { name: "Student's monitor in full screen" })).toBeVisible();
+      }
+      await expect(page.getByText("A proctor is watching your camera and screen")).toBeVisible();
+    }, "LIVE-MONITOR");
 
     let stoppedAt = 0;
     await softStep("student stops sharing: status, one screen signal with the right timestamp (regression BUG-09)", async () => {
@@ -112,14 +167,24 @@ test.describe("13 — screen sharing and answer limits", () => {
       const retentionDays = Math.round((Date.parse(clip.expires_at) - Date.parse(clip.uploaded_at ?? clip.created_at ?? clip.started_at)) / 86_400_000);
       const policies = await ApiClient.admin().must("GET", "/policies");
       const examPolicy = policyId ? policies.find((policy: any) => policy.id === policyId) : policies.find((policy: any) => policy.is_active);
-      const expected = examPolicy?.settings_json?.retention_days ?? 30;
+      const expected = examPolicy?.settings_json?.retention_days ?? 14;
       record("INFO", "EVIDENCE-RETENTION", `evidence expires after ${retentionDays} days; expected ${expected} (${examPolicy ? `policy ${examPolicy.name} v${examPolicy.version}` : "default settings"})`);
       expect.soft(retentionDays, "evidence retention follows the session policy (regression BUG-17)").toBe(expected);
     }, "SCREEN-EVIDENCE");
 
-    await softStep("'Resume screen sharing' restores the screen stream", async () => {
+    await softStep("the staff see that the monitor is not shared; the camera stays live", async () => {
+      for (const staffPage of watching) {
+        await expect(staffPage.getByText(/The student is not sharing the screen, although the exam requires it/)).toBeVisible();
+        await expect(staffPage.locator("video.wall-screen")).toHaveCount(0);
+        await expectPlaying(staffPage, "video.wall-camera");
+      }
+    }, "LIVE-MONITOR-STOPPED");
+
+    await softStep("'Resume screen sharing' restores the screen stream — for the staff too", async () => {
       await page.getByRole("button", { name: "Resume screen sharing" }).click();
       await expect(proctoringItem(page, "Screen").locator(".status-text")).toHaveText("active");
+      for (const staffPage of watching) await expectPlaying(staffPage, "video.wall-screen");
+      for (const { context: staffContext } of staff) await staffContext.close();
     }, "SCREEN-RESUME");
 
     await softStep("submit", async () => {

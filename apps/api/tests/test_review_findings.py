@@ -52,6 +52,7 @@ def multiple_choice_exam(client: TestClient, teacher_tokens: dict[str, str]) -> 
             "ends_at": iso(now + timedelta(hours=2)),
             "duration_minutes": 60,
             "question_ids": [question.json()["id"]],
+            "requires_screen_share": False,
             "requires_identity_check": False,
         },
     )

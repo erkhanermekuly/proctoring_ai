@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-import { LiveViewer, liveSupported, parseLiveSignal, type LiveQuality, type ViewerState } from "../../../lib/liveView";
+import { LiveViewer, NO_STREAMS, liveSupported, parseLiveSignal, type LiveQuality, type ViewedStreams, type ViewerState } from "../../../lib/liveView";
 import { connectSessionSocket } from "../../../lib/sessionSocket";
 
-export interface LiveStreamState {
+export interface LiveStreamState extends ViewedStreams {
   faceAlert: string | null;
   state: ViewerState | "unsupported";
-  camera: MediaStream | null;
-  screen: MediaStream | null;
 }
 
 /** Повторные попытки, если браузер студента не ответил или соединение оборвалось. */
@@ -23,7 +21,7 @@ const RETRY_STATES = new Set<ViewerState>(["no_response", "failed", "ended", "un
 export function useLiveStream(sessionId: string, active: boolean, quality: LiveQuality, delayMs = 0): LiveStreamState {
   const [faceAlert, setFaceAlert] = useState<string | null>(null);
   const [state, setState] = useState<LiveStreamState["state"]>(liveSupported() ? "idle" : "unsupported");
-  const [streams, setStreams] = useState<{ camera: MediaStream | null; screen: MediaStream | null }>({ camera: null, screen: null });
+  const [streams, setStreams] = useState<ViewedStreams>(NO_STREAMS);
   const viewerRef = useRef<LiveViewer | null>(null);
   // Задержка нужна только первому старту: плитка получает её по позиции в стене, а позиция
   // меняется при каждой пересортировке по риску — в зависимостях эффекта она рвала бы
@@ -100,7 +98,7 @@ export function useLiveStream(sessionId: string, active: boolean, quality: LiveQ
       viewer.stop();
       viewerRef.current = null;
       closeSocket();
-      setStreams({ camera: null, screen: null });
+      setStreams(NO_STREAMS);
       setState("idle");
     };
   }, [sessionId, active, quality]);

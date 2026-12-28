@@ -225,6 +225,7 @@
       "point2": "Short recordings are stored only around individual events and kept for a limited time.",
       "point3": "Automatic signals are not a decision. Any disputed episode is reviewed by an authorised member of staff.",
       "point4": "Losing the network connection is treated as a technical issue, not misconduct; answers are saved locally and synchronised once the connection is back.",
+      "live": "During the exam the proctor and the teacher can watch your camera in real time and, if the exam requires screen sharing, everything on your monitor. This video is not recorded; you see a notice while someone is watching.",
       "version": "Policy version: {{version}}",
       "checkbox": "I have read the terms and consent to data processing for this exam",
       "accept": "Accept and continue",

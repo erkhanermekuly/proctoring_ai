@@ -289,7 +289,9 @@ class ExamCreateRequest(BaseModel):
     consent_version: str = Field(default="1.0", min_length=1, max_length=64)
     requires_camera: bool = True
     requires_microphone: bool = True
-    requires_screen_share: bool = False
+    # None — как в настройках организации (по умолчанию студент показывает весь экран, иначе
+    # проктор и преподаватель видят только камеру).
+    requires_screen_share: bool | None = None
     # Сверка лица с эталоном перед экзаменом включена по умолчанию.
     requires_identity_check: bool = True
     allowed_materials: str | None = Field(default=None, max_length=10000)

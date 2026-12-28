@@ -195,7 +195,7 @@ export function ExamSessionFlow({ assignment, sessionId, onExit, onOpenResults }
         <div className="precheck-layout">
           <StepIndicator steps={steps} current={step} details={stepDetails} />
           <div className="precheck-main">
-            {step === "consent" && <ConsentStep sessionId={sessionId} exam={exam} onDone={() => setConsented(true)} />}
+            {step === "consent" && <ConsentStep sessionId={sessionId} exam={exam} liveView={session.policy?.profile === "SERVER_ASSISTED"} onDone={() => setConsented(true)} />}
             {step === "systemCheck" && (
               <SystemCheckStep sessionId={sessionId} exam={exam} onResult={onSystemCheck} onDone={(lifecycle) => void onLifecycle(lifecycle)} />
             )}

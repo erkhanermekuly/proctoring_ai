@@ -67,3 +67,29 @@ def test_monitoring_snapshot(client, admin_tokens, student_tokens, teacher_token
     assert snapshot["alerts"]["phone"] is False
     assert snapshot["delay"]["dark"] == 500
     assert not snapshot["events"]["IDENTITY_MISMATCH"]
+
+
+def test_new_exam_follows_the_screen_setting(client, admin_tokens, teacher_tokens):
+    """Without the field the exam takes the organisation's value, not a silent «off»: otherwise the
+    proctor and the teacher see the camera but never the student's monitor."""
+    admin, teacher = bearer(admin_tokens), bearer(teacher_tokens)
+    draft = {
+        "title": "Screen default",
+        "starts_at": "2030-01-01T09:00:00Z",
+        "ends_at": "2030-01-01T12:00:00Z",
+        "duration_minutes": 60,
+    }
+
+    def created(**fields):
+        response = client.post("/api/v1/exams", headers=teacher, json={**draft, **fields})
+        assert response.status_code == 201, response.text
+        return response.json()["requires_screen_share"]
+
+    assert created() is True
+    assert created(requires_screen_share=False) is False
+    values = client.get(URL, headers=admin).json()["values"]
+    values["exam"]["requiresScreenShare"] = False
+    saved = client.put(URL, headers=admin, json={"revision": 0, "values": values})
+    assert saved.status_code == 200
+    assert created() is False
+    assert created(requires_screen_share=True) is True

@@ -75,6 +75,7 @@ def create_published_exam(
             "randomize_questions": True,
             "randomize_options": True,
             "question_ids": question_ids,
+            "requires_screen_share": False,
             "requires_identity_check": requires_identity_check,
             **({"results_visibility": results_visibility} if results_visibility else {}),
         },

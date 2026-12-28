@@ -9,7 +9,8 @@
  *
  * The student is the offerer: on a proctor's `request` it adds the tracks proctoring already has
  * open (camera, screen) — no second getUserMedia — and sends an offer that labels which stream is
- * the camera and which the screen.
+ * the camera and which the screen. `screen_share` in the offer says why there is no screen, so the
+ * proctor can tell a student who stopped sharing from an exam that never asked for it.
  */
 import { api } from "../api";
 import { isServerAssisted } from "../proctoring/sessionPolicy";
@@ -104,9 +105,18 @@ async function capSender(sender: RTCRtpSender, cap: EncodingCap): Promise<void> 
   }
 }
 
+/**
+ * Показывает ли студент монитор: `active` — показывает, `inactive` — экзамен этого требует, но показ
+ * остановлен или не возобновлён после перезагрузки, `not_required` — экзамен экрана не требует.
+ */
+const SCREEN_SHARES = ["active", "inactive", "not_required"] as const;
+export type ScreenShare = (typeof SCREEN_SHARES)[number];
+
 export interface LiveStreams {
   camera: MediaStream | null;
   screen: MediaStream | null;
+  /** Экзамен требует показа экрана: без монитора проверяющий увидит причину, а не пустое место. */
+  screenRequired: boolean;
 }
 
 /** Answers proctors' requests with the student's camera/screen; one connection per viewer. */
@@ -165,11 +175,12 @@ export class LiveResponder {
     const config = await liveConfig().catch(() => ({ enabled: true, ice_servers: [] as RTCIceServer[] }));
     if (this.requests.get(viewerId) !== request || !isServerAssisted(this.sessionId)) return;
     this.close(viewerId);
-    const { camera, screen } = this.getStreams();
+    const { camera, screen, screenRequired } = this.getStreams();
     const cameraTracks = camera?.getVideoTracks().filter((track) => track.readyState === "live") ?? [];
     const screenTracks = screen?.getVideoTracks().filter((track) => track.readyState === "live") ?? [];
+    const screenShare: ScreenShare = screenTracks.length > 0 ? "active" : screenRequired ? "inactive" : "not_required";
     if (!liveSupported() || (cameraTracks.length === 0 && screenTracks.length === 0)) {
-      await this.send({ viewer_id: viewerId, kind: "unavailable" });
+      await this.send({ viewer_id: viewerId, kind: "unavailable", data: { screen_share: screenShare } });
       return;
     }
     const pc = new RTCPeerConnection({ iceServers: config.ice_servers });
@@ -205,6 +216,7 @@ export class LiveResponder {
         sdp: offer.sdp ?? "",
         camera: cameraTracks.length > 0 ? camera!.id : null,
         screen: screenTracks.length > 0 ? screen!.id : null,
+        screen_share: screenShare,
       },
     });
   }
@@ -232,9 +244,22 @@ export class LiveResponder {
 
 export type ViewerState = "idle" | "connecting" | "live" | "unavailable" | "no_response" | "failed" | "ended";
 
+export interface ViewedStreams {
+  camera: MediaStream | null;
+  screen: MediaStream | null;
+  /** null — браузер студента ещё не ответил или его страница старой версии. */
+  screenShare: ScreenShare | null;
+}
+
+export const NO_STREAMS: ViewedStreams = { camera: null, screen: null, screenShare: null };
+
+function parseScreenShare(data: Record<string, unknown> | null | undefined): ScreenShare | null {
+  return SCREEN_SHARES.find((item) => item === data?.screen_share) ?? null;
+}
+
 export interface ViewerCallbacks {
   onState: (state: ViewerState) => void;
-  onStreams: (streams: { camera: MediaStream | null; screen: MediaStream | null }) => void;
+  onStreams: (streams: ViewedStreams) => void;
 }
 
 /** A proctor's view of one attempt: request → offer from the student → answer → video. */
@@ -245,7 +270,7 @@ export class LiveViewer {
   private pending: RTCIceCandidateInit[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private labels: { camera: string | null; screen: string | null } = { camera: null, screen: null };
-  private streams: { camera: MediaStream | null; screen: MediaStream | null } = { camera: null, screen: null };
+  private streams: ViewedStreams = NO_STREAMS;
 
   constructor(
     private readonly sessionId: string,
@@ -267,6 +292,8 @@ export class LiveViewer {
     if (signal.viewer_id !== this.viewerId) return;
     if (signal.kind === "unavailable") {
       this.clearTimer();
+      this.streams = { ...NO_STREAMS, screenShare: parseScreenShare(signal.data) };
+      this.callbacks.onStreams(this.streams);
       this.callbacks.onState("unavailable");
     } else if (signal.kind === "offer" && signal.data) {
       await this.accept(signal.data);
@@ -293,11 +320,13 @@ export class LiveViewer {
   private async accept(data: Record<string, unknown>): Promise<void> {
     this.clearTimer();
     this.pc?.close();
+    // A replacement offer (the student stopped or resumed sharing) reconnects both videos.
+    this.callbacks.onState("connecting");
     this.labels = {
       camera: typeof data.camera === "string" ? data.camera : null,
       screen: typeof data.screen === "string" ? data.screen : null,
     };
-    this.streams = { camera: null, screen: null };
+    this.streams = { ...NO_STREAMS, screenShare: parseScreenShare(data) };
     this.callbacks.onStreams(this.streams);
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.pc = pc;
@@ -336,7 +365,7 @@ export class LiveViewer {
       this.pc.close();
     }
     this.pc = null;
-    this.streams = { camera: null, screen: null };
+    this.streams = NO_STREAMS;
     this.callbacks.onStreams(this.streams);
   }
 }

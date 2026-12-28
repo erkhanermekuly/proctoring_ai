@@ -11,6 +11,7 @@ import { sha256Hex } from "./sha256";
 import { startAiPipeline, type AiInfo, type AiPipelineHandle, type AiStatus } from "./aiPipeline";
 import type { DevicePolicy } from "./examCore";
 import { EvidenceSession } from "./evidenceSession";
+import type { LiveStreams } from "./liveView";
 import {
   BROWSER_DETECTOR_EVENTS,
   EVIDENCE_TRIGGERS,
@@ -251,9 +252,10 @@ export class ProctoringController {
    * live view adds the same tracks to its peer connection and never stops them. Только для
    * SERVER_ASSISTED: у попытки LOCAL_ONLY потоков для передачи нет.
    */
-  liveStreams(): { camera: MediaStream | null; screen: MediaStream | null } {
-    if (!this.evidence) return { camera: null, screen: null };
-    return { camera: this.cameraStream, screen: this.screenStream };
+  liveStreams(): LiveStreams {
+    const screenRequired = this.policy.requiresScreenShare;
+    if (!this.evidence) return { camera: null, screen: null, screenRequired };
+    return { camera: this.cameraStream, screen: this.screenStream, screenRequired };
   }
 
   /** Перед сдачей: клипы последних секунд, очередь событий и загрузка клипов (best effort). */

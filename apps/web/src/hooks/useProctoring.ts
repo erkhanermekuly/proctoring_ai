@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DevicePolicy } from "../lib/examCore";
+import type { LiveStreams } from "../lib/liveView";
 import { ProctoringController, type ProctoringState } from "../lib/proctoringController";
 import type { ProctoringSettings } from "../lib/types";
 
@@ -34,7 +35,7 @@ export interface ProctoringApi extends ProctoringState {
    */
   cameraStream: MediaStream | null;
   /** Camera and screen streams for the proctor's live view (the same tracks, never re-opened). */
-  getLiveStreams: () => { camera: MediaStream | null; screen: MediaStream | null };
+  getLiveStreams: () => LiveStreams;
 }
 
 const IDLE: ProctoringState = {
@@ -140,7 +141,10 @@ export function useProctoring(
     }
   }, []);
 
-  const getLiveStreams = useCallback(() => controller.current?.liveStreams() ?? { camera: null, screen: null }, []);
+  const getLiveStreams = useCallback(
+    () => controller.current?.liveStreams() ?? { camera: null, screen: null, screenRequired: requiresScreenShare },
+    [requiresScreenShare],
+  );
 
   const visible = typeof document !== "undefined" ? !document.hidden : undefined;
   const sensors = useMemo<SensorSnapshot>(
