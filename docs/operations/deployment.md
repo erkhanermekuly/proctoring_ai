@@ -174,9 +174,23 @@ unset MC_HOST_root
    Migrations stay backward compatible with the previous API version.
 5. Re-run bootstrap to grant new permissions to the system roles:
    `dc --profile bootstrap run --rm bootstrap` (no password needed).
-6. Verify `/api/v1/ready`, a login and one exam; keep the previous image tag for rollback
-   (`APP_VERSION=<previous> dc up -d`; there is no automatic schema downgrade - restore the backup
-   if a migration must be undone).
+6. Verify `/api/v1/ready`, a login and one exam; keep the previous images for a rollback.
+
+**Rollback.** `APP_VERSION=<previous> dc up -d` is enough only if the release added no migration.
+Otherwise the previous `migrate` stops with `Can't locate revision identified by '<revision>'` and
+the API does not start. In that case use one of these:
+
+- **Keep the new schema** (fastest, no data is lost; step 4 explains why it works). Set the previous
+  `APP_VERSION`, then start the application without `migrate`; add `question-ai` if it runs:
+  `dc up -d --no-build --no-deps --wait api worker web`. Until the next upgrade use `--no-deps`
+  every time: a plain `dc up -d` runs the previous `migrate` again and fails.
+- **Return the schema too.** Take a backup: a downgrade drops the new tables and columns with their
+  data. While `.env` still names the new `APP_VERSION`, stop the application with
+  `dc stop api worker` (and `question-ai` if it runs) and downgrade to the last migration of the
+  previous release, the newest file in its `apps/api/migrations/versions`:
+  `dc run --rm --no-deps -T migrate alembic downgrade <revision>`. Then set the previous
+  `APP_VERSION` and run `dc up -d --no-build --wait`.
+- **Restore the backup** if the data itself is damaged ([backup-restore.md](backup-restore.md)).
 
 **Upgrading from a release before migration 0012 (exam staff scope).** Teachers and proctors now
 see only exams they own or are assigned to (`exam_staff`); 0012 creates the table empty. After
