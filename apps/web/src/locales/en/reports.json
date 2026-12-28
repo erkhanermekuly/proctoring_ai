@@ -4,8 +4,10 @@
     "intro": "Results of a group's students in your exams: the best finished attempt, the average percentage and a CSV export.",
     "group": "Group",
     "chooseGroup": "No groups",
+    "ungrouped": "No group",
+    "ungroupedHint": "Students who were assigned an exam by name and belong to no group. To see them together with a group, add them to it in “My groups”.",
     "groupMeta": "students: {{students}}, exams: {{exams}}",
-    "noGroups": "No groups with assigned exams yet. Create a group in “My groups” and assign it an exam.",
+    "noGroups": "No groups or students with assigned exams yet. Assign a published exam to a group or to students, and their results will appear here.",
     "noExams": "No published exam has been assigned to the students of this group yet.",
     "noStudents": "The group has no students.",
     "noMatches": "Nobody matches the search.",
@@ -28,7 +30,7 @@
     "summary": "Students: {{students}} · exams: {{exams}}",
     "generated": "data as of {{time}}",
     "legend": "The bar left of a score shows the share of points earned: green from 85 %, blue from 70 %, yellow from 50 %, red below. The gradebook holds no decisions on violations: see incidents in “Analytics” and “Session review”.",
-    "scopeHint": "You see your groups and the groups of students assigned to exams you manage; the exam committee sees every group of the organisation. Viewing and exporting are recorded in the audit log."
+    "scopeHint": "You see your groups and the groups of students assigned to exams you manage; students in no group are collected under “No group”. The exam committee sees every group of the organisation. Viewing and exporting are recorded in the audit log."
   },
   "reports": {
     "intro": "Exam and question-quality statistics, student attempts, session report and CSV.",

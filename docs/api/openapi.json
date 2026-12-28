@@ -4663,6 +4663,15 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "default": "GROUP",
+            "enum": [
+              "GROUP",
+              "UNGROUPED"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "member_count": {
             "title": "Member Count",
             "type": "integer"
@@ -17915,7 +17924,7 @@
     },
     "/api/v1/gradebook/groups": {
       "get": {
-        "description": "Группы, по которым доступен журнал, с числом студентов и экзаменов-столбцов.",
+        "description": "Группы, по которым доступен журнал, с числом студентов и экзаменов-столбцов.\n\nПоследним идёт раздел «Без группы», если есть студенты, назначенные поимённо.",
         "operationId": "list_gradebook_groups_api_v1_gradebook_groups_get",
         "responses": {
           "200": {

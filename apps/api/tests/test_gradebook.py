@@ -156,3 +156,92 @@ def test_gradebook_cells_without_assignment_and_audit(
     assert audit.status_code == 200, audit.text
     entries = audit.json()["items"] if isinstance(audit.json(), dict) else audit.json()
     assert any(item["object_id"] == group_id for item in entries)
+
+
+def test_students_assigned_by_name_without_a_group_have_their_own_section(
+    client: TestClient,
+    teacher_tokens: dict[str, str],
+    student_tokens: dict[str, str],
+    other_teacher_tokens: dict[str, str],
+    admin_tokens: dict[str, str],
+) -> None:
+    headers = bearer(teacher_tokens)
+    bank_id = make_bank(client, teacher_tokens)
+    question = make_question(client, teacher_tokens, bank_id, "TRUE_FALSE")
+    exam = make_exam(client, teacher_tokens, [question["id"]], title="Пробный экзамен")
+    # Экзамен опубликован, но никому не назначен: раздела «Без группы» ещё нет.
+    before = client.get("/api/v1/gradebook/groups", headers=headers).json()["items"]
+    assert "ungrouped" not in {item["id"] for item in before}
+
+    assigned = client.post(
+        f"/api/v1/exams/{exam['id']}/assignments",
+        headers=headers,
+        json={"student_ids": ["student-a", "student-a2"]},
+    )
+    assert assigned.status_code == 201, assigned.text
+    assignments = {item["student_id"]: item["id"] for item in assigned.json()}
+    session_id = finish_attempt(
+        client, student_tokens, assignments["student-a"], question, correct_value(question)
+    )
+
+    # Студенты ни в одной группе: без раздела их результата в журнале не было бы совсем.
+    items = client.get("/api/v1/gradebook/groups", headers=headers).json()["items"]
+    loose = items[-1]
+    assert (loose["id"], loose["kind"], loose["code"]) == ("ungrouped", "UNGROUPED", None)
+    assert (loose["member_count"], loose["exam_count"]) == (2, 1)
+    assert all(item["kind"] == "GROUP" for item in items[:-1])
+
+    response = client.get("/api/v1/gradebook/groups/ungrouped", headers=headers)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["group"]["id"], body["group"]["kind"]) == ("ungrouped", "UNGROUPED")
+    assert [item["title"] for item in body["exams"]] == ["Пробный экзамен"]
+    assert (body["exams"][0]["assigned"], body["exams"][0]["finished"]) == (2, 1)
+    cells = {item["id"]: item["cells"][0] for item in body["students"]}
+    assert list(cells) == ["student-a", "student-a2"]
+    assert (cells["student-a"]["state"], cells["student-a"]["fraction"]) == ("COMPLETED", 1.0)
+    assert cells["student-a"]["session_id"] == session_id
+    assert cells["student-a2"]["state"] == "NOT_STARTED"
+
+    exported = client.get("/api/v1/gradebook/groups/ungrouped/export.csv", headers=headers)
+    assert exported.status_code == 200, exported.text
+    assert 'filename="gradebook-ungrouped.csv"' in exported.headers["content-disposition"]
+    table = list(csv.reader(io.StringIO(exported.text.lstrip("﻿"))))
+    assert [row[1] for row in table[1:]] == ["student-a@example.edu", "student-a2@example.edu"]
+    assert table[1][-1] == "100"
+
+    # Студент, добавленный в группу, уходит из раздела в журнал своей группы.
+    group_id = make_group(client, teacher_tokens, "ИС-24", ["student-a2"])
+    listed = {
+        item["id"]: item
+        for item in client.get("/api/v1/gradebook/groups", headers=headers).json()["items"]
+    }
+    assert list(listed)[-1] == "ungrouped"
+    assert listed["ungrouped"]["member_count"] == 1
+    assert (listed[group_id]["member_count"], listed[group_id]["exam_count"]) == (1, 1)
+    body = client.get("/api/v1/gradebook/groups/ungrouped", headers=headers).json()
+    assert [item["id"] for item in body["students"]] == ["student-a"]
+
+    # Чужому преподавателю раздел не показывает ни студентов, ни экзаменов.
+    colleague = bearer(other_teacher_tokens)
+    foreign = client.get("/api/v1/gradebook/groups", headers=colleague).json()["items"]
+    assert "ungrouped" not in {item["id"] for item in foreign}
+    empty = client.get("/api/v1/gradebook/groups/ungrouped", headers=colleague)
+    assert empty.status_code == 200, empty.text
+    assert (empty.json()["students"], empty.json()["exams"]) == ([], [])
+    # Без reports.read (студент) — 403; надзор видит студента без группы.
+    denied = client.get("/api/v1/gradebook/groups/ungrouped", headers=bearer(student_tokens))
+    assert denied.status_code == 403
+    oversight = client.get("/api/v1/gradebook/groups/ungrouped", headers=bearer(admin_tokens))
+    assert oversight.status_code == 200, oversight.text
+    assert "student-a" in {item["id"] for item in oversight.json()["students"]}
+    assert "student-a2" not in {item["id"] for item in oversight.json()["students"]}
+
+    audit = client.get(
+        "/api/v1/admin/audit-logs",
+        headers=bearer(admin_tokens),
+        params={"action": "report.gradebook_exported", "limit": 5},
+    )
+    assert audit.status_code == 200, audit.text
+    entries = audit.json()["items"] if isinstance(audit.json(), dict) else audit.json()
+    assert any(item["object_id"] == "ungrouped" for item in entries)

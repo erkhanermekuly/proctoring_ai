@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { cellKind, filterStudents, percentOf, scoreBand, type GradebookStudent } from "./gradebook";
+import {
+  cellKind,
+  defaultGroupId,
+  filterStudents,
+  isUngrouped,
+  percentOf,
+  scoreBand,
+  type GradebookGroupItem,
+  type GradebookStudent,
+} from "./gradebook";
 
 function student(full_name: string, email: string): GradebookStudent {
   return { id: email, full_name, email, cells: [], finished: 0, average_fraction: null };
@@ -41,5 +50,37 @@ describe("gradebook", () => {
     expect(filterStudents(rows, "  сапар ")).toHaveLength(1);
     expect(filterStudents(rows, "A2@")).toEqual([rows[1]]);
     expect(filterStudents(rows, "nobody")).toEqual([]);
+  });
+});
+
+describe("which group the journal opens", () => {
+  const group = (id: string, members: number, exams: number, kind?: "GROUP" | "UNGROUPED"): GradebookGroupItem => ({
+    id, name: id, code: null, member_count: members, exam_count: exams, kind,
+  });
+
+  it("skips empty groups when another one has results", () => {
+    const items = [group("empty", 0, 0), group("students-only", 3, 0), group("results", 2, 1), group("ungrouped", 1, 2, "UNGROUPED")];
+    expect(defaultGroupId(items, "")).toBe("results");
+  });
+
+  it("opens the students without a group when only they have results", () => {
+    expect(defaultGroupId([group("empty", 0, 0), group("ungrouped", 1, 2, "UNGROUPED")], "")).toBe("ungrouped");
+  });
+
+  it("keeps the group chosen before, even an empty one, while it is still available", () => {
+    const items = [group("empty", 0, 0), group("results", 2, 1)];
+    expect(defaultGroupId(items, "empty")).toBe("empty");
+    expect(defaultGroupId(items, "gone")).toBe("results");
+  });
+
+  it("falls back to a group with students, then to the first one, then to none", () => {
+    expect(defaultGroupId([group("empty", 0, 0), group("students-only", 3, 0)], "")).toBe("students-only");
+    expect(defaultGroupId([group("empty", 0, 0)], "")).toBe("empty");
+    expect(defaultGroupId([], "")).toBe("");
+  });
+
+  it("recognises the section of students without a group by its kind, not by its name", () => {
+    expect(isUngrouped(group("ungrouped", 1, 1, "UNGROUPED"))).toBe(true);
+    expect(isUngrouped(group("ungrouped", 1, 1))).toBe(false);
   });
 });

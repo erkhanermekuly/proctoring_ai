@@ -11,6 +11,8 @@ export interface GradebookGroupItem {
   code: string | null;
   member_count: number;
   exam_count: number;
+  /** UNGROUPED — раздел «Без группы»: студенты, назначенные на экзамены поимённо. */
+  kind?: "GROUP" | "UNGROUPED";
 }
 
 export interface GradebookGroupList {
@@ -103,4 +105,20 @@ export function filterStudents(students: GradebookStudent[], query: string): Gra
     (student) =>
       student.full_name.toLocaleLowerCase().includes(needle) || student.email.toLocaleLowerCase().includes(needle),
   );
+}
+
+/** Раздел «Без группы»: имя берётся из перевода, а не из ответа сервера. */
+export function isUngrouped(item: Pick<GradebookGroupItem, "kind">): boolean {
+  return item.kind === "UNGROUPED";
+}
+
+/**
+ * Какую группу открыть: выбранную раньше, если она ещё доступна; иначе первую, где есть и
+ * студенты, и экзамены, — чтобы журнал не открывался на пустой группе, когда результаты есть в
+ * другой; иначе первую со студентами; иначе первую в списке.
+ */
+export function defaultGroupId(items: GradebookGroupItem[], chosen: string): string {
+  if (items.some((item) => item.id === chosen)) return chosen;
+  const withResults = items.find((item) => item.member_count > 0 && item.exam_count > 0);
+  return (withResults ?? items.find((item) => item.member_count > 0) ?? items[0])?.id ?? "";
 }

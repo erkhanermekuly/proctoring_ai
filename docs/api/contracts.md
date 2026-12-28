@@ -786,10 +786,15 @@ MATCHING/ORDERING), `OPTION_EMPTY`, `OPTION_DUPLICATE`, `OPTIONS_NOT_ALLOWED` (�
   termination_reason` (текст, начинающийся с `= + - @`, экранируется апострофом).
 - Журнал преподавателя (`gradebook_api.py`; `reports.read`; просмотр и экспорт аудируются —
   `report.gradebook_viewed` / `report.gradebook_exported`, объект `group`): `GET
-  /gradebook/groups` → `{items: [{id, name, code, member_count, exam_count}]}` — группы в
+  /gradebook/groups` → `{items: [{id, name, code, member_count, exam_count, kind:
+  GROUP|UNGROUPED}]}` — группы в
   области пользователя (`authz.accessible_group_filter`: надзору — все группы организации,
   остальным — свои и группы студентов, назначенных на управляемые экзамены; то же правило у
-  фильтра групп аналитики); `GET /gradebook/groups/{id}` → `{group, generated_at, exams:
+  фильтра групп аналитики). Последний элемент — раздел «Без группы» (`id = "ungrouped"`,
+  `kind = "UNGROUPED"`): студенты, назначенные на управляемые PUBLISHED/ARCHIVED экзамены и не
+  входящие ни в одну видимую пользователю группу; элемента нет, если таких студентов нет.
+  `ungrouped` принимается вместо идентификатора группы в обоих адресах ниже (объект аудита —
+  `ungrouped`); `GET /gradebook/groups/{id}` → `{group, generated_at, exams:
   [{id, title, status, starts_at, ends_at, max_attempts, assigned, finished, average_fraction}],
   students: [{id, full_name, email, cells: [{exam_id, state: NOT_ASSIGNED|NOT_STARTED|
   IN_PROGRESS|COMPLETED|TERMINATED, attempts, session_id, attempt_number, score_earned,

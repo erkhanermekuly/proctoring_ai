@@ -198,6 +198,9 @@ class GradebookGroupItem(BaseModel):
     member_count: int
     # Экзаменов-столбцов (опубликованных и архивных, которыми пользователь управляет).
     exam_count: int
+    # UNGROUPED — раздел «Без группы» (id = "ungrouped"): студенты, назначенные на экзамены
+    # пользователя поимённо и не входящие ни в одну видимую ему группу.
+    kind: Literal["GROUP", "UNGROUPED"] = "GROUP"
 
 
 class GradebookGroupList(BaseModel):

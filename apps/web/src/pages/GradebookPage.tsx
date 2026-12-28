@@ -16,11 +16,14 @@ import { request, requestRaw, saveBlob } from "../lib/exams/http";
 import { formatDate, formatDateTime, formatNumber } from "../lib/format";
 import {
   cellKind,
+  defaultGroupId,
   filterStudents,
+  isUngrouped,
   percentOf,
   scoreBand,
   type Gradebook,
   type GradebookCell,
+  type GradebookGroupItem,
   type GradebookGroupList,
 } from "../lib/gradebook";
 
@@ -58,8 +61,9 @@ export function GradebookPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<unknown>(null);
   const items = useMemo(() => groups.data?.items ?? [], [groups.data]);
-  // Выбранная группа должна быть в списке доступных; иначе — первая.
-  const activeGroupId = items.some((item) => item.id === groupId) ? groupId : (items[0]?.id ?? "");
+  // Выбранная группа должна быть в списке доступных; иначе — первая с результатами.
+  const activeGroupId = defaultGroupId(items, groupId);
+  const groupName = (item: Pick<GradebookGroupItem, "name" | "kind">) => (isUngrouped(item) ? t("gradebook.ungrouped") : item.name);
   useEffect(() => {
     if (activeGroupId && activeGroupId !== groupId) setGroupId(activeGroupId);
   }, [activeGroupId, groupId]);
@@ -120,7 +124,7 @@ export function GradebookPage() {
             {items.length === 0 && <option value="">{t("gradebook.chooseGroup")}</option>}
             {items.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.name}
+                {groupName(item)}
                 {item.code ? ` · ${item.code}` : ""} · {t("gradebook.groupMeta", { students: item.member_count, exams: item.exam_count })}
               </option>
             ))}
@@ -144,9 +148,10 @@ export function GradebookPage() {
 
       <section className="content-card table-card gradebook-card" aria-busy={book.loading || undefined}>
         <div className="card-heading">
-          <h3>{data ? data.group.name : t("gradebook.title")}</h3>
+          <h3>{data ? groupName(data.group) : t("gradebook.title")}</h3>
           {data && <span className="count">{data.students.length}</span>}
         </div>
+        {data && isUngrouped(data.group) && <p className="muted small-text">{t("gradebook.ungroupedHint")}</p>}
         {groups.data && items.length === 0 && <EmptyState text={t("gradebook.noGroups")} />}
         {(groups.loading || book.loading) && !data && (
           <p className="muted" role="status">
@@ -158,7 +163,7 @@ export function GradebookPage() {
         {data && showTable && (
           <div className="table-scroll gradebook-scroll">
             <table className="gradebook-table">
-              <caption className="sr-only">{t("gradebook.caption", { group: data.group.name })}</caption>
+              <caption className="sr-only">{t("gradebook.caption", { group: groupName(data.group) })}</caption>
               <thead>
                 <tr>
                   <th scope="col" className="gb-sticky">

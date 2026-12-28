@@ -2,7 +2,9 @@
 
 Доступ — ``reports.read``. Видимые группы (``authz.accessible_group_filter``): надзору — все
 группы организации, остальным — свои группы и группы студентов, назначенных на экзамены,
-которыми пользователь управляет. Столбцы — опубликованные и архивные экзамены, которыми
+которыми пользователь управляет. Студенты, назначенные на такие экзамены поимённо и не
+входящие ни в одну видимую группу, собраны в раздел «Без группы» (``UNGROUPED_ID``): иначе их
+результатов в журнале не было бы совсем. Столбцы — опубликованные и архивные экзамены, которыми
 пользователь управляет и на которые назначен хотя бы один участник группы (и назначенные
 группе, и назначенные поимённо). Ячейка — лучшая завершённая попытка (наибольшая доля балла,
 при равенстве — последняя), иначе идущая попытка, иначе «не начат». Балл виден сотруднику
@@ -50,6 +52,9 @@ router = APIRouter(prefix="/gradebook", tags=["gradebook"])
 FINISHED = frozenset({SessionStatus.COMPLETED, SessionStatus.TERMINATED})
 COLUMN_EXAM_STATUSES = (ExamStatus.PUBLISHED, ExamStatus.ARCHIVED)
 GROUP_ERRORS = error_responses({404: ["GROUP_NOT_FOUND"]})
+# Раздел «Без группы»: не строка таблицы groups, а идентификатор в адресе журнала.
+UNGROUPED_ID = "ungrouped"
+UNGROUPED_NAME = "Без группы"
 
 
 def group_not_found() -> Exception:
@@ -96,7 +101,30 @@ def column_exam_filter(
     ]
 
 
-async def load_visible_group(db: AsyncSession, principal: Principal, group_id: str) -> Group:
+def ungrouped_member_ids(principal: Principal) -> Select[tuple[str]]:
+    """Студенты, назначенные на экзамены-столбцы пользователя и не входящие ни в одну группу,
+    которую он видит в журнале."""
+    grouped = (
+        select(UserGroup.user_id)
+        .join(Group, Group.id == UserGroup.group_id)
+        .where(accessible_group_filter(principal))
+    )
+    return (
+        select(ExamAssignment.student_id)
+        .join(Exam, Exam.id == ExamAssignment.exam_id)
+        .where(
+            manageable_exam_filter(principal),
+            Exam.status.in_(COLUMN_EXAM_STATUSES),
+            ExamAssignment.student_id.not_in(grouped),
+        )
+        .distinct()
+    )
+
+
+async def load_visible_group(db: AsyncSession, principal: Principal, group_id: str) -> Group | None:
+    """Группа журнала; ``None`` — раздел «Без группы»."""
+    if group_id == UNGROUPED_ID:
+        return None
     group = await db.scalar(
         select(Group).where(Group.id == group_id, accessible_group_filter(principal))
     )
@@ -105,10 +133,33 @@ async def load_visible_group(db: AsyncSession, principal: Principal, group_id: s
     return group
 
 
-def group_item(group: Group, members: int, exams: int) -> GradebookGroupItem:
+def group_item(group: Group | None, members: int, exams: int) -> GradebookGroupItem:
+    if group is None:
+        return GradebookGroupItem(
+            id=UNGROUPED_ID,
+            name=UNGROUPED_NAME,
+            code=None,
+            member_count=members,
+            exam_count=exams,
+            kind="UNGROUPED",
+        )
     return GradebookGroupItem(
         id=group.id, name=group.name, code=group.code, member_count=members, exam_count=exams
     )
+
+
+async def ungrouped_counts(db: AsyncSession, principal: Principal) -> tuple[int, int]:
+    """Сколько студентов без группы и сколько у них экзаменов-столбцов."""
+    members = ungrouped_member_ids(principal).subquery()
+    students = await db.scalar(select(func.count()).select_from(members)) or 0
+    if not students:
+        return 0, 0
+    exams = await db.scalar(
+        select(func.count(func.distinct(Exam.id))).where(
+            *column_exam_filter(principal, ungrouped_member_ids(principal))
+        )
+    )
+    return int(students), int(exams or 0)
 
 
 @router.get("/groups", response_model=GradebookGroupList)
@@ -116,14 +167,19 @@ async def list_gradebook_groups(
     principal: Principal = Depends(require_permission("reports.read")),
     db: AsyncSession = Depends(get_db),
 ) -> GradebookGroupList:
-    """Группы, по которым доступен журнал, с числом студентов и экзаменов-столбцов."""
+    """Группы, по которым доступен журнал, с числом студентов и экзаменов-столбцов.
+
+    Последним идёт раздел «Без группы», если есть студенты, назначенные поимённо.
+    """
     groups = list(
         await db.scalars(
             select(Group).where(accessible_group_filter(principal)).order_by(Group.name, Group.id)
         )
     )
+    loose_students, loose_exams = await ungrouped_counts(db, principal)
+    loose = [group_item(None, loose_students, loose_exams)] if loose_students else []
     if not groups:
-        return GradebookGroupList(items=[])
+        return GradebookGroupList(items=loose)
     group_ids = [group.id for group in groups]
     members = dict(
         (
@@ -154,13 +210,19 @@ async def list_gradebook_groups(
             group_item(group, int(members.get(group.id, 0)), int(exams.get(group.id, 0)))
             for group in groups
         ]
+        + loose
     )
 
 
 async def build_gradebook(
-    db: AsyncSession, principal: Principal, group: Group
+    db: AsyncSession, principal: Principal, group: Group | None
 ) -> GradebookResponse:
-    member_ids = select(UserGroup.user_id).where(UserGroup.group_id == group.id)
+    """Журнал группы; ``group=None`` — студенты без группы."""
+    member_ids = (
+        ungrouped_member_ids(principal)
+        if group is None
+        else select(UserGroup.user_id).where(UserGroup.group_id == group.id)
+    )
     exams = list(
         await db.scalars(
             select(Exam)
@@ -322,7 +384,7 @@ async def group_gradebook(
         request=request,
         action="report.gradebook_viewed",
         object_type="group",
-        object_id=group.id,
+        object_id=gradebook.group.id,
         organization_id=principal.organization_id,
         actor_id=principal.user.id,
         new_values={"exams": len(gradebook.exams), "students": len(gradebook.students)},
@@ -382,7 +444,7 @@ async def export_group_gradebook(
         request=request,
         action="report.gradebook_exported",
         object_type="group",
-        object_id=group.id,
+        object_id=gradebook.group.id,
         organization_id=principal.organization_id,
         actor_id=principal.user.id,
         new_values={"format": "csv", "rows": len(gradebook.students)},
@@ -391,5 +453,7 @@ async def export_group_gradebook(
     return Response(
         content="﻿" + gradebook_csv(gradebook),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="gradebook-{group.id}.csv"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="gradebook-{gradebook.group.id}.csv"'
+        },
     )
