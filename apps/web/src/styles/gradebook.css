@@ -34,14 +34,16 @@
 .gb-score { display: grid; gap: 2px; padding-left: 10px; border-left: 3px solid transparent; }
 .gb-score b,
 .gb-percent { font-variant-numeric: tabular-nums; }
-.gb-score--high { border-color: var(--risk-ok, #2e7d32); }
-.gb-score--good { border-color: var(--risk-att, #f9a825); }
-.gb-score--fair { border-color: var(--risk-sus, #ef6c00); }
-.gb-score--low { border-color: var(--risk-vio, #c62828); }
-.gb-percent--high { color: var(--risk-ok, #2e7d32); }
-.gb-percent--good { color: var(--risk-att, #b26a00); }
-.gb-percent--fair { color: var(--risk-sus, #ef6c00); }
-.gb-percent--low { color: var(--risk-vio, #c62828); }
+/* Цвета успеваемости — свои, не цвета риска: у риска «норма» и «внимание» серые, и высокий
+   балл в журнале не читался. Полоса: зелёная / синяя / жёлтая / красная, как в подписи под таблицей. */
+.gb-score--high { border-color: var(--cds-support-success, #24a148); }
+.gb-score--good { border-color: var(--cds-support-info, #0043ce); }
+.gb-score--fair { border-color: var(--cds-support-warning, #f1c21b); }
+.gb-score--low { border-color: var(--cds-support-error, #da1e28); }
+.gb-percent--high { color: var(--cds-tag-green, #0e6027); }
+.gb-percent--good { color: var(--cds-tag-blue, #0043ce); }
+.gb-percent--fair { color: var(--cds-tag-yellow, #684e00); }
+.gb-percent--low { color: var(--cds-tag-red, #a2191f); }
 .gb-muted { color: var(--muted, #6b7280); }
 .gb-flag { color: var(--danger, #b91c1c); }
 .gradebook-table .gb-average { text-align: right; }
