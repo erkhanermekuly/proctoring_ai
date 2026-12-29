@@ -192,7 +192,7 @@ async def seed_load(count: int, *, hybrid: bool = False) -> dict:
             organization,
             teacher,
             "Load test exam",
-            5,
+            20,
             requires_camera=False,
             requires_microphone=False,
             requires_screen_share=False,
