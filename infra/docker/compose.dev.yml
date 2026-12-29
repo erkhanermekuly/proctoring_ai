@@ -26,6 +26,8 @@ services:
     build:
       args:
         VITE_DEV_INSTANCE: "true"
+        VITE_DEV_MONITOR_USER_ID: "${DEV_MONITOR_USER_ID:-}"
+        VITE_DEV_MONITOR_EXAM_IDS: "${DEV_MONITOR_EXAM_IDS:-}"
     restart: always
     deploy:
       resources:

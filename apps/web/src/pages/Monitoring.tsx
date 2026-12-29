@@ -31,7 +31,7 @@ import { StaffFaceReference } from "../components/monitoring/StaffFaceReference"
 import { usePolling } from "../components/monitoring/usePolling";
 import { useAsyncData } from "../hooks/useAsyncData";
 import { intlLocale } from "../i18n";
-import { useCan } from "../lib/currentUser";
+import { useCan, useCurrentUser } from "../lib/currentUser";
 import { describeError } from "../lib/errors";
 import { useNavigation } from "../lib/navigation";
 import type { ExamSummary } from "../lib/types";
@@ -113,8 +113,14 @@ export function Monitoring() {
   const rows = useMemo(() => (sessions.data && sessions.data.examId === examId ? sessions.data.items : []), [sessions.data, examId]);
   const loaded = sessions.data !== null && sessions.data.examId === examId;
   const totalSessions = loaded ? sessions.data?.total ?? 0 : 0;
-  const examList = exams.data ?? [];
-  const exam = examList.find((item) => item.id === examId) ?? null;
+  const user = useCurrentUser();
+  const allExams = exams.data ?? [];
+  const scopedIds = import.meta.env.VITE_DEV_MONITOR_EXAM_IDS;
+  const scopedUser = import.meta.env.VITE_DEV_INSTANCE === "true" && user?.id === import.meta.env.VITE_DEV_MONITOR_USER_ID;
+  const examList = scopedUser && scopedIds
+    ? allExams.filter((item) => scopedIds.split(",").includes(item.id))
+    : allExams;
+  const exam = allExams.find((item) => item.id === examId) ?? null;
   const kpis = useMemo(() => (loaded ? computeKpis(rows) : null), [loaded, rows]);
   const counts = useMemo(() => filterCounts(rows), [rows]);
   const groupNames = useMemo(() => examGroupNames(rows, locale), [rows, locale]);
