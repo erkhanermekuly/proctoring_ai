@@ -2,6 +2,7 @@
 
 import json
 import sys
+from ipaddress import IPv4Address
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -51,10 +52,12 @@ if lan:
     require(services["api"]["environment"]["DEV_LAN_ORIGIN"] == "https://192.0.2.26:18090", "origin")
     require({v["target"] for v in services["web"]["volumes"]} == set(lan_files), "DEV mounts")
     acl = Path(".ops/lan/access.conf").read_text().splitlines()
-    require(
-        acl == ["allow 127.0.0.1;", "allow 192.0.2.2;", "allow 192.0.2.26;", "deny all;"],
-        "DEV access",
-    )
+    expected_acl = ["allow 127.0.0.1;", "allow 192.0.2.2;", "allow 192.0.2.26;"]
+    extra_client = Path(".ops/lan/additional-client-ip")
+    if extra_client.is_file():
+        address = IPv4Address(extra_client.read_text().strip())
+        expected_acl.append(f"allow {address};")
+    require(acl == [*expected_acl, "deny all;"], "DEV access")
 for section in ("networks", "volumes"):
     for key, resource in model[section].items():
         require(resource["name"] == f"{project}_{key}" and not resource.get("external"), section)
